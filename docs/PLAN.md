@@ -3,6 +3,74 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/RnzZK1eH5EbDKJEefmQTwa
 
+## 2026-12-20 · Builds (M2): Android first
+
+### Decided
+
+- **The Builds tab and `mml build` cover Android only for now** (the user's call). iOS builds are
+  done separately, later.
+
+- **A build installs on a stopped emulator in one press:** the tab boots it (asking first past the
+  comfortable number), then installs and opens the app. The user asked for it.
+
+### Later: iOS builds
+
+- `[ios]` recipes running `xcodebuild`, installed on a simulator as a zipped `.app`.
+- To work out then: Xcode as `_mml` (its home, DerivedData, package managers), and anything that
+  needs an Apple account or signing. Simulator builds need neither, and real iPhones stay out of
+  scope.
+
+### Agreed (the user's go-ahead on the proposal)
+
+- **Debug builds only**, so M2 holds no signing keys. Settles the open question of 2026-12-16.
+- **Source by rsync over SSH, written as `_mml`** (rsync was decided on 2026-12-16). Starting a
+  build and reading its log go through `mmld` over mutual TLS. Only the project's name crosses
+  that wire: the commands come from the synced `mml.toml`, never from a request. The catch: the
+  copy itself is not checked or audited by `mmld`. This widens "SSH is for provisioning and
+  deploys only" to source sync.
+- **A project is connected by its `mml.toml`** and `mml build` run in its folder. The tab lists
+  what the rig has received and can rebuild that copy; it can't read folders on a Mac.
+- **Builds get their own Android SDK** in `_mml`'s home, where Gradle can fetch platforms and the
+  NDK. The SDK the owner account runs stays read-only to builds, so a build can't change a
+  program the owner runs.
+- One build at a time, the rest queued.
+- Not in this step: release signing and `.aab`, a QR code for a phone (it needs a download with
+  no authentication) and the dev-server tunnel.
+
+**Done when:**
+
+1. `mml build` in `samples/nitro-sample` syncs, runs the recipe as `_mml`, streams the log and
+   exits with the build's result.
+2. The Builds tab shows queued, running, passed and failed builds with their logs, and can rebuild
+   the last synced source.
+3. A passed build installs on a running emulator from the tab, and the app opens.
+4. An unpaired Mac, a wrong Origin, a project name with a path in it and an oversized message are
+   refused, each shown by a test.
+5. Builds are in the audit log, and logs carry no username or home path.
+
+### Found by the first build and the reviews
+
+- **The rig needs JDK 17 as well as 21:** the sample's Gradle plugin asks for a 17 toolchain, as
+  many Android projects do. Setup installs it and tells Gradle where both are.
+- **Gradle's daemon stays warm for 10 idle minutes,** not its default 3 hours: it holds GBs that
+  the memory limit does not count.
+- A source sync removes old files before it copies, so a case-only rename, or a file that became a
+  folder, is not lost or stuck.
+
+- **`debug.keystore` is the one ignored file that is sent:** projects usually ignore it, and a debug
+  build signs with it. Its password is Android's public default.
+- **Passed on the rig:** `mml build` of the sample (`app-debug.apk`, 96 MB; 7 s with everything
+  cached). The first builds failed on JDK 17, then a stalled NDK download (the NDK and build tools
+  were copied from a Mac over Thunderbolt), then the missing keystore.
+- **The user checked install from the Builds tab on the rig:** it works.
+
+### Not yet
+
+- A first build on a fresh rig with no copied tools: the NDK download may stall again.
+- A recipe runs as the same user as `mmld`, so it can read the rig's key and edit the audit log. A
+  separate build user would close that.
+- Any paired Mac can start a build: per-Mac scopes are not built.
+
 ## 2026-12-20 · Devices page: a bench for what is running
 
 ### Decided

@@ -1,7 +1,7 @@
 // mmld entry point. Runs on the rig as _mml.
 //   bun apps/daemon/src/index.ts --bind 10.0.0.1 [--port 7412] [--source test-pattern]
 import { readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -23,6 +23,7 @@ import {
   testPatternInput,
 } from "@mml/stream";
 import { fileAudit, recentAudit } from "./audit/log.ts";
+import { aapt2AppId, buildQueue } from "./jobs/queue.ts";
 import { createDaemon } from "./server.ts";
 
 const { values } = parseArgs({
@@ -41,6 +42,12 @@ const { values } = parseArgs({
     source: { type: "string", default: "test-pattern" },
     ffmpeg: { type: "string", default: "/opt/homebrew/bin/ffmpeg" },
     sdk: { type: "string", default: "/opt/homebrew/share/android-commandlinetools" },
+    // Builds get their own SDK, which Gradle may write to; --sdk stays read-only to them.
+    "build-sdk": { type: "string", default: join(homedir(), "android-sdk") },
+    "java-home": {
+      type: "string",
+      default: "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+    },
     // macmon feeds the Activity page's CPU, GPU and power; absent means those parts stay empty.
     macmon: { type: "string", default: "/opt/homebrew/bin/macmon" },
     // iOS simulators need Xcode and the Swift helper `mml rig deploy` builds; without Xcode
@@ -96,6 +103,34 @@ const devices =
     : undefined;
 
 const auditPath = join(values.home, "audit.log");
+const audit = fileAudit(auditPath);
+// mml build writes each project here over SSH, as this user.
+const builds = buildQueue({
+  projects: join(homedir(), "projects"),
+  store: join(values.home, "builds"),
+  home: homedir(),
+  env: {
+    HOME: homedir(),
+    PATH: "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    JAVA_HOME: values["java-home"],
+    ANDROID_HOME: values["build-sdk"],
+    ANDROID_SDK_ROOT: values["build-sdk"],
+    LANG: "en_US.UTF-8",
+    TERM: "dumb",
+  },
+  rig: values.rig,
+  audit,
+  appId: aapt2AppId(values["build-sdk"]),
+  // Only as the build user: run by hand as yourself, this would end your own Gradle daemons.
+  ...(userInfo().username === "_mml"
+    ? {
+        stopLeftovers: () => {
+          Bun.spawnSync(["pkill", "-9", "-u", "_mml", "-f", "GradleDaemon|KotlinCompileDaemon"]);
+        },
+      }
+    : {}),
+});
+
 const server = createDaemon({
   bind: values.bind,
   lan: values.lan,
@@ -114,9 +149,18 @@ const server = createDaemon({
     ? { video: ffmpegFrames(encoderArgs(testPatternInput()), values.ffmpeg) }
     : {}),
   ...(devices ? { devices, sampler: macmonSampler(values.macmon) } : {}),
-  audit: fileAudit(auditPath),
+  audit,
+  builds,
   recentAudit: (n) => recentAudit(auditPath, n),
 });
+
+// A deploy stops mmld with SIGTERM: take the running build with it.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    builds.stop();
+    process.exit(0);
+  });
+}
 
 // Only a rig opted onto the network announces itself, as a callsign and a port.
 if (values.lan) {

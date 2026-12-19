@@ -16,6 +16,11 @@ export const COMMANDS = [
     args: "[--rig <name>] [--lan]",
     desc: "on the rig: open pairing and type the code",
   },
+  {
+    name: "build",
+    args: "[<folder>] [--rig <name>]",
+    desc: "send a project's source to the rig and build its APK",
+  },
   { name: "doctor", args: "[--rig <ssh-alias>]", desc: "check the rig, change nothing" },
   { name: "rig setup", args: "[--rig <ssh-alias>]", desc: "install what can be automated" },
   {

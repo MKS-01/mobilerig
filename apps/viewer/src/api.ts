@@ -1,6 +1,9 @@
 import {
   type ActionReply,
   Activity,
+  BuildList,
+  BuildLog,
+  type BuildReply,
   DeviceList,
   HostMemory,
   LIMITS,
@@ -62,6 +65,33 @@ export async function deviceAction(
     return { ok: false, text: "The rig is not reachable." };
   }
 }
+
+export async function getBuilds(): Promise<BuildList> {
+  return BuildList.parse(await (await ask("/api/builds")).json());
+}
+
+export async function getBuildLog(id: number, from: number): Promise<BuildLog> {
+  return BuildLog.parse(await (await ask(`/api/builds/${id}/log?from=${from}`)).json());
+}
+
+/** A POST that always resolves with something to show. */
+async function post(path: string, body?: unknown): Promise<BuildReply> {
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const reply = (await res.json().catch(() => null)) as BuildReply | null;
+    return reply ?? { ok: false, text: why(res.status) };
+  } catch {
+    return { ok: false, text: "The rig is not reachable." };
+  }
+}
+
+export const startBuild = (project: string) => post("/api/builds", { project });
+export const cancelBuild = (id: number) => post(`/api/builds/${id}/cancel`);
+export const installFromBuild = (id: number, avd: string) =>
+  post(`/api/builds/${id}/install/${encodeURIComponent(avd)}`);
 
 export const MAX_BUILD_BYTES = LIMITS.installBytes;
 

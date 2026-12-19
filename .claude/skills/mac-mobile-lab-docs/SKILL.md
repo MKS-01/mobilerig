@@ -42,7 +42,7 @@ The README says why someone would use this, then gets them running (the user's c
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number
-is measured and in `docs/PLAN.md`, and a feature that isn't built (builds, for now) isn't promised.
+is measured and in `docs/PLAN.md`, and a feature that isn't built (iOS builds, for now) isn't promised.
 
 ## When something changes
 

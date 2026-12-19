@@ -1,0 +1,8 @@
+[project]
+name = "nitro-sample"
+
+[android]
+dir = "android"
+prepare = "bun install --frozen-lockfile"
+debug = "./gradlew :app:assembleDebug"
+artifact = "app/build/outputs/apk/debug/*.apk"

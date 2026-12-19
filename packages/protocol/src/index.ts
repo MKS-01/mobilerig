@@ -34,6 +34,64 @@ export type Hello = z.infer<typeof Hello>;
  */
 export const AvdName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
 
+/**
+ * A project's name, from its mml.toml. It names a folder on the rig, so no dot and no slash.
+ */
+export const ProjectName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/);
+
+export const BuildStatus = z.enum(["queued", "running", "passed", "failed", "canceled"]);
+export type BuildStatus = z.infer<typeof BuildStatus>;
+
+/** One build on the rig. Times are ms since the Unix epoch, on the rig's clock. */
+export const Build = z.strictObject({
+  id: z.number().int().positive(),
+  project: ProjectName,
+  status: BuildStatus,
+  queuedAt: z.number().int().nonnegative(),
+  startedAt: z.number().int().nonnegative().optional(),
+  finishedAt: z.number().int().nonnegative().optional(),
+  /** Why it failed, in words for the user. */
+  error: z.string().max(200).optional(),
+  /** The APK a passed build produced; appId is absent when the rig could not read it. */
+  artifact: z
+    .strictObject({
+      name: z.string().max(128),
+      bytes: z.number().int().nonnegative(),
+      appId: z.string().max(128).optional(),
+    })
+    .optional(),
+  /** Which pinned Mac asked, by callsign. */
+  by: z.string().max(32).optional(),
+});
+export type Build = z.infer<typeof Build>;
+
+/** GET /v1/builds: the projects the rig holds, and their builds, newest first. */
+export const BuildList = z.strictObject({
+  projects: z.array(ProjectName).max(32),
+  builds: z.array(Build).max(30),
+});
+export type BuildList = z.infer<typeof BuildList>;
+
+/** POST /v1/builds: build the source already synced. The commands are never in the request. */
+export const BuildRequest = z.strictObject({ project: ProjectName });
+
+export const BuildReply = z.strictObject({
+  ok: z.boolean(),
+  text: z.string().max(500),
+  id: z.number().int().positive().optional(),
+});
+export type BuildReply = z.infer<typeof BuildReply>;
+
+/** GET /v1/builds/:id/log?from=n: the next lines of a build's output. */
+export const BuildLog = z.strictObject({
+  build: Build,
+  /** Index of the first line here, and of the first line not sent yet. */
+  from: z.number().int().nonnegative(),
+  next: z.number().int().nonnegative(),
+  lines: z.array(z.string().max(1000)).max(500),
+});
+export type BuildLog = z.infer<typeof BuildLog>;
+
 /** One device the rig can run. Nothing boots on its own: every device starts off. */
 /** A foldable's physical shape, as the emulator's posture sensor names them. */
 export const Posture = z.enum(["closed", "half", "open"]);

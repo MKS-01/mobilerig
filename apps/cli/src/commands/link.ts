@@ -407,7 +407,7 @@ export async function openCommand(rig: string, port: number): Promise<number> {
 }
 
 /** The rig's mmld URL and this Mac's mTLS client options, once the two are pinned. */
-async function pinnedLink(rig: string) {
+export async function pinnedLink(rig: string) {
   const ip = await rigAddress(rig);
   const rigCertPath = join(LOCAL_HOME, "rigs", `${rig}.crt`);
   if (!existsSync(rigCertPath)) throw new Error(`${rig} is not pinned yet: run mml pair first.`);

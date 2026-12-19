@@ -16,7 +16,7 @@ Three hops carry a device's screen to a browser tab. Only the middle one is this
 | `mmld` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `simctl` and `mml-helper` as subprocesses for iOS | Never leaves the rig; runs as `_mml` |
 
 Two kinds of traffic share the link. **Request and answer** (HTTP) lists devices, boots and stops
-them, installs a build and reads the rig's state. **The stream** (one WebSocket per viewer)
+them, installs a build, runs builds and reads the rig's state. **The stream** (one WebSocket per viewer)
 carries video down and input, logs and notices both ways. Every viewer has its own stream and
 its own device; see [One session, step by step](#one-session-step-by-step).
 
@@ -112,6 +112,7 @@ Every pinned Mac is equal, except for one rule on a shared device.
 |---|---|---|
 | `hello`, `devices`, `rig`, `activity`, watching a device | yes | |
 | Boot, stop, install, `select` | yes (a boot is refused at the memory limit) | |
+| List, start, cancel and install [builds](#builds) | yes | |
 | `touch`, `key`, `rotate`, `posture`, `openUrl`, `app` | | yes |
 
 A Mac may drive unless a Mac on Thunderbolt is on the same device and it is not. The rig
@@ -207,6 +208,33 @@ Refusals: an unknown AVD → `404`; a device in the wrong state → `409`; `inst
 An iOS zip is unpacked and checked first. These answer `409`: more than 2 GiB or 50,000
 entries unpacked, a link that leaves the archive, not exactly one `.app`, or a build for a
 real iPhone.
+
+### Builds
+
+A build runs a project's own recipe (`mml.toml`) on the rig, as `_mml`. The source gets there
+outside this contract: `mml build` copies it with rsync over SSH to `/var/mml/projects/<name>`,
+and `mmld` neither checks nor audits that copy. Over the wire goes only the project's name, never
+a command or a path. Android debug builds only.
+
+| Request | Does | Audited |
+|---|---|---|
+| `GET /v1/builds` | `{ projects, builds }`: the projects the rig holds (at most 32) and up to 30 builds, newest first | no |
+| `POST /v1/builds` `{ "project": "<name>" }` | Queues a build of the copy the rig has. `{ ok, text, id }`. A project already waiting keeps its place | `build.start`, then `build.end` |
+| `GET /v1/builds/:id/log?from=<n>` | `{ build, from, next, lines }`: at most 500 lines of 1000 characters, from line `n` | no |
+| `POST /v1/builds/:id/cancel` | Cancels a waiting build, or stops the running one's process group (Gradle's daemon is not in it: it cancels its build, then exits after 10 idle minutes) | `build.cancel` |
+| `POST /v1/builds/:id/install/:avd` | Installs a passed build's APK on a running Android device and opens it | `build.install` |
+
+A project's name matches `^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$`: no dots or slashes, since it names a
+folder. The `POST /v1/builds` body needs a `Content-Length` (`411`), is at most 64 KiB (`413`) and
+takes no other key (`400`). An unknown project, a full queue (10 waiting) or a finished build to
+cancel answers `409`; the log or install of an unknown build `404`.
+
+A build is `{ id, project, status, queuedAt, startedAt?, finishedAt?, error?, artifact?, by? }`,
+with `status` one of `queued`, `running`, `passed`, `failed`, `canceled`, times in milliseconds
+on the rig's clock, and `artifact` `{ name, bytes, appId? }` once passed. One build runs at a
+time, for at most 60 minutes. The last 20 finished ones are kept; one under way when `mmld`
+restarts is `failed`. Log lines have the build user's home, other home folders, the rig's
+hostname and private network addresses replaced.
 
 ### `GET /v1/activity`
 

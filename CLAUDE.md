@@ -44,7 +44,7 @@ apps/daemon/           mmld: Bun.serve, mTLS-only (rig)
   src/jobs/            build queue (runs recipes as _mml)
   src/audit/           append-only audit log of privileged actions
 apps/viewer/           React 19 on Bun's bundler, served through the proxy; desktop browsers only
-  src/screens/         Devices, Rigs (Activity, Details), the setup guide; Pair and Builds come later
+  src/screens/         Devices, Builds, Rigs (Activity, Details), the setup guide; Pair comes later
   src/stream/          worker + WebCodecs decode, outside React's render path
 packages/protocol/     the wire contract: message schemas, versions, size limits; depends on nothing
 packages/security/     identity keys (Keychain), mTLS pinning, numeric-comparison pairing, scopes, Origin checks

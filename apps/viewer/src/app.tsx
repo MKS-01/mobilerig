@@ -16,6 +16,7 @@ import {
 } from "./icons.tsx";
 import { Splitter, usePanelWidths } from "./panels.tsx";
 import { Spinner, StatusIcon, type StatusKind } from "./screens/art.tsx";
+import { BuildsScreen } from "./screens/builds.tsx";
 import { DevicesScreen } from "./screens/devices.tsx";
 import { openDevice } from "./screens/open.ts";
 import { ScreenSkeleton } from "./screens/progress.tsx";
@@ -922,15 +923,6 @@ function Empty({ title, text }: { title: string; text: string }) {
   );
 }
 
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <main className={styles.placeholder}>
-      <h1>{title}</h1>
-      <p>{text}</p>
-    </main>
-  );
-}
-
 const PAGES: Array<[Page, string]> = [
   ["devices", "Devices"],
   ["builds", "Builds"],
@@ -1042,12 +1034,7 @@ export function App() {
       {page === "devices" && view === "list" && (
         <DevicesScreen refresh={refresh} notice={<Notice />} />
       )}
-      {page === "builds" && (
-        <Placeholder
-          title="Builds"
-          text="Sync your project to the rig, run its mml.toml recipe there, and install the result. Arrives in M2; until then, install an .apk or a zipped simulator .app from the Devices page."
-        />
-      )}
+      {page === "builds" && <BuildsScreen />}
       {page === "rigs" && <RigsScreen visible />}
     </div>
   );

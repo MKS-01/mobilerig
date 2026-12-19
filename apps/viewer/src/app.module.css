@@ -555,23 +555,6 @@
   color: var(--warning);
 }
 
-/* Builds and Rigs, until they exist */
-.placeholder {
-  padding: 48px 24px;
-  max-width: 640px;
-}
-
-.placeholder h1 {
-  margin: 0 0 12px;
-  font-family: var(--font-display);
-  font-size: 20px;
-}
-
-.placeholder p {
-  margin: 0;
-  color: var(--text-2);
-}
-
 .dim {
   color: var(--dim);
 }

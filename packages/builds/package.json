@@ -8,5 +8,9 @@
   },
   "scripts": {
     "check": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@mml/protocol": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

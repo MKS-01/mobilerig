@@ -32,8 +32,8 @@ This session runs on the **Mac**. A command run here did not run on the rig.
   network and announces itself. A name another Mac holds is refused; the rig's certificate
   only gains addresses, and a pin that changes it says to re-pin the others. The Mac on the
   Thunderbolt drives a shared device; the rest watch.
-- SSH is for provisioning and deploys only. Runtime traffic goes through `mmld`'s
-  mutual TLS, never over SSH tunnels.
+- SSH is for provisioning, deploys and `mml build`'s source copy (rsync as `_mml` into
+  `/var/mml/projects`). Runtime traffic goes through `mmld`'s mutual TLS, never over SSH tunnels.
 
 ## Setup: automated vs manual
 
@@ -42,7 +42,7 @@ has a matching `mml doctor` check.
 
 | Automated                                                             | Manual, once, by the user at the rig                       |
 | --------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Bun, JDK 21, Homebrew rsync, macmon, scrcpy-server (pinned)           | Install Homebrew; turn on Remote Login (General › Sharing) |
+| Bun, JDK 17 and 21, Homebrew rsync, macmon, scrcpy-server (pinned)    | Install Homebrew; turn on Remote Login (General › Sharing) |
 | Android cmdline-tools, emulator, platform-tools, system image         | Accept the Android SDK licences; type the sudo password    |
 | The script for the `_mml` user and `pmset` (no sleep, lid closed)     | Sign in with an Apple ID to download Xcode (iOS only)      |
 |                                                                       | Xcode licence, first launch, iOS runtime (doctor says how) |
@@ -114,6 +114,20 @@ Before removing anything old, all of these must hold:
 
 Then remove `_lsim`, `/var/lsim`, `/etc/sudoers.d/lsim` and `/Users/Shared/localsim` on the rig, and
 `~/.lsim` on each Mac. Never remove `/var/root/adbkey-backup`.
+
+## Builds
+
+- Builds use `_mml`'s own SDK, `/var/mml/android-sdk`, seeded by `mml rig setup` with the licences
+  the owner accepted; Gradle downloads platforms and the NDK into it. The owner's SDK stays
+  read-only to builds.
+- Setup writes `/var/mml/.gradle/gradle.properties`: where JDK 17 and 21 are, and a 10-minute idle
+  limit for Gradle's daemon.
+- Records, logs and APKs are in `/var/mml/.mml/builds`; sources in `/var/mml/projects`.
+- A first build downloads Gradle, dependencies and the NDK, so it is far slower than the next.
+- Gradle's NDK download can stall for good (seen once, at 400 MB): check that
+  `du -sk /var/mml/android-sdk` still grows. If not, cancel, and copy the parts from the Mac's SDK
+  (`rsync -aR ndk/<v> cmake/<v> build-tools/<v> platforms/<v>`, with
+  `--rsync-path="cd /tmp && sudo -n -u _mml /opt/homebrew/bin/rsync"`, into `/var/mml/android-sdk/`).
 
 ## Traps
 

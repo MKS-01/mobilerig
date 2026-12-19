@@ -54,6 +54,8 @@ function cookieValue(req: Request, name: string): string | null {
 /** The one path allowed a body over the 64 KiB limit. */
 const INSTALL_PATH = /^\/api\/devices\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/install$/;
 
+const BUILD_INSTALL_PATH = /^\/api\/builds\/\d{1,9}\/install\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
 const deny = (status: number, why: string) => new Response(why, { status });
 
 /**
@@ -121,6 +123,10 @@ export function createProxy(opts: ProxyOptions) {
       }
       if (url.pathname === "/local/host" && req.method === "GET") {
         return Response.json((await opts.host?.()) ?? null);
+      }
+      // An install can outlast the 10 s a quiet connection otherwise gets.
+      if (INSTALL_PATH.test(url.pathname) || BUILD_INSTALL_PATH.test(url.pathname)) {
+        srv.timeout(req, 255);
       }
       if (url.pathname.startsWith("/api/")) return forward(req, url);
       if (req.method === "GET") return asset(url.pathname, srv.port ?? opts.port);

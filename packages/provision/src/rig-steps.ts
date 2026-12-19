@@ -4,15 +4,23 @@ import { must, type Step, succeeds } from "./step.ts";
 export const MML_USER = "_mml";
 export const MML_HOME = "/var/mml";
 export const ANDROID_SDK = "/opt/homebrew/share/android-commandlinetools";
+/** Builds write here: Gradle fetches platforms and the NDK, never into the SDK the owner runs. */
+export const BUILD_SDK = `${MML_HOME}/android-sdk`;
 /** The pinned scrcpy-server for real phones; mmld pushes it to the phone it mirrors. */
 export const SCRCPY_JAR = `/opt/homebrew/share/mml/scrcpy-server-v${SCRCPY_VERSION}.jar`;
 /** Xcode is the user's own download (it needs an Apple ID); only iOS simulators use it. */
 export const XCODE_DEV = "/Applications/Xcode.app/Contents/Developer";
 export const JAVA_HOME = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home";
-export const FORMULAE = ["bun", "rsync", "openjdk@21", "macmon"] as const;
+const JAVA_17 = "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home";
+/** Where Gradle looks for a project's toolchain: it does not find Homebrew's JDKs by itself. */
+const TOOLCHAINS = `org.gradle.java.installations.paths=${JAVA_17},${JAVA_HOME}`;
+/** Its idle daemon holds GBs the memory limit does not count: keep it for ten minutes only. */
+const DAEMON_IDLE = "org.gradle.daemon.idletimeout=600000";
+export const FORMULAE = ["bun", "rsync", "openjdk@17", "openjdk@21", "macmon"] as const;
 const FORMULA_SOURCE: Record<(typeof FORMULAE)[number], string> = {
   bun: "oven-sh/bun/bun",
   rsync: "rsync",
+  "openjdk@17": "openjdk@17",
   "openjdk@21": "openjdk@21",
   // Reads CPU, GPU and power without root, for the Activity page.
   macmon: "macmon",
@@ -106,7 +114,7 @@ export function rigSteps(cfg: RigConfig): Step[] {
     },
     {
       id: "formulae",
-      title: "Bun, GNU rsync, JDK 21, macmon",
+      title: "Bun, GNU rsync, JDK 17 and 21, macmon",
       async check(sh) {
         const r = await sh.run(`brew list --versions ${FORMULAE.join(" ")}`);
         const have = new Set(r.stdout.split("\n").map((l) => l.split(" ")[0]));
@@ -119,8 +127,14 @@ export function rigSteps(cfg: RigConfig): Step[] {
         kind: "auto",
         describe: "brew install",
         async apply(sh) {
-          const names = FORMULAE.map((f) => FORMULA_SOURCE[f]).join(" ");
-          await must(sh, `HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 brew install ${names}`);
+          // Only what is missing: brew install would also upgrade whatever else is named.
+          const r = await sh.run(`brew list --versions ${FORMULAE.join(" ")}`);
+          const have = new Set(r.stdout.split("\n").map((l) => l.split(" ")[0]));
+          const names = FORMULAE.filter((f) => !have.has(f)).map((f) => FORMULA_SOURCE[f]);
+          await must(
+            sh,
+            `HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 brew install ${names.join(" ")}`,
+          );
         },
       },
     },
@@ -245,6 +259,42 @@ export function rigSteps(cfg: RigConfig): Step[] {
           "then run it:",
           `  ${ssh("sudo bash ~/.mml/sudo/system.sh")}`,
         ],
+      },
+    },
+    {
+      id: "build-sdk",
+      title: "Android SDK and Java for builds",
+      async check(sh) {
+        const ok = await succeeds(
+          sh,
+          `sudo -n -u ${MML_USER} test -s ${BUILD_SDK}/licenses/android-sdk-license && ` +
+            `sudo -n -u ${MML_USER} grep -qxF '${TOOLCHAINS}' ${MML_HOME}/.gradle/gradle.properties && ` +
+            `sudo -n -u ${MML_USER} grep -qxF '${DAEMON_IDLE}' ${MML_HOME}/.gradle/gradle.properties`,
+        );
+        return ok
+          ? { ok: true, detail: "licences and Gradle settings in place" }
+          : { ok: false, detail: "not set up" };
+      },
+      fix: {
+        kind: "auto",
+        describe: "copy the licences you accepted, set up Gradle",
+        async apply(sh) {
+          // With the accepted licences, Gradle downloads what a build needs on its own.
+          await must(
+            sh,
+            `tar -C ${ANDROID_SDK} -cf - licenses | (cd /tmp && sudo -n -u ${MML_USER} ` +
+              `sh -c 'umask 077; mkdir -p ${BUILD_SDK} && tar -C ${BUILD_SDK} -xf -')`,
+          );
+          // Only these two lines are replaced, so anything else set there stays.
+          const file = `${MML_HOME}/.gradle/gradle.properties`;
+          await must(
+            sh,
+            `cd /tmp && sudo -n -u ${MML_USER} sh -c 'umask 077; mkdir -p ${MML_HOME}/.gradle && ` +
+              `touch ${file} && sed -i "" -e "/^org.gradle.java.installations.paths=/d" ` +
+              `-e "/^org.gradle.daemon.idletimeout=/d" ${file} && ` +
+              `printf "%s\\n" "${TOOLCHAINS}" "${DAEMON_IDLE}" >> ${file}'`,
+          );
+        },
       },
     },
     {

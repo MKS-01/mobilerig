@@ -30,8 +30,8 @@ mac-mobile-lab moves them to a second Mac and shows their screens in a browser t
 - **Frees up your Mac.** Devices use the other machine's memory and CPU.
 - **All your devices in one place.** Switch between emulators, simulators and an Android phone on
   USB. Tap, type, rotate, record, take screenshots and read logs.
-- **Works with any framework.** Build as you do now, then drop the `.apk` or zipped `.app` on the
-  page to install it.
+- **Works with any framework.** Build as you do now and drop the `.apk` or zipped `.app` on the
+  page, or let the spare Mac build your Android app (early).
 - **Stays local.** No cloud and no account. The two Macs talk over Thunderbolt, about 1 ms apart.
 - **Watches its memory.** It shows how many devices fit, and refuses to start one too many.
 
@@ -75,6 +75,25 @@ Android licences or your password, and tells you what to run. With no devices ye
 shows how to create your first emulator.
 
 Stuck? `mml doctor` says what is missing, and `mml` on its own opens a menu of every command.
+
+### Build on the spare Mac (early)
+
+Android debug builds only, and not yet tried across enough projects. Add `mml.toml` to your
+project's root, a git repository:
+
+```toml
+[project]
+name = "my-app"
+
+[android]
+debug = "./gradlew :app:assembleDebug"
+artifact = "app/build/outputs/apk/debug/*.apk"
+```
+
+Then run `mml build` in that folder. It copies the source to the rig, leaving ignored files and
+signing keys behind (Android's `debug.keystore` does go), builds it there and shows the log. The dashboard's Builds tab installs the
+result on an emulator. If the Android project is in a subfolder, set `dir`; to install
+dependencies first, set `prepare`. [The sample](samples/nitro-sample/mml.toml) does both.
 
 ## How it works
 

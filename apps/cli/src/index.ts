@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { buildCommand } from "./commands/build.ts";
 import { doctorCommand } from "./commands/doctor.ts";
 import { checkRig, deployCommand, isPinned, openCommand, pinCommand } from "./commands/link.ts";
 import { pairCommand, pairOnRigCommand } from "./commands/pair.ts";
@@ -23,6 +24,8 @@ interface Opts {
   user?: string;
   /** pair: this Mac is the rig. */
   onRig: boolean;
+  /** build: the project's folder. */
+  dir: string;
 }
 
 function run(command: CommandName, o: Opts): Promise<number> {
@@ -43,6 +46,8 @@ function run(command: CommandName, o: Opts): Promise<number> {
       return scanCommand(o.rig, o.write, o.user);
     case "open":
       return openCommand(o.rig, o.port);
+    case "build":
+      return buildCommand(o.rig, o.dir);
   }
 }
 
@@ -57,7 +62,7 @@ async function guarded(command: CommandName, o: Opts): Promise<number> {
 }
 
 const isCommand = (s: string): s is CommandName =>
-  ["open", "pair", "doctor", "rig setup", "scan", "pin", "rig deploy"].includes(s);
+  ["open", "pair", "doctor", "rig setup", "scan", "pin", "rig deploy", "build"].includes(s);
 
 async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -85,12 +90,15 @@ async function main(argv: string[]): Promise<number> {
     lan: values.lan,
     write: values.write,
     onRig: values["on-rig"],
+    dir: ".",
     ...(values.user ? { user: values.user } : {}),
     ...(values.as ? { as: values.as } : {}),
     ...((values["max-macs"] ?? values["max-primaries"])
       ? { maxMacs: Number(values["max-macs"] ?? values["max-primaries"]) }
       : {}),
   };
+  // build takes a folder; every other command is its words.
+  if (positionals[0] === "build" && positionals.length === 2) o.dir = positionals.pop() as string;
   const command = positionals.join(" ");
 
   if (values.help || (command === "" && !interactive())) {

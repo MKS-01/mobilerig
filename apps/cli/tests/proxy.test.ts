@@ -143,6 +143,13 @@ describe("Host and Origin", () => {
   test("refuses a request from another Origin", async () => {
     const res = await get("/api/hello", { origin: "http://attacker.example" });
     expect(res.status).toBe(403);
+    // A page elsewhere must not be able to start a build, which runs a shell on the rig.
+    const build = await fetch(`${base}/api/builds`, {
+      method: "POST",
+      headers: { cookie, origin: "http://attacker.example" },
+      body: JSON.stringify({ project: "sample" }),
+    });
+    expect(build.status).toBe(403);
   });
 
   test("refuses a state-changing request with no Origin", async () => {

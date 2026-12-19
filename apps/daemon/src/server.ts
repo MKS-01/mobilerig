@@ -26,6 +26,7 @@ import {
   type Activity,
   type AuditRecord,
   AvdName,
+  BuildRequest,
   type Device,
   type DeviceList,
   encodeVideoFrame,
@@ -42,6 +43,7 @@ import { DEFAULT_MAX_MACS, fingerprint, type Identity, mtlsServerOptions } from 
 import type { EncodedFrame } from "@mml/stream";
 import type { Server, ServerWebSocket } from "bun";
 import type { Audit } from "./audit/log.ts";
+import type { BuildQueue } from "./jobs/queue.ts";
 
 export interface DaemonOptions {
   /**
@@ -72,6 +74,8 @@ export interface DaemonOptions {
   actions?: DeviceActions;
   /** Where privileged actions are recorded. */
   audit?: Audit;
+  /** The build queue; without it the build routes answer 404. */
+  builds?: BuildQueue;
   /**
    * The rig's devices. With it, nothing is shown until a viewer selects a running device;
    * without it, video/input/actions above are the one fixed source.
@@ -626,6 +630,69 @@ export function createDaemon(opts: DaemonOptions) {
     }
   }
 
+  const noBuilds = () => json({ ok: false, text: "This rig does not build." }, 404);
+  const buildId = (s: string) => (/^[1-9]\d{0,8}$/.test(s) ? Number(s) : 0);
+
+  async function startBuild(req: Request) {
+    if (!opts.builds) return noBuilds();
+    const declared = Number(req.headers.get("content-length") ?? Number.NaN);
+    if (!Number.isInteger(declared)) {
+      return json({ ok: false, text: "Content-Length is required." }, 411);
+    }
+    if (declared > LIMITS.requestBodyBytes) {
+      return json({ ok: false, text: "Request too large." }, 413);
+    }
+    const body = BuildRequest.safeParse(await req.json().catch(() => null));
+    if (!body.success) return json({ ok: false, text: "bad build request" }, 400);
+    const r = opts.builds.start(body.data.project, peerOf(req) ?? undefined);
+    return json(r, r.ok ? 200 : 409);
+  }
+
+  async function installBuild(req: Request & { params: { id: string; avd: string } }) {
+    const mgr = opts.devices?.manager;
+    if (!opts.builds || !mgr) return noBuilds();
+    const { id, avd } = req.params;
+    if (!AvdName.safeParse(avd).success) return json({ ok: false, text: "bad device name" }, 400);
+    const found = opts.builds.artifact(buildId(id));
+    if (!found) return reply({ ok: false, text: `Build #${buildId(id)} has no APK.` }, 404);
+    const device = (await mgr.list()).find((d) => d.avd === avd);
+    if (!device) return reply({ ok: false, text: `No device named ${avd} on this rig.` }, 404);
+    if (device.platform !== "android") {
+      return reply({ ok: false, text: `${device.name} is not an Android device.` });
+    }
+    if (device.state !== "running") {
+      return reply({ ok: false, text: `${device.name} is not running.` });
+    }
+    const r = await mgr.install(avd, found.path);
+    opts.audit?.({
+      action: "build.install",
+      target: `${found.build.project} #${found.build.id} on ${avd}`,
+      ok: r.ok,
+      ...byOf(req),
+    });
+    if (!r.ok) return reply(r);
+    const appId = found.build.artifact?.appId;
+    const opened = appId ? await launch(avd, appId) : false;
+    return reply({
+      ok: true,
+      text: opened
+        ? `Installed and opened on ${device.name}.`
+        : `Installed on ${device.name}. Open the app on the device.`,
+    });
+  }
+
+  /** Opens an installed app, through the watched session when there is one. */
+  async function launch(avd: string, appId: string): Promise<boolean> {
+    const watched = feeds.get(avd)?.live.actions;
+    const session = watched ? null : await opts.devices?.manager.open(avd).catch((): null => null);
+    const actions = watched ?? session?.actions;
+    try {
+      return (await actions?.app("launch", appId))?.ok ?? false;
+    } finally {
+      session?.close();
+    }
+  }
+
   async function rigStatus(): Promise<RigStatus> {
     const names = opts.peerNames ?? [];
     const peers = await Promise.all(
@@ -682,7 +749,40 @@ export function createDaemon(opts: DaemonOptions) {
             return json({ devices, active: lastAvd } satisfies DeviceList);
           },
         },
-        "/v1/devices/:avd/:action": { POST: deviceAction },
+        "/v1/devices/:avd/:action": {
+          POST: (
+            req: Request & { params: { avd: string; action: string } },
+            srv: Server<Viewer>,
+          ) => {
+            // An install can outlast the 10 s a quiet connection otherwise gets.
+            if (req.params.action === "install") srv.timeout(req, INSTALL_TIMEOUT_S);
+            return deviceAction(req);
+          },
+        },
+        "/v1/builds": {
+          GET: () => (opts.builds ? json(opts.builds.list()) : noBuilds()),
+          POST: startBuild,
+        },
+        "/v1/builds/:id/log": {
+          GET: (req: Request & { params: { id: string } }) => {
+            const from = Number(new URL(req.url).searchParams.get("from") ?? 0);
+            const log = opts.builds?.log(buildId(req.params.id), Number.isInteger(from) ? from : 0);
+            return log ? json(log) : json({ ok: false, text: "No such build." }, 404);
+          },
+        },
+        "/v1/builds/:id/cancel": {
+          POST: (req: Request & { params: { id: string } }) => {
+            if (!opts.builds) return noBuilds();
+            const r = opts.builds.cancel(buildId(req.params.id), peerOf(req) ?? undefined);
+            return json(r.ok ? r : { ok: false, text: r.text }, r.ok ? 200 : 409);
+          },
+        },
+        "/v1/builds/:id/install/:avd": {
+          POST: (req: Request & { params: { id: string; avd: string } }, srv: Server<Viewer>) => {
+            srv.timeout(req, INSTALL_TIMEOUT_S);
+            return installBuild(req);
+          },
+        },
         "/v1/stream": (req: Request, srv: Server<Viewer>) =>
           srv.upgrade(req, { data: { needKey: true, by: peerOf(req) ?? undefined, via } })
             ? undefined
@@ -822,6 +922,8 @@ export function createDaemon(opts: DaemonOptions) {
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export const LOG_HISTORY = 500;
+/** Bun's longest idle limit, in seconds. */
+const INSTALL_TIMEOUT_S = 255;
 // Headroom under the control limit for the envelope and JSON escaping.
 const LOG_BATCH_BYTES = LIMITS.controlMessageBytes - 4096;
 
