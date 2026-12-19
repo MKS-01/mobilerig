@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appArgs, openUrlArgs } from "../src/android/adb.ts";
+import { appArgs, navKeyArgs, openUrlArgs } from "../src/android/adb.ts";
 
 test("builds single-quoted device commands", () => {
   expect(appArgs("stop", "dev.mml.movieshelf")).toEqual([
@@ -11,6 +11,14 @@ test("builds single-quoted device commands", () => {
     "shell",
     "am start -a android.intent.action.VIEW -d 'movieshelf://film/1?a=b&c=d'",
   ]);
+});
+
+test("Back, Home and Recents go through adb, and no other key does", () => {
+  expect(navKeyArgs("GoBack")).toEqual(["shell", "input keyevent KEYCODE_BACK"]);
+  expect(navKeyArgs("GoHome")?.[1]).toBe("input keyevent KEYCODE_HOME");
+  expect(navKeyArgs("AppSwitch")?.[1]).toBe("input keyevent KEYCODE_APP_SWITCH");
+  expect(navKeyArgs("a")).toBeNull();
+  expect(navKeyArgs("toString")).toBeNull();
 });
 
 test("refuses values that could escape the quotes, even if the wire let them through", () => {

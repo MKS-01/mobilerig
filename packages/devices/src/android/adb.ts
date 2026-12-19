@@ -30,6 +30,21 @@ export function appArgs(action: AppAction, pkg: string): string[] | null {
   }
 }
 
+const NAV_KEYS: Record<string, string> = {
+  GoBack: "KEYCODE_BACK",
+  GoHome: "KEYCODE_HOME",
+  AppSwitch: "KEYCODE_APP_SWITCH",
+};
+
+/**
+ * Back, Home and Recents go through adb: the emulator's gRPC sends them as keyboard keys,
+ * which an AVD with hw.keyboard=no silently drops. Null for any other key.
+ */
+export function navKeyArgs(key: string): string[] | null {
+  const code = Object.hasOwn(NAV_KEYS, key) ? NAV_KEYS[key] : undefined;
+  return code ? ["shell", `input keyevent ${code}`] : null;
+}
+
 export function openUrlArgs(url: string): string[] | null {
   if (url.length > 2000 || !URL.test(url)) return null;
   return ["shell", `am start -a android.intent.action.VIEW -d ${quote(url)}`];

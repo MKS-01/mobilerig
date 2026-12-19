@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { Device, DeviceMemory } from "@mml/protocol";
 import { processStats, residentBytes } from "../host.ts";
 import type { DeviceManager, DeviceSession } from "../port.ts";
-import { type ActionResult, adbRun, appArgs, openUrlArgs } from "./adb.ts";
+import { type ActionResult, adbRun, appArgs, navKeyArgs, openUrlArgs } from "./adb.ts";
 import { AVD_NAME, avdRamBytes, emulatorArgs, freePorts, listAvds } from "./avd.ts";
 import { type RunningEmulator, runningEmulators } from "./discovery.ts";
 import { emulatorFrames } from "./emulator.ts";
@@ -150,7 +150,16 @@ export function androidDevices(o: AndroidOptions): DeviceManager {
       }
       return {
         pictures: pictures(),
-        input,
+        input: {
+          touch: input.touch,
+          key(key) {
+            const nav = navKeyArgs(key);
+            if (!nav) return input.key(key);
+            void adbRun(adb, s, nav).then((r) => {
+              if (!r.ok) console.error(`emulator key failed: ${key}`);
+            });
+          },
+        },
         logs: logcatLines(adb, s),
         actions: {
           async rotate(to) {
