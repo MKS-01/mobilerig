@@ -153,11 +153,12 @@ Only Macs you pair can connect, and pairing takes someone at both keyboards.
 - A build runs your project's own scripts, which can reach the rig's service too. Build only code
   you trust.
 
+Found a flaw? [SECURITY.md](SECURITY.md) says how to report it privately, and what is already known.
 The details are in the [protocol](docs/PROTOCOL.md) and the [decision log](docs/PLAN.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `make check` and `make test` first, and use Bun, not npm.
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

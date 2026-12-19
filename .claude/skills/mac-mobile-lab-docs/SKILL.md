@@ -14,6 +14,8 @@ for this repo; use that one's sweep only where this is silent.
 | Fact | Home | Never also in |
 | --- | --- | --- |
 | Why use it and how to get running | `README.md` | CLAUDE.md |
+| How to report a flaw, and the known limits | `SECURITY.md` | README |
+| How to contribute | `CONTRIBUTING.md` | README |
 | Every command and flag | `COMMANDS` in `apps/cli/src/ui/home.tsx` (shown by `mml --help`) | README, beyond the setup steps |
 | Build and verify commands, traps, invariants, the file map | `CLAUDE.md` | README |
 | A wire message, route, field, size limit or version rule | `docs/PROTOCOL.md`, in the same commit as the code | README |

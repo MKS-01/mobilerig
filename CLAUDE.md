@@ -65,8 +65,7 @@ docs/                  PLAN.md (decision log), PROTOCOL.md (wire contract), ARCH
 Dependencies point one way: `apps/*` → `packages/*` → `packages/protocol`. Packages never
 import apps; the Swift helper is called as a subprocess, never linked. Tests live next to
 their code (`<package>/tests/`); security refusal tests live in `packages/security/tests/`.
-Open-source files (README, LICENSE, SECURITY.md, CONTRIBUTING.md) are added before the
-first public push.
+The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the rules below.
 
 ## Rules
 
