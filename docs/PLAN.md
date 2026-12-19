@@ -7,6 +7,7 @@ and wireframes: https://claude.ai/artifact/RnzZK1eH5EbDKJEefmQTwa
 
 - **The three buttons go through `adb shell input keyevent`.** The emulator's gRPC sends them as
   keyboard keys, and the rig's AVDs have `hw.keyboard=no`, so Android never received them.
+- **The user checked the three buttons on the rig:** they work.
 - Not checked: typing uses the same keyboard path, so it is likely dropped on these AVDs too.
 
 ## 2026-12-20 · Builds (M2): Android first
