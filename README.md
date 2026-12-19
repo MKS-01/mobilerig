@@ -18,6 +18,7 @@
 <p align="center">
   <a href="#what-it-does">What it does</a> ·
   <a href="#get-started">Get started</a> ·
+  <a href="#build-on-the-spare-mac">Build</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#security">Security</a>
 </p>
@@ -76,24 +77,43 @@ shows how to create your first emulator.
 
 Stuck? `mml doctor` says what is missing, and `mml` on its own opens a menu of every command.
 
-### Build on the spare Mac (early)
+## Build on the spare Mac
 
-Android debug builds only, and not yet tried across enough projects. Add `mml.toml` to your
-project's root, a git repository:
+Early: it builds Android debug APKs, and so far only the [sample app](samples/nitro-sample) has been
+built this way. iOS builds, release builds and `.aab` are not there yet.
+
+**1. Add `mml.toml`** to your project's root. The project must be a git repository.
 
 ```toml
 [project]
-name = "my-app"
+name = "my-app"                     # letters, digits, - and _
 
 [android]
+dir = "android"                     # where the Gradle project is; leave out if it is the root
+prepare = "bun install"             # optional, runs in the project root first
 debug = "./gradlew :app:assembleDebug"
 artifact = "app/build/outputs/apk/debug/*.apk"
 ```
 
-Then run `mml build` in that folder. It copies the source to the rig, leaving ignored files and
-signing keys behind (Android's `debug.keystore` does go), builds it there and shows the log. The dashboard's Builds tab installs the
-result on an emulator. If the Android project is in a subfolder, set `dir`; to install
-dependencies first, set `prepare`. [The sample](samples/nitro-sample/mml.toml) does both.
+The commands can be anything your project builds with. `artifact` is where the APK ends up, inside
+`dir`.
+
+**2. Build** from that folder on your Mac.
+
+```bash
+mml build                           # or: mml build path/to/project
+```
+
+It copies the source to the rig, builds it there and shows the log. Files git ignores stay on your
+Mac, and so do signing keys; Android's throwaway `debug.keystore` does go. It exits with an error if
+the build fails.
+
+**3. Run it.** In the dashboard, open **Builds**, pick an emulator and press **Install**. A stopped
+one shows **Boot and install**. The tab also keeps each log, cancels a build and rebuilds the copy
+the rig has. Run `mml build` again to send your changes.
+
+The first build is slow, since Gradle downloads what the project needs on the rig. If you set up the
+rig before builds existed, run `mml rig setup` and `mml rig deploy` once more.
 
 ## How it works
 
@@ -128,7 +148,10 @@ Only Macs you pair can connect, and pairing takes someone at both keyboards.
 
 - Everything between the Macs is encrypted, with each Mac's key pinned on the other (mutual TLS 1.3).
 - The rig listens on the Thunderbolt link only, unless you turn on Wi-Fi yourself.
-- Devices run as a separate user with no admin rights, and device actions are logged.
+- Devices and builds run as a separate user with no admin rights, and device actions and builds are
+  logged.
+- A build runs your project's own scripts, which can reach the rig's service too. Build only code
+  you trust.
 
 The details are in the [protocol](docs/PROTOCOL.md) and the [decision log](docs/PLAN.md).
 
