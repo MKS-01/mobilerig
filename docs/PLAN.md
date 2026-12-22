@@ -121,10 +121,13 @@ Recents, then Rotate, Fold and Screenshot; what does not fit goes in the system'
 says "Boot", never "Start". All devices is a scrolling stack, not a `List`: on first launch the list cut
 every row to 24 points.
 
-**Green for good, not teal (2026-12-23):** the user did not like the system teal, which is close to cyan in
-dark mode. "linked", "passed" and normal memory pressure are the system green in the Mac app, as in
-Activity Monitor, always with a checkmark. Android devices keep their green icon; the box beside a build is
-now grey, so a failed build shows no green. The browser viewer keeps its teal.
+**Apple's system colours only (2026-12-23, the user's call, for the whole tool).** The system teal was close to
+cyan and disliked, a full system green was too bright, and a softer green of our own was turned down for not
+being Apple's. So green is good, yellow is high and red is bad. In the Mac app only the symbol carries the
+colour and the word stays grey; the memory bar uses the dimmer levels of the same colour in dark mode. Android
+devices are green too, so good news always has a checkmark; the box beside a build is grey, so a failed build
+shows no green. The browser viewer and the terminal use the dark-mode values of the same colours. This
+replaces the "platform pair" hues below; Ghost's greys, type and spacing stay in the viewer.
 Every bar (memory, room, booting, building) is the same 6-point pill without an outline; the system's linear
 progress bar did not match the others.
 
@@ -548,7 +551,7 @@ Canvas (page, the sum, data sources, terminal view): https://claude.ai/artifact/
   three; cached files are freed on demand. Rejected: total − free, which counted cache as
   used and showed the rig as nearly full when it wasn't.
 - **Colour follows the kernel's memory pressure** (`kern.memorystatus_vm_pressure_level`),
-  not a percentage threshold of ours: teal normal, yellow high, red critical, always with
+  not a percentage threshold of ours: green normal (teal until 2026-12-23), yellow high, red critical, always with
   ✓ / ! / ✕ and a word. The bar's parts are shades of that one tone.
 - **Per emulator: resident memory of its process** (pid from the discovery file) against
   the AVD's `hw.ramSize`. Rejected for now: `footprint`, slower and needs more parsing for
@@ -707,7 +710,7 @@ those numbers, and `lsimd`'s boot guard does the check. The fields stay on `/v1/
 - **Licence and openness:** Apache-2.0. The plan is to open-source it on GitHub (MKS-01)
   once M0–M1 prove out, so nothing personal, no secrets and no real names in the repo from
   day one.
-- **Palette: "platform pair".** Ghost's dark base with Xcode blue `#4da3ff` as the UI accent.
+- **Palette: "platform pair"** (its hues replaced on 2026-12-23 by Apple's system colours, see A2)**.** Ghost's dark base with Xcode blue `#4da3ff` as the UI accent.
   Android green `#3ddc84` marks Android devices and jobs only; iOS items use the blue.
   Success moves from green to teal `#2fc7c7` and always carries a ✓ so it never relies on
   colour alone. This is a deliberate exception to Ghost's one-accent rule, because the colour

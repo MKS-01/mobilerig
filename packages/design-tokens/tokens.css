@@ -1,4 +1,4 @@
-/* mac-mobile-lab tokens: Ghost dark base, "platform pair" accent. Decision: docs/PLAN.md. */
+/* mac-mobile-lab tokens: Ghost dark base, Apple's dark-mode system colours. Decision: docs/PLAN.md. */
 :root {
   --bg: #0a0a0a;
   --panel: #121212;
@@ -7,22 +7,22 @@
   --text-2: #b0b0b0;
   --dim: #808080;
 
-  /* UI accent (Xcode blue) also marks iOS. */
-  --accent: #4da3ff;
-  --accent-hi: #6cb4ff;
-  --accent-08: rgba(77, 163, 255, 0.08);
-  --accent-50: rgba(77, 163, 255, 0.5);
+  /* UI accent (system blue) also marks iOS. */
+  --accent: #0091ff;
+  --accent-hi: #5cb8ff;
+  --accent-08: rgba(0, 145, 255, 0.08);
+  --accent-50: rgba(0, 145, 255, 0.5);
   --on-accent: #0a0a0a;
 
-  /* Android green marks Android devices and jobs only, never generic UI. */
-  --android: #3ddc84;
-  --android-50: rgba(61, 220, 132, 0.5);
+  /* System green marks Android devices and jobs, never generic UI. */
+  --android: #30d158;
+  --android-50: rgba(48, 209, 88, 0.5);
   --ios: var(--accent);
 
-  /* Success moved off green so it never reads as "Android"; always paired with a check glyph. */
-  --success: #2fc7c7;
-  --warning: #e6c35a;
-  --danger: #ff5d5d;
+  /* The same green as Android, so success is always paired with a check glyph. */
+  --success: #30d158;
+  --warning: #ffd600;
+  --danger: #ff4245;
 
   --font-body: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --font-display: "Martian Mono", ui-monospace, monospace;

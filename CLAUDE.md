@@ -57,7 +57,7 @@ packages/devices/      DeviceAdapter port; android/ (emulator gRPC + adb, USB ph
 packages/stream/       encoder bridge, H.264 Annex-B framing, scrcpy packet parser (holds the pinned scrcpy-server version and SHA-256)
 packages/builds/       mml.toml parser, rsync sync, recipe runner, artifact store
 packages/provision/    mml rig setup + doctor checks: idempotent steps (brew, Bun, JDK, macmon, Android SDK, scrcpy-server, _mml user, pmset)
-packages/design-tokens/  platform pair: UI blue #4da3ff, Android green #3ddc84 (Android only), success teal #2fc7c7
+packages/design-tokens/  Apple's system colours only: UI blue #0091ff, green #30d158 for Android and for success
 native/mml-helper/     Swift package: simulator screen, H.264 encoder, HID input, memory use. Private Apple APIs live only in its SimBridge target
 tests/e2e/            end-to-end tests: the one place both apps meet (proxy -> mmld on loopback)
 samples/nitro-sample/  NitroUI sample app + its mml.toml: the test fixture, not part of the tool
@@ -125,6 +125,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   proves, no test per helper. Merge assertions into an existing test before adding one.
 - **Real iOS devices are out of scope**: simulators only. Don't propose `.ipa` or device signing.
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
+- Apple's system colours only, everywhere: no hue of our own (the user's call, 2026-12-23).
 - The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
 - Viewer UI follows Ghost (`/mks:ghost-design`) through `packages/design-tokens` only:
   no raw hex in components.

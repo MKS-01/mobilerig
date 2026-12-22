@@ -83,8 +83,8 @@ struct BuildsTab: View {
 
     @ViewBuilder private func result(_ build: RigBuilds.Build) -> some View {
         switch build.status {
-        case .passed: Label("passed", systemImage: "checkmark").foregroundStyle(Legible.good)
-        case .failed: Label("failed", systemImage: "xmark").foregroundStyle(Legible(.red))
+        case .passed: Verdict(word: "passed", symbol: "checkmark", colour: .green)
+        case .failed: Verdict(word: "failed", symbol: "xmark", colour: .red)
         default: Text("stopped").foregroundStyle(.secondary)
         }
     }
@@ -142,6 +142,7 @@ struct RigTab: View {
 private struct MemoryBar: View {
     let memory: RigActivity.Memory
     let devices: Int
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let ours = min(devices, memory.usedBytes)
@@ -153,16 +154,16 @@ private struct MemoryBar: View {
                 Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB").foregroundStyle(.secondary)
             }
             PartsBar(parts: [
-                .init(id: "Devices", amount: Double(ours), fill: AnyShapeStyle(colour)),
-                .init(id: "System", amount: Double(system), fill: AnyShapeStyle(colour.opacity(0.45))),
+                .init(id: "Devices", amount: Double(ours), fill: devicesFill),
+                .init(id: "System", amount: Double(system), fill: systemFill),
                 .init(id: "Free", amount: Double(max(0, memory.totalBytes - memory.usedBytes)), fill: AnyShapeStyle(.quaternary)),
             ])
             HStack(spacing: 14) {
-                key("Devices", colour)
-                key("System", colour.opacity(0.45))
+                key("Devices", devicesFill)
+                key("System", systemFill)
                 key("Free", .quaternary)
                 Spacer(minLength: 0)
-                Label("\(word) pressure", systemImage: symbol).labelStyle(.titleAndIcon).foregroundStyle(colour)
+                Verdict(word: "\(word) pressure", symbol: symbol, colour: colour)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -173,13 +174,17 @@ private struct MemoryBar: View {
     }
 
     /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.
-    private var colour: Legible {
+    private var colour: Color {
         switch memory.pressure {
-        case .normal: .good
-        case .warn: Legible(.yellow)
-        case .critical: Legible(.red)
+        case .normal: .green
+        case .warn: .yellow
+        case .critical: .red
         }
     }
+
+    /// Large areas of a system colour glare on a dark panel and fade on a light one.
+    private var devicesFill: AnyShapeStyle { scheme == .dark ? AnyShapeStyle(colour.secondary) : AnyShapeStyle(colour) }
+    private var systemFill: AnyShapeStyle { scheme == .dark ? AnyShapeStyle(colour.tertiary) : AnyShapeStyle(colour.secondary) }
 
     private var word: String {
         switch memory.pressure {

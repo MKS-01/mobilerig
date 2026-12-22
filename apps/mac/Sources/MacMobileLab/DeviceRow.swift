@@ -200,16 +200,19 @@ struct RoomMeter: View {
     }
 }
 
-/// A system colour, darker on a light background: the plain ones are too faint there for small words.
-struct Legible: ShapeStyle {
-    let color: Color
-    init(_ color: Color) { self.color = color }
+/// How something went: only the symbol has a colour, so the words stay readable and nothing glares.
+struct Verdict: View {
+    let word: String
+    let symbol: String
+    let colour: Color
 
-    /// Linked, passed, normal: always beside a checkmark, as green also marks Android devices.
-    static let good = Legible(.green)
-
-    func resolve(in environment: EnvironmentValues) -> Color {
-        environment.colorScheme == .light ? color.mix(with: .black, by: 0.4) : color
+    var body: some View {
+        Label {
+            Text(word).foregroundStyle(.secondary)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(colour)
+        }
+        .labelStyle(.titleAndIcon)
     }
 }
 
@@ -220,7 +223,7 @@ struct RigState: View {
     var body: some View {
         switch rig.isAnswering {
         case _ where rig.problem != nil: Label("Not paired", systemImage: "exclamationmark.triangle")
-        case true?: Label("linked", systemImage: "checkmark").foregroundStyle(Legible.good)
+        case true?: Verdict(word: "linked", symbol: "checkmark", colour: .green)
         case false?: Label("Not answering", systemImage: "network.slash")
         case nil: Text("Connecting")
         }

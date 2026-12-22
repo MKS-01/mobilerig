@@ -124,8 +124,8 @@ export function RigsScreen({ visible }: { visible: boolean }) {
               </div>
               <p className={s.dim}>
                 Used = App + Wired + Compressed, as Activity Monitor counts it. Cached files are
-                freed on demand. The colour follows macOS memory pressure: teal normal, yellow high,
-                red critical. Read every 5 s.
+                freed on demand. The colour follows macOS memory pressure: green normal, yellow
+                high, red critical. Read every 5 s.
               </p>
             </section>
           )}
