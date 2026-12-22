@@ -22,6 +22,7 @@ for this repo; use that one's sweep only where this is silent.
 | Why, what was rejected, what supersedes what | `docs/PLAN.md` (dated, newest first) | README, CLAUDE.md |
 | Reaching the rig, setup steps, macOS traps | `.claude/skills/rig-ops/SKILL.md` | README |
 | First-time setup as an AI assistant runs it | `.claude/skills/mac-mobile-lab-setup/SKILL.md` | README, beyond pointing to it |
+| How the viewer, the CLI and the Mac app look | `.claude/skills/mac-mobile-lab-design-system/SKILL.md`; the reasons in `docs/PLAN.md` | README, CLAUDE.md beyond one line |
 | How to verify a change | `.claude/skills/mac-mobile-lab-verify/SKILL.md` | README |
 
 A claim about the future (a roadmap, "next", "planned") goes in `docs/PLAN.md` only. The

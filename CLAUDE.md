@@ -150,8 +150,8 @@ the code it runs lands, and keep every line here runnable.
 ## Skills (`.claude/skills/`)
 
 - `mac-mobile-lab-setup`: first-time setup as an AI assistant runs it, and which steps only the person can do
-- `mac-mobile-lab-verify`: the verify recipe in tiers, including the security refusal tests and the latency handoff
-- `mac-mobile-lab-design-system`: tokens and the platform-pair colour rules
+- `mac-mobile-lab-verify`: the verify recipe in tiers, including the security refusal tests, the Mac app's look and the latency handoff
+- `mac-mobile-lab-design-system`: tokens and colour rules, and how the Mac app looks
 - `mac-mobile-lab-docs`: which file owns which fact, the README's house style, and the checks after a change
 - `rig-ops`: reaching the rig, automated vs manual setup, deploys, macOS traps (openrsync, `_mml`)
 
