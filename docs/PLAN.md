@@ -199,10 +199,31 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
   memory, which Macs are linked right now, and pausing the rig (boards 42, 44 and 45). "Boot your first device" is
   the last page of the setup window, not a card in the panel, and the panel has no "Add a project…" yet.
 - Found on the way: `mmld` needs `ffmpeg`, which `mml rig setup` never installs. The app installs it.
-- The design review's findings are handled. The code and security review had not reported when this was committed: read
-  its findings, or run it again, before the root script runs on a real rig.
-- Next, in order: that review; the root script on the rig, with the user there for the password; a new pairing from the
-  app; a restart of the rig; a simulator under launchd. The app installed on the Mac has this code.
+- The design review's findings are handled. **The code and security review failed it** (2026-12-23, at `1b9e2f5`); the
+  message order, hashing, limits and refusals of pairing hold. Don't run setup on a rig before M1 to M8 are fixed.
+  Paths are in `apps/mac`; `LabSetup` and `MacMobileLab` are under `Sources`.
+  - M1: a failed or interrupted tools download can't be retried. Only `Rig/system.sh` restarts `tools.sh`, and
+    `isSystemReady()` takes any status as ready. Offer the script again, and never run two installers at once.
+  - M2: `RigTrust.key(for:)` picks an SSH key with a passphrase that isn't in the agent, so confirming always fails.
+    Skip a key that `ssh-keygen -y -P ''` can't open, and use the app's own.
+  - M3: `MacSetup.finish()` retries for ever when the rig is full or the Mac's name is taken, on a page with no way
+    out. Make those final, with Back, and a new name when the name is taken.
+  - M4: `RigPairing` ends after too many reconnects without an audit line, which `mml pair` writes. Until then the
+    "same rules" line in `CLAUDE.md` is not true. Needs a test.
+  - M5: `Shell.lastLine` lets `user@` through from SSH's errors. Needs a test.
+  - M6: `RigPairing.stop()` during `accept` says stopped while the Mac's key still goes in. Needs a test.
+  - M7: `Role.saved` only knows a rig called `rig-alpha`. Look for any pinned rig, and use its name.
+  - M8: the server's folder in `/Users/Shared` can be made first by any local account, whose file would then run as
+    `_mml`. The root script must make the folder, or better, use one outside `/Users/Shared`.
+  - S1: after a relaunch the Mac loses the steps, since pinning already makes `Role.saved` say `.mac`.
+  - S2: a finished rig falls back to the first pages when its cable or server is down at launch.
+  - S3: setup replaces a server that also listens on the local network (`--lan`), which cuts off a Mac on Wi-Fi.
+  - S4: FileVault, and Xcode's licence, first launch and iOS runtime, are neither checked nor mentioned.
+  - S5: "Next: pair" can be pressed twice, and Return sends a code already marked wrong, which costs a try.
+  - To decide: pairing a second Mac restarts `mmld`, which stops a running build. Warn first?
+- Next, in order: M1 to M8, then S1 to S5; the root script on the rig, twice, with the user there for the password; a
+  new pairing from the app; a restart of the rig; a simulator under launchd. The app installed on the Mac has the
+  code as reviewed.
 
 **A6 · Remove the CLI and the viewer.** Decided (the user, 2026-12-23): both go completely, later, when the user says
 so. No new work goes into either until then. Settle first what agents and scripts use instead.
