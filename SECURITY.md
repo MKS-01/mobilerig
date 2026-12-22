@@ -22,6 +22,7 @@ shell on that Mac**. These are the promises to break:
 - `mmld` listens on the Thunderbolt link only, unless you turn on the network with `--lan`.
 - Your browser never holds the rig's keys. A web page you visit must not be able to act through the
   `mml` proxy on your Mac.
+- The Mac app connects only to the rig it was paired with, and opens no port on your Mac.
 - adb and emulator ports stay on the rig's loopback.
 - Devices and builds run as a separate user, never as the owner or root.
 - Messages over the wire are checked for shape and size.

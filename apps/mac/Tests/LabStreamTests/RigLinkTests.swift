@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+
+@testable import LabStream
+
+/// The real mmld on loopback, with throwaway identities: both ends of the link as they ship.
+@Suite(.serialized, .timeLimit(.minutes(1)))
+final class RigLinkTests {
+    private let home = FileManager.default.temporaryDirectory.appending(path: "mml-link-\(UUID().uuidString)")
+    private var servers: [Process] = []
+
+    init() throws {
+        try FileManager.default.createDirectory(
+            at: home.appending(path: "peers"), withIntermediateDirectories: true)
+        for name in ["rig-alpha", "rig-bravo", "alpha", "bravo"] {
+            // The same two steps as identityScript in packages/security.
+            try run("/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", path("\(name).key"))
+            try run("/usr/bin/openssl", "req", "-new", "-x509", "-key", path("\(name).key"), "-out", path("\(name).crt"),
+                "-days", "3650", "-subj", "/CN=\(name)")
+        }
+        // The rig is rig-alpha, and only the Mac "alpha" is paired with it.
+        for (from, to) in [("rig-alpha.key", "identity.key"), ("rig-alpha.crt", "identity.crt"), ("alpha.crt", "peers/alpha.crt")] {
+            try FileManager.default.copyItem(at: home.appending(path: from), to: home.appending(path: to))
+        }
+    }
+
+    deinit {
+        for server in servers { server.terminate() }
+        try? FileManager.default.removeItem(at: home)
+    }
+
+    @Test func `only the pinned rig and a paired Mac get through, on TLS 1_3`() async throws {
+        let port = 47412
+        let daemon = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../daemon/src/index.ts").standardizedFileURL.path
+        try start("/usr/bin/env", "bun", daemon, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--ffmpeg", "/usr/bin/true")
+
+        let paired = try link(as: "alpha", pinning: "rig-alpha", port: port)
+        try await untilUp { _ = try await paired.devices() }
+        let socket = paired.streamSocket()
+        socket.resume()
+        try await socket.send(.string(ControlMessage.ping(id: 7).json))
+        guard case .string(let reply) = try await socket.receive() else { return #expect(Bool(false), "expected text") }
+        #expect(RigMessage(json: reply) == .pong(id: 7))
+        socket.cancel()
+
+        // Another machine answering at the rig's address.
+        let wrongRig = try link(as: "alpha", pinning: "rig-bravo", port: port)
+        let refusal = await #expect(throws: URLError.self) { try await wrongRig.devices() }
+        #expect(refusal?.code == .cancelled)
+        await #expect(throws: (any Error).self) { try await self.firstMessage(on: wrongRig) }
+
+        // A Mac the rig was never paired with.
+        let stranger = try link(as: "bravo", pinning: "rig-alpha", port: port)
+        await #expect(throws: (any Error).self) { try await stranger.devices() }
+        await #expect(throws: (any Error).self) { try await self.firstMessage(on: stranger) }
+    }
+
+    @Test func `the right certificate on TLS 1_2 is refused`() async throws {
+        let port = 47413
+        try start("/usr/bin/openssl", "s_server", "-accept", "\(port)", "-tls1_2", "-www",
+            "-key", path("rig-alpha.key"), "-cert", path("rig-alpha.crt"))
+        try await untilUp { try self.run("/usr/bin/nc", "-z", "127.0.0.1", "\(port)") }
+        let link = try link(as: "alpha", pinning: "rig-alpha", port: port)
+        let refusal = await #expect(throws: URLError.self) { try await link.devices() }
+        #expect(refusal?.code == .secureConnectionFailed)
+    }
+
+    @Test func `a key that openssl wrote without its leading zero is still read`() throws {
+        let whole = Data([0] + (1...31).map(UInt8.init))
+        // Only the part that is read: a sequence, version 1, and the 31 bytes left of the key.
+        let der = Data([0x30, 36, 2, 1, 1, 4, 31]) + whole.dropFirst()
+        let label = "EC PRIVATE " + "KEY-----"
+        let pem = "-----BEGIN \(label)\n\(der.base64EncodedString())\n-----END \(label)\n"
+        #expect(RigLink.privateKey(pem: pem)?.rawRepresentation == whole)
+    }
+
+    // MARK: Helpers
+
+    private struct Failed: Error {}
+
+    private func path(_ name: String) -> String { home.appending(path: name).path }
+
+    private func link(as mac: String, pinning rig: String, port: Int) throws -> RigLink {
+        func pem(_ name: String) throws -> String { try String(contentsOfFile: path(name), encoding: .utf8) }
+        return try RigLink(
+            rig: rig, host: "127.0.0.1", port: port, callsign: mac,
+            key: pem("\(mac).key"), certificate: pem("\(mac).crt"), pinned: pem("\(rig).crt"))
+    }
+
+    private func firstMessage(on link: RigLink) async throws {
+        let socket = link.streamSocket()
+        socket.resume()
+        try await socket.send(.string(ControlMessage.ping(id: 1).json))
+        _ = try await socket.receive()
+    }
+
+    private func untilUp(_ check: () async throws -> Void) async throws {
+        for _ in 0..<50 {
+            if (try? await check()) != nil { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try await check()
+    }
+
+    private func start(_ tool: String, _ arguments: String...) throws { servers.append(try launch(tool, arguments)) }
+
+    private func run(_ tool: String, _ arguments: String...) throws {
+        let process = try launch(tool, arguments)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw Failed() }
+    }
+
+    private func launch(_ tool: String, _ arguments: [String]) throws -> Process {
+        let process = Process()
+        process.executableURL = URL(filePath: tool)
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        return process
+    }
+}

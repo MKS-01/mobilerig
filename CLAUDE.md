@@ -43,6 +43,10 @@ apps/daemon/           mmld: Bun.serve, mTLS-only (rig)
   src/registry/        devices and paired machines
   src/jobs/            build queue (runs recipes as _mml)
   src/audit/           append-only audit log of privileged actions
+apps/mac/              the native Mac app (stage A1 in docs/PLAN.md): Swift package, macOS 26 or later, no TypeScript
+  Sources/LabStream/   the pinned link to mmld, stream client, VideoToolbox decode, input mapping
+  Sources/MacMobileLab/ the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
+                       from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
 apps/viewer/           React 19 on Bun's bundler, served through the proxy; desktop browsers only
   src/screens/         Devices, Builds, Rigs (Activity, Details), the setup guide; Pair comes later
   src/stream/          worker + WebCodecs decode, outside React's render path
@@ -94,6 +98,9 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   - The browser never holds rig keys: it talks to the `mml` proxy on 127.0.0.1, which
     checks the Host and Origin headers (WebSocket upgrades too) and uses a SameSite=Strict
     session cookie.
+  - The Mac app is not a browser: it holds this Mac's key itself and talks to `mmld` directly, over
+    TLS 1.3 only and only to the exact certificate pinned at pairing. It opens no listening port,
+    and the key is never logged, shown or written anywhere new.
   - Builds and emulators run as the `_mml` standard user, never as the owner or root.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
     loopback.
@@ -118,6 +125,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   proves, no test per helper. Merge assertions into an existing test before adding one.
 - **Real iOS devices are out of scope**: simulators only. Don't propose `.ipa` or device signing.
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
+- The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
 - Viewer UI follows Ghost (`/mks:ghost-design`) through `packages/design-tokens` only:
   no raw hex in components.
 - No git tags, releases or npm publishes until asked.
@@ -131,6 +139,8 @@ make check    # tsc --noEmit in every workspace, then biome check
 make format   # biome check --write (markdown is excluded: Biome breaks skill frontmatter)
 make test     # bun test
 make helper   # swift build in native/mml-helper
+make app      # the Mac app, as apps/mac/dist/mac-mobile-lab.app
+make app-test # its Swift tests; they start mmld on loopback, so run make setup first
 ```
 
 Bun only (`bun install`, `bun run`, `bun --bun x`), never npm/npx. Add a command here when

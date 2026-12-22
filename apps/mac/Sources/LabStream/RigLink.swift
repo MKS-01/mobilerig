@@ -1,0 +1,231 @@
+import CryptoKit
+import Foundation
+@preconcurrency import Security // SecIdentity and SecCertificate are immutable, but not marked so
+
+/// The direct link to `mmld`: mutual TLS 1.3, this Mac's key on one side and the certificate
+/// pinned at pairing on the other. Nothing else listens or connects on this Mac.
+public struct RigLink: Sendable {
+    public enum Problem: LocalizedError {
+        case badName(String)
+        case notPaired(String)
+        case badIdentity
+        case noAddress(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .badName(let rig): "“\(rig)” is not a rig name."
+            case .notPaired(let rig): "This Mac is not paired with \(rig) yet. Run mml pair first."
+            case .badIdentity: "This Mac's identity in ~/.mml can't be read. Run mml pair again."
+            case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. mml pair writes one."
+            }
+        }
+    }
+
+    /// mmld's port on the rig.
+    private static let port = 7412
+
+    public let rig: String
+    private let host: String
+    private let port: Int
+    private let callsign: String
+    private let session: URLSession
+    private let tls: PinnedTLS
+
+    /// Reads what pairing left on this Mac: the identity, the rig's certificate and its address.
+    @concurrent
+    public static func paired(with rig: String) async throws -> RigLink {
+        // The name goes into a path and onto a command line.
+        guard rig.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._\-]{0,63}/) != nil else { throw Problem.badName(rig) }
+        let home = URL.homeDirectory.appending(path: ".mml")
+        func read(_ path: String) -> String? {
+            try? String(contentsOf: home.appending(path: path), encoding: .utf8)
+        }
+        guard let pinned = read("rigs/\(rig).crt") else { throw Problem.notPaired(rig) }
+        guard let key = read("identity.key"), let certificate = read("identity.crt") else {
+            throw Problem.badIdentity
+        }
+        return try RigLink(
+            rig: rig, host: address(of: rig), port: port,
+            callsign: read("callsign")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+            key: key, certificate: certificate, pinned: pinned
+        )
+    }
+
+    /// `key`, `certificate` and `pinned` (the rig's certificate) are PEM, as pairing writes them.
+    init(
+        rig: String, host: String, port: Int, callsign: String,
+        key: String, certificate: String, pinned: String
+    ) throws {
+        guard let own = Self.certificate(pem: certificate), let theirs = Self.certificate(pem: pinned),
+            let identity = Self.identity(key: key, certificate: own)
+        else { throw Problem.badIdentity }
+        self.rig = rig
+        self.host = host
+        self.port = port
+        self.callsign = callsign.isEmpty ? "primary" : callsign
+
+        let config = URLSessionConfiguration.ephemeral
+        config.tlsMinimumSupportedProtocolVersion = .TLSv13
+        config.httpShouldSetCookies = false
+        // The rig is next to this Mac or on its network: a system-wide proxy has no part in that.
+        config.connectionProxyDictionary = [:]
+        config.timeoutIntervalForRequest = 4
+        tls = PinnedTLS(identity: identity, rig: theirs)
+        session = URLSession(configuration: config, delegate: tls, delegateQueue: nil)
+    }
+
+    func streamSocket() -> URLSessionWebSocketTask {
+        var request = request("wss", "/v1/stream")
+        // A quiet stream is watched by the pings, not by a request timeout.
+        request.timeoutInterval = .infinity
+        let socket = session.webSocketTask(with: request)
+        socket.maximumMessageSize = VideoFrame.maxBytes
+        return socket
+    }
+
+    public func devices() async throws -> [RigDevice] {
+        try await answer(to: request("https", "/v1/devices"), as: RigDeviceList.self).devices
+    }
+
+    public func activity() async throws -> RigActivity {
+        try await answer(to: request("https", "/v1/activity"), as: RigActivity.self)
+    }
+
+    /// `confirmed` answers the rig's question when it is past its comfortable number of devices.
+    public func start(_ avd: String, confirmed: Bool = false) async throws -> ActionReply {
+        try await act("boot", on: avd, query: confirmed ? "confirm=1" : nil)
+    }
+
+    public func stop(_ avd: String) async throws -> ActionReply { try await act("stop", on: avd) }
+
+    private func act(_ action: String, on avd: String, query: String? = nil) async throws -> ActionReply {
+        var request = request("https", "/v1/devices/\(avd)/\(action)", query: query)
+        request.httpMethod = "POST"
+        // An emulator takes a while to shut down cleanly.
+        request.timeoutInterval = 60
+        // A refusal has its own status, and its reason in the same shape.
+        return try await answer(to: request, as: ActionReply.self, refusals: true)
+    }
+
+    private func answer<Reply: Decodable>(
+        to request: URLRequest, as type: Reply.Type, refusals: Bool = false
+    ) async throws -> Reply {
+        // Named here too: read as a stream of bytes, a request does not ask the session's delegate.
+        let (bytes, response) = try await session.bytes(for: request, delegate: tls)
+        guard refusals || (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < RigMessage.maxBytes else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+        return try JSONDecoder().decode(Reply.self, from: data)
+    }
+
+    private func request(_ scheme: String, _ path: String, query: String? = nil) -> URLRequest {
+        var url = URLComponents()
+        url.scheme = scheme
+        url.host = host
+        url.port = port
+        url.path = path
+        url.query = query
+        // A scheme, a host and an absolute path always make a URL.
+        var request = URLRequest(url: url.url!)
+        // Names this Mac in the rig's audit log.
+        request.setValue(callsign, forHTTPHeaderField: "x-mml-from")
+        return request
+    }
+
+    // MARK: Reading what pairing wrote
+
+    private static func certificate(pem: String) -> SecCertificate? {
+        let base64 = pem.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()
+        guard let der = Data(base64Encoded: base64) else { return nil }
+        return SecCertificateCreateWithData(nil, der as CFData)
+    }
+
+    /// The openssl in macOS drops a key's leading zero bytes, about one key in 256, and CryptoKit
+    /// takes only all 32. Such a key is fine once the zeros are back.
+    static func privateKey(pem: String) -> P256.Signing.PrivateKey? {
+        if let key = try? P256.Signing.PrivateKey(pemRepresentation: pem) { return key }
+        // SEC 1: a sequence (0x30, its length), version 1 (02 01 01), then the key (04, its length).
+        let lines = pem.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("-----") }
+        guard let der = Data(base64Encoded: lines.joined()).map(Array.init), der.count > 7, der[0] == 0x30, der[1] < 0x80,
+            der[2...5].elementsEqual([2, 1, 1, 4]), case let count = Int(der[6]), (1..<32).contains(count),
+            der.count >= 7 + count
+        else { return nil }
+        return try? P256.Signing.PrivateKey(rawRepresentation: Data(count: 32 - count) + der[7..<7 + count])
+    }
+
+    /// In this process's memory only: nothing is added to a keychain.
+    private static func identity(key pem: String, certificate: SecCertificate) -> SecIdentity? {
+        guard let key = privateKey(pem: pem),
+            let secKey = SecKeyCreateWithData(
+                key.x963Representation as CFData,
+                [
+                    kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
+                    kSecAttrKeyClass: kSecAttrKeyClassPrivate,
+                ] as CFDictionary, nil)
+        else { return nil }
+        return SecIdentityCreate(nil, certificate, secKey)
+    }
+
+    /// HostName in ~/.ssh/config decides which link is used (Thunderbolt or the network), so ssh is asked.
+    private static func address(of rig: String) throws -> String {
+        let ssh = Process()
+        ssh.executableURL = URL(filePath: "/usr/bin/ssh")
+        ssh.arguments = ["-G", "-o", "RequestTTY=no", rig]
+        let output = Pipe()
+        ssh.standardOutput = output
+        ssh.standardError = FileHandle.nullDevice
+        ssh.standardInput = FileHandle.nullDevice
+        try ssh.run()
+        let text = String(decoding: try output.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+        ssh.waitUntilExit()
+        guard let host = text.firstMatch(of: /(?m)^hostname (\S+)$/).map({ String($0.1) }),
+            host.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9.\-]*/) != nil,
+            // Without an entry ssh gives the name back: fine for rig.local, not for a bare alias.
+            host != rig || host.contains(".")
+        else { throw Problem.noAddress(rig) }
+        return host
+    }
+}
+
+/// Lets a connection through only if the other end holds the pinned rig's key, and answers the
+/// rig's request for a certificate with this Mac's.
+private final class PinnedTLS: NSObject, URLSessionTaskDelegate {
+    private let identity: SecIdentity
+    private let rig: SecCertificate
+
+    init(identity: SecIdentity, rig: SecCertificate) {
+        self.identity = identity
+        self.rig = rig
+    }
+
+    func urlSession(
+        _ session: URLSession, didReceive challenge: URLAuthenticationChallenge
+    ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        switch challenge.protectionSpace.authenticationMethod {
+        case NSURLAuthenticationMethodServerTrust:
+            guard let trust = challenge.protectionSpace.serverTrust, isPinnedRig(trust) else {
+                return (.cancelAuthenticationChallenge, nil)
+            }
+            return (.useCredential, URLCredential(trust: trust))
+        case NSURLAuthenticationMethodClientCertificate:
+            return (.useCredential, URLCredential(identity: identity, certificates: nil, persistence: .none))
+        default:
+            return (.cancelAuthenticationChallenge, nil)
+        }
+    }
+
+    /// The very certificate pinned at pairing, and still valid. That identifies the rig exactly,
+    /// so the address is not checked against the names in it: the rig may be on a new one.
+    private func isPinnedRig(_ trust: SecTrust) -> Bool {
+        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
+            SecCertificateCopyData(leaf) as Data == SecCertificateCopyData(rig) as Data
+        else { return false }
+        SecTrustSetPolicies(trust, SecPolicyCreateBasicX509())
+        SecTrustSetAnchorCertificates(trust, [rig] as CFArray)
+        SecTrustSetAnchorCertificatesOnly(trust, true)
+        return SecTrustEvaluateWithError(trust, nil)
+    }
+}

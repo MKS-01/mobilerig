@@ -1,0 +1,245 @@
+import AVFoundation
+import LabStream
+import SwiftUI
+
+struct DeviceWindow: View {
+    @State private var model: DeviceModel
+    @State private var display = AVSampleBufferDisplayLayer()
+    @State private var attempt = 0
+    @State private var showsBar = false
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    init(avd: String, rig: RigModel) {
+        _model = State(initialValue: DeviceModel(avd: avd, rig: rig))
+    }
+
+    private var stream: StreamSnapshot { model.stream }
+
+    private var device: DeviceBody {
+        DeviceBody(picture: stream.pictureSize, name: model.device?.name, isIOS: model.isIOS)
+    }
+
+    var body: some View {
+        GeometryReader { space in
+            let bounds = CGRect(origin: .zero, size: space.size).insetBy(dx: WindowChrome.margin, dy: WindowChrome.margin)
+            let screen = device.layout(in: bounds).screen
+            let corners = device.cornerClip(screen: screen)
+            let clip = UnevenRoundedRectangle(cornerRadii: corners, style: .circular)
+            ZStack {
+                clip.fill(.black)
+                DeviceScreen(
+                    display: display, pictureSize: stream.pictureSize, corners: corners, send: model.send
+                )
+                .accessibilityLabel(screenLabel)
+                .accessibilityHint("Click to tap, drag to swipe, type to enter text")
+                if !model.isLive {
+                    // The last picture may still be up after a lost link: keep the words readable.
+                    clip.fill(.black.opacity(0.8))
+                    EmptyScreen(model: model) { attempt += 1 }
+                }
+                ScreenMessage(stream: stream, isLive: model.isLive)
+            }
+            .frame(width: screen.width, height: screen.height)
+            .position(x: screen.midX, y: screen.midY)
+            Canvas { context, size in
+                device.draw(in: &context, bounds: bounds)
+                if contrast == .increased {
+                    context.stroke(device.outline(in: bounds), with: .color(Color(white: 0.8)), lineWidth: 1)
+                }
+            }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        // Behind the screen, so the body can be dragged like a title bar and the screen can't.
+        .background { DragArea(device: device) }
+        .background(alignment: .top) { BarBackground().opacity(showsBar ? 1 : 0) }
+        .background { WindowChrome(device: device, showsBar: $showsBar).ignoresSafeArea() }
+        .frame(minWidth: least.width + 2 * WindowChrome.margin, minHeight: least.height + 2 * WindowChrome.margin)
+        .windowFullScreenBehavior(.disabled)
+        .containerBackground(.clear, for: .window)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        // A phone held upright is too narrow for a title: the buttons matter more.
+        .toolbar(removing: model.isLandscape ? nil : .title)
+        .task(id: attempt) { await model.run(on: display.sampleBufferRenderer) }
+        .focusedSceneValue(model)
+        .onAppear { model.rig.windowOpened(model.avd) }
+        .onDisappear { model.rig.windowClosed(model.avd) }
+        // While there is no picture the rig's list says why.
+        .task(id: model.isLive) { if !model.isLive { await model.rig.watch() } }
+        .navigationTitle(model.name)
+        .navigationSubtitle(subtitle)
+        .toolbar {
+            // Beside the window buttons, so they stay put when the device turns.
+            ToolbarItemGroup(placement: .navigation) {
+                Group {
+                    if !model.isIOS {
+                        Button("Back", systemImage: "chevron.backward") { model.send(.key("GoBack")) }
+                            .help("Back")
+                    }
+                    Button("Home", systemImage: "house") { model.send(.key("GoHome")) }
+                        .help("Home")
+                    Button("Rotate", systemImage: model.rotateSymbol) { model.rotate() }
+                        .help(model.isLandscape ? "Turn to portrait" : "Turn to landscape")
+                }
+                .disabled(!model.canDrive)
+            }
+        }
+    }
+
+    private var least: CGSize { device.size(shortSide: WindowChrome.minShortSide) }
+
+    private var screenLabel: String {
+        let name = "\(model.name) screen"
+        return model.isLive && !stream.mayDrive ? "\(name), view only" : name
+    }
+
+    private var subtitle: String {
+        guard model.isLive else { return "" }
+        var parts = ["\(stream.fps) fps"]
+        if let ms = stream.roundTripMs { parts.append("\(ms.formatted(.number.precision(.fractionLength(1)))) ms") }
+        if !stream.mayDrive { parts.insert("View only", at: 0) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Moves the window when the body around the screen is dragged.
+private struct DragArea: View {
+    let device: DeviceBody
+
+    var body: some View {
+        GeometryReader { space in
+            let outline = device.outline(
+                in: CGRect(origin: .zero, size: space.size).insetBy(dx: WindowChrome.margin, dy: WindowChrome.margin))
+            // Black, not clear: macOS sends a click on a see-through pixel to the window behind.
+            outline
+                .fill(.black)
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                .contentShape(outline)
+                .gesture(WindowDragGesture())
+        }
+    }
+}
+
+/// The device has no window around it, so the title and buttons bring their own backdrop.
+private struct BarBackground: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        GeometryReader { space in
+            RoundedRectangle(cornerRadius: 18)
+                .fill(.windowBackground)
+                .strokeBorder(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.separator))
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                .frame(height: space.safeAreaInsets.top)
+                .offset(y: -space.safeAreaInsets.top)
+        }
+    }
+}
+
+/// Why clicks do nothing while another Mac drives, and what the rig has to say.
+private struct ScreenMessage: View {
+    let stream: StreamSnapshot
+    let isLive: Bool
+    @State private var notice: StreamSnapshot.Notice?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            if let notice {
+                label(notice.text, symbol: notice.isError ? "exclamationmark.triangle" : "info.circle")
+            }
+            if isLive, !stream.mayDrive { label("View only", symbol: "eye") }
+        }
+        .padding(16)
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.15), value: notice)
+        .task(id: stream.notice?.id) {
+            guard isLive, let new = stream.notice, !new.text.isEmpty else { return }
+            notice = new
+            AccessibilityNotification.Announcement(new.text).post()
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { notice = nil }
+        }
+    }
+
+    private func label(_ text: String, symbol: String) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: .rect(cornerRadius: 14))
+    }
+}
+
+/// What to show while there is no picture: why, and what to do about it.
+private struct EmptyScreen: View {
+    let model: DeviceModel
+    let retry: () -> Void
+
+    var body: some View {
+        Group {
+            if let problem = model.rig.problem {
+                ContentUnavailableView {
+                    Label("Can't connect to \(model.rig.name)", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
+                } description: {
+                    Text(problem)
+                } actions: {
+                    Button("Try again", action: retry)
+                }
+            } else {
+                switch model.stream.status {
+                case .streaming:
+                    EmptyView()
+                case .connecting:
+                    ProgressView("Reaching \(model.rig.name)")
+                case .waiting where model.stream.gaveUp:
+                    ContentUnavailableView {
+                        Label("No picture from \(model.name)", systemImage: "eye.slash")
+                    } description: {
+                        Text("It is running, but nothing arrives from it.")
+                    } actions: {
+                        Button("Try again", action: retry)
+                    }
+                case .waiting where model.stream.isOpen:
+                    ProgressView("Waiting for the first picture")
+                case .waiting:
+                    notRunning
+                case .lost(let reason):
+                    ContentUnavailableView(
+                        "\(model.rig.name) is not answering", systemImage: "network.slash",
+                        description: Text(reason ?? "Check that it is awake and connected. This window keeps trying."))
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark) // it sits on the black of the screen
+        .padding(12)
+    }
+
+    @ViewBuilder private var notRunning: some View {
+        if let message = model.rig.message, message.avd == model.avd {
+            MessageCard(rig: model.rig, message: message)
+        } else if let device = model.device {
+            switch device.state {
+            case _ where model.rig.busy.contains(model.avd), .booting, .running:
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text(device.state == .running ? "Opening \(device.name)" : "Starting \(device.name)")
+                    if let since = model.rig.startingSince[model.avd] {
+                        Text(since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+            case .stopping: ProgressView("Stopping \(device.name)")
+            case .off:
+                ContentUnavailableView {
+                    Label("\(device.name) is off", systemImage: "power")
+                } description: {
+                    Text(device.detail ?? "It runs on \(model.rig.name).")
+                } actions: {
+                    if !device.isPhone { Button("Start") { Task { await model.rig.start(model.avd) } } }
+                }
+            }
+        } else {
+            ProgressView("Asking \(model.rig.name)")
+        }
+    }
+}

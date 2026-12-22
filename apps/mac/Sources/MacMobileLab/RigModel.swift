@@ -1,0 +1,147 @@
+import Foundation
+import LabStream
+import Observation
+
+/// The rig and its devices, as the menu bar panel and the windows show them.
+@Observable
+final class RigModel {
+    /// Something the rig said about one device: a refusal, or a question before starting it.
+    struct Message: Equatable {
+        let avd: String
+        let text: String
+        let asks: Bool
+    }
+
+    /// `open mac-mobile-lab.app --args -rig rig-bravo` picks another rig.
+    let name = UserDefaults.standard.string(forKey: "rig") ?? "rig-alpha"
+
+    /// Why this Mac can't even try the rig (not paired, for one), or nil.
+    private(set) var problem: String?
+    /// Nil until the first answer.
+    private(set) var isAnswering: Bool?
+    private(set) var devices: [RigDevice] = []
+    private(set) var activity: RigActivity?
+    private(set) var message: Message?
+    /// Devices with a start or stop on its way to the rig.
+    private(set) var busy: Set<String> = []
+    /// When this Mac first saw each device starting.
+    private(set) var startingSince: [String: Date] = [:]
+    /// Devices with a window open.
+    private(set) var shown: Set<String> = []
+    /// Started or shown from this Mac, newest first.
+    private(set) var recent = UserDefaults.standard.stringArray(forKey: "recentDevices") ?? []
+
+    @ObservationIgnored private var link: RigLink?
+    @ObservationIgnored private var watchers = 0
+    @ObservationIgnored private var polling: Task<Void, Never>?
+
+    init() { poll() }
+
+    // MARK: What to show
+
+    var running: [RigDevice] { devices.filter { $0.state != .off } }
+
+    /// Off devices, the ones used lately first.
+    var off: [RigDevice] {
+        let rank = Dictionary(uniqueKeysWithValues: recent.enumerated().map { ($1, $0) })
+        return devices.filter { $0.state == .off }.enumerated()
+            .sorted { (rank[$0.element.avd] ?? .max, $0.offset) < (rank[$1.element.avd] ?? .max, $1.offset) }
+            .map(\.element)
+    }
+
+    func device(_ avd: String) -> RigDevice? { devices.first { $0.avd == avd } }
+
+    /// What the device's memory use is now, when the rig can tell.
+    func memory(of avd: String) -> Int? { activity?.workloads.first { $0.id == avd }?.memBytes }
+
+    // MARK: Asking the rig
+
+    func paired() async throws -> RigLink {
+        if let link { return link }
+        let link = try await RigLink.paired(with: name)
+        self.link = link
+        return link
+    }
+
+    /// Often while someone is looking, seldom otherwise: listing devices is real work for the rig.
+    private func poll() {
+        polling?.cancel()
+        polling = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                guard let self else { return }
+                try? await Task.sleep(for: watchers > 0 || !startingSince.isEmpty ? .seconds(2) : .seconds(15))
+            }
+        }
+    }
+
+    /// For as long as a view that shows the devices is on screen.
+    func watch() async {
+        watchers += 1
+        poll()
+        defer { watchers -= 1 }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
+    private func refresh() async {
+        do {
+            let link = try await paired()
+            problem = nil
+            async let activity = try? link.activity()
+            let devices = try await link.devices()
+            let now = await activity
+            guard !Task.isCancelled else { return }
+            self.devices = devices
+            self.activity = now
+            isAnswering = true
+            let starting = Set(devices.filter { $0.state == .booting }.map(\.avd))
+            startingSince = startingSince.filter { starting.contains($0.key) }
+            for avd in starting where startingSince[avd] == nil { startingSince[avd] = .now }
+        } catch let error as RigLink.Problem {
+            problem = error.localizedDescription
+        } catch {
+            guard !Task.isCancelled else { return }
+            isAnswering = false
+            activity = nil
+        }
+    }
+
+    func start(_ avd: String, confirmed: Bool = false) async {
+        remember(avd)
+        await act(on: avd) { try await $0.start(avd, confirmed: confirmed) }
+    }
+
+    func stop(_ avd: String) async { await act(on: avd) { try await $0.stop(avd) } }
+
+    private func act(on avd: String, _ action: (RigLink) async throws -> ActionReply) async {
+        guard busy.insert(avd).inserted else { return }
+        defer { busy.remove(avd) }
+        message = nil
+        do {
+            let reply = try await action(try await paired())
+            if !reply.ok { message = Message(avd: avd, text: reply.text, asks: reply.confirm ?? false) }
+        } catch let error as RigLink.Problem {
+            message = Message(avd: avd, text: error.localizedDescription, asks: false)
+        } catch {
+            message = Message(avd: avd, text: "\(name) is not answering.", asks: false)
+        }
+        await refresh()
+        poll()
+    }
+
+    func dismissMessage() { message = nil }
+
+    // MARK: Windows
+
+    func windowOpened(_ avd: String) {
+        shown.insert(avd)
+        remember(avd)
+    }
+
+    func windowClosed(_ avd: String) { shown.remove(avd) }
+
+    private func remember(_ avd: String) {
+        recent = Array(([avd] + recent.filter { $0 != avd }).prefix(8))
+        UserDefaults.standard.set(recent, forKey: "recentDevices")
+    }
+}

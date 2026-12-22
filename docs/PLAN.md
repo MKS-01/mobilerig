@@ -11,9 +11,14 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
   Mac as a rig, or connect to a rig. The `mml` CLI and the React viewer go once the app does what
   they do; until then they keep working.
 - **No webview** (the user's call). The stream is decoded with VideoToolbox and drawn natively.
-- **The TypeScript core stays**, compiled with Bun and bundled as a background process: pairing,
-  mutual TLS, devices, builds and `mmld`. The app reaches it through the existing proxy on
-  127.0.0.1, so the UI never holds rig keys. The security rules do not change.
+- **The Mac app is all Swift, and talks to `mmld` directly** (the user's call, later the same day).
+  Supersedes "the TypeScript core stays", which bundled the proxy as a background process. The proxy
+  exists because a browser can't be trusted with the rig's keys. An app can, so it needs no second
+  process, no Bun, no port on 127.0.0.1 and no extra hop in the stream.
+  - The app holds this Mac's key, in its own memory: mutual TLS 1.3, and only the exact certificate
+    pinned at pairing. The wire contract does not change.
+  - Pairing (A4) is written again in Swift, with the same messages, limits and refusal tests.
+  - `mmld` on the rig stays TypeScript. A Swift port is possible later, behind the same contract.
 - **No Apple developer account for now.** Local builds are signed ad hoc, which was tried on the Mac
   with a small SwiftUI app and works. Sharing a download would need Developer ID and notarization.
 - **Menu bar first** (the user's pick): a list in the menu bar, and each device in its own window. Not
@@ -25,8 +30,8 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
   rig window. The user gave no reason against either, and their boards are off the canvas. Ghost and
   `packages/design-tokens` still apply to the viewer and the CLI until they go.
 - **Rules taken from Apple's guidelines** for the app:
-  - Glass is for controls and navigation, never for content. The device's screen sits on plain
-    black, and its buttons are in the window's toolbar, not floating over the stream.
+  - Glass is for controls and navigation, never for content. The device's buttons are in the window's
+    toolbar, not floating over the stream.
   - Standard windows, toolbars and buttons, not copies of them, and at most one or two prominent
     buttons in a view. Inner corners are concentric with the window's.
   - Text is 13 pt by default and never under 10 pt.
@@ -36,13 +41,26 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
     and the person chooses whether the icon shows.
   - One departure: Apple prefers a menu to a popover in the menu bar. Tabs, progress and buttons
     don't fit a menu, which is the exception Apple allows.
-- Rejected: a full Swift rewrite (redoes the tested security code), Tauri (adds Rust for little),
-  Electrobun (young), Electron (heavy, weak Mac feel).
+- **A device's window is only the device** (the user's call): a drawn body with its bezel, buttons and
+  camera, and no window around it. The system's own title bar and toolbar show above it while the
+  pointer is at the top of it, as in Apple's iPhone Mirroring, and the same actions are in a Device
+  menu. When the device rotates the body turns for 0.25 s, or not at all with Reduce Motion.
+  Supersedes the screen on plain black in a standard window.
+- **The body is the real device's** (the user's call, later the same day; supersedes bodies drawn by
+  family). Apple's bezels come from Xcode and Google's frames from the Android SDK's `skins`, both read
+  from this Mac when the app runs. They are never copied into the app or the repo, because they are not
+  ours to ship. The drawn family bodies stay for a Mac without those tools, and for the open iPhone
+  Duo, which Apple has not drawn yet. iOS draws the Dynamic Island itself.
+- Rejected: rewriting `mmld` in Swift now (about 5,000 lines that work, plus their tests), Tauri (adds
+  Rust for little), Electrobun (young), Electron (heavy, weak Mac feel).
 
 ### Open
 
-- The app icon: six options drawn in glass (board 46). Recommended: A, today's phone in a viewfinder on
-  blue. It is a layered Icon Composer file, so macOS makes the dark, clear and tinted versions.
+- The app icon (the user's pick, canvas board 46): a phone filling a cut in the corner of the Mac's
+  screen, white on graphite. Source in `design/app-icon/`: `AppIcon.icon` (Icon Composer) and
+  `MenuBarIcon.svg`, a one-colour template for the menu bar. A2 puts them in the app. Turned down:
+  the coloured rounds and the outline marks (not liked), and five other cut-outs (the user picked
+  this one).
 - The setup flow, second round (boards 39 to 45), proposed in place of the first: everything
   that needs a person comes first, then pairing, then the install runs unattended with its progress
   on both Macs. The pairing rules do not change.
@@ -55,16 +73,13 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 Each stage builds on its own and leaves `mml` and the browser viewer working. A1 decides whether the
 rest goes ahead.
 
-**A1 · One device, live, in a Swift window.** The app starts the core, opens one window and plays the
-stream. No menu bar, no glass, no onboarding: this stage is about the picture and its delay.
+**A1 · One device, live, in a Swift window.** The app connects to the rig, opens one window and plays
+the stream. No menu bar, no glass, no onboarding: this stage is about the picture and its delay.
 
 - `apps/mac/`: a Swift package, macOS 26 or later (where the glass APIs start). `make app` builds the
-  `.app`, puts the core inside and signs it ad hoc.
-- The core gets an app mode: the proxy from `apps/cli/src/proxy/server.ts` on a free port, no viewer
-  files and no browser. It prints one line of JSON with the single-use launch URL, and quits when the
-  app does. The app trades that URL for the session cookie and sends the proxy's own `Origin`, as a
-  browser does, so no proxy check is relaxed.
-- Video: `/ws/stream`, then VideoToolbox, then a display layer, off the main thread. Same rules as
+  `.app` and signs it ad hoc.
+- The link: the identity and pinned certificate that `mml pair` left in `~/.mml`, over mutual TLS 1.3.
+- Video: `/v1/stream`, then VideoToolbox, then a display layer, off the main thread. Same rules as
   `apps/viewer/src/stream/worker.ts`: start at a key frame, drop when behind, never queue, reconnect
   when no picture comes.
 - Input: click, drag and typing, with Back and Home in the window's toolbar.
@@ -74,8 +89,8 @@ Done when:
 1. `make app` builds from a clean checkout with no Apple account, and the app opens on the Mac.
 2. It shows a running emulator from the rig, and a rotation keeps the picture right.
 3. A click lands within 2 px of where it was aimed, and Back and Home work.
-4. Quitting or killing the app leaves no core process behind.
-5. A launch URL used twice, a wrong `Origin` and a missing cookie are refused in app mode (test).
+4. Quitting or killing the app closes the stream on the rig and leaves no process behind.
+5. A rig with another certificate, a Mac that is not paired and TLS below 1.3 are refused (test).
 6. Glass-to-glass latency is measured by hand in the app and in Chrome: same device, same cable, ten
    readings each, both medians written here. **Go on if the app is no slower than Chrome.** If it is
    slower, find out why before A2.
@@ -85,13 +100,19 @@ per running device, the All devices window, install by dropping an APK on a wind
 and the chosen icon. *Done when* everything the viewer's Devices page does can be done here, and it
 reads well with Reduce Transparency and Increase Contrast on.
 
+**A2 so far (2026-12-23):** the menu bar icon and panel with the devices, starting and stopping them
+(with the rig's own question when memory is short), one window per device, the All devices window and
+the app icon. Checked against `mmld`'s own server with made-up devices, and an iPhone 17 simulator from
+the rig. Still to do: the panel's Builds and Rig tabs, installing by dropping a file, screenshots, logs,
+folding, and a look with Reduce Transparency and Increase Contrast.
+
 **A3 · Builds and rig status.** Queue, live log, rebuild and install; memory, activity and linked Macs.
 *Done when* `samples/nitro-sample` builds and opens on a device without a terminal or a browser.
 
 **A4 · First run on the Mac you work on** (boards 39 to 45). Role, finding the rig, the six digits,
-confirming. The pairing messages and limits do not change; the core reports each step as JSON where it
-now prints to a terminal. *Done when* a new Mac pairs from the app, and a wrong code, a timeout and
-three failed tries end as they do today (existing tests stay green).
+confirming. The Mac's half of pairing is written in Swift; its messages and limits do not change. *Done
+when* a new Mac pairs from the app, and a wrong code, a timeout and three failed tries end as they do
+today (the refusal tests exist in Swift too).
 
 **A5 · First run on the rig.** The three things that need a person, then `mml rig setup`'s steps
 unattended with progress on both Macs, and `mmld` started by launchd as `_mml`. *Done when* a rig goes
@@ -104,8 +125,26 @@ To check in A1, since each could change the plan:
 
 - macOS asks permission before an app reaches the local network. An ad hoc signature changes with every
   build, so it may ask again each time.
-- Whether the compiled core runs from inside the `.app` (`mml` runs from the checkout today).
-- The rig's macOS version, for A5.
+- The rig's macOS version, for A5: 27.2.1.
+
+**A1 so far (2026-12-23), checked on one Mac against `mmld`'s own server with a made-up device:**
+
+- Criteria 1, 4 and 5 hold. 2 and 3 hold for the made-up device: 60 fps, a rotation both ways, and
+  clicks that arrive on the pixel aimed at.
+- **On the rig, with the Pixel 8 emulator:** it streams to the app over Thunderbolt. The user tried it
+  and found most of it working and fast. **6, the latency, is not measured**: going on to A2 rests on
+  the user's eye, and the readings against Chrome are still to do.
+- **The screen must stay off the window's edge.** A window's outer few points are its resize grip, so
+  with the picture edge to edge a swipe from the device's edge never arrived. The body around it
+  now gives that room.
+- **A device slow to open could leave the window black for good.** The app asked again while `mmld` was
+  still opening it, and the second request closed the device the first had opened. Fixed on both
+  sides, with a test in `mmld`; the browser viewer is helped by the same fix.
+- **About 1 in 256 identity keys could not be read.** The openssl in macOS drops a key's leading zero
+  byte and CryptoKit refuses the rest. The app now puts it back, with a test.
+- **Colours are slightly off, and the cause is on the rig:** ffmpeg encodes BT.601 and does not say so in
+  the stream, and macOS assumes BT.709. The fix belongs in the encoder. Whether Chrome shows the same
+  shift is not checked.
 
 ## 2026-12-20 · Back, Home and Recents on the emulator
 
