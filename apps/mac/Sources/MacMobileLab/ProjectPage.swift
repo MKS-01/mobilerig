@@ -27,7 +27,6 @@ struct ProjectPage: View {
                             chosen = nil
                             Task { problem = await rig.build(project) }
                         }
-                        .buttonStyle(.borderedProminent)
                         .buttonBorderShape(.capsule)
                         .disabled(builds.contains(where: \.isGoing))
                         .help("Build the copy \(rig.name) has. mml build sends your latest changes first.")

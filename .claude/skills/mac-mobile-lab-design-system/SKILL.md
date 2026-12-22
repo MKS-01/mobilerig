@@ -52,12 +52,15 @@ Code in `apps/mac/Sources/MacMobileLab/`. Build to the chosen boards on the canv
 **Colour**
 
 - Take colours from SwiftUI (`.blue`, `.green`, `.orange`), never as hex: they differ in light and dark.
-- One blue. Icons, bars, buttons and links are all `.blue`. The defaults are two others: `.tint` is the accent
-  (`#007aff`), and `.buttonStyle(.link)` has a link blue. A root view sets `.tint(.blue)`; a link also
-  needs `.foregroundStyle(.blue)`. The one exception is the selected row's fill, which macOS draws in the accent.
+- One blue. Icons and bars are `.blue`. The default `.tint` is another, the accent (`#007aff`), so a root view sets
+  `.tint(.blue)`. The one exception is the selected row's fill, which macOS draws in the accent.
+- **No blue buttons**, filled or as words: the user found them bad. Every action is the system's grey button with
+  `.buttonBorderShape(.capsule)`. A way to another window ("All 10") is small grey text with a chevron.
 - A coloured symbol gets `.exactColour()` (`Bars.swift`). Without it a sidebar's material brightens the symbol, and
   Apple's green comes out neon. Naming the right colour is not enough: measure it (the verify skill says how).
 - Colour the symbol and keep the word grey (`Verdict`). A large fill in dark mode uses the colour's dimmer levels.
+- Grey text is Apple's `.secondary`, also in light mode, where it measures 3.95:1 on white and misses the usual 4.5:1.
+  The user's call (2026-12-23): it follows the system's Increase Contrast setting. Don't darken it by hand.
 - Green is good or Android, yellow is high, red is bad. Good news always has a checkmark. No teal.
 
 **Icons**
@@ -78,8 +81,8 @@ Code in `apps/mac/Sources/MacMobileLab/`. Build to the chosen boards on the canv
 
 **Windows and words**
 
-- Standard windows, toolbars and buttons, with one or two prominent buttons in a view at most. Glass is for controls,
-  never content. Text is 13 pt by default and never under 10.
+- Standard windows, toolbars and buttons, none of them prominent. Glass is for controls, never content. Text is
+  13 pt by default and never under 10.
 - A device's window is only the device. Its body is read from Xcode or the Android SDK at run time, never copied here.
 - Say "Boot", never "Start". Show the rig's own names in words: "Fold", not `posture`.
 

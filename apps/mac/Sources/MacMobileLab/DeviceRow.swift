@@ -43,7 +43,7 @@ struct DeviceRow: View {
                     show()
                     Task { await rig.start(device.avd) }
                 }
-                .buttonStyle(BootStyle(isLink: isInPanel))
+                .buttonBorderShape(.capsule)
                 .accessibilityLabel("Boot \(device.name)")
             }
         }
@@ -199,19 +199,6 @@ struct InstallProgress: View {
             if let sent = install.sent { DoneBar(done: sent) } else { WaitingBar() }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Blue words in the panel, a capsule in the window.
-private struct BootStyle: PrimitiveButtonStyle {
-    let isLink: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        if isLink {
-            Button(configuration).buttonStyle(.link).foregroundStyle(.blue)
-        } else {
-            Button(configuration).buttonStyle(.bordered).buttonBorderShape(.capsule)
-        }
     }
 }
 

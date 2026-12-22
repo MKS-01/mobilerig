@@ -354,6 +354,8 @@ private struct EmptyScreen: View {
             }
         }
         .environment(\.colorScheme, .dark) // it sits on the black of the screen
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
         .padding(12)
     }
 
