@@ -180,11 +180,18 @@ private struct SidebarIcon: View {
 /// Why there is nothing to show from the rig.
 private struct RigTrouble: View {
     let rig: RigModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if let problem = rig.problem {
-            ContentUnavailableView("Can't connect to \(rig.name)", systemImage: "network.slash", description: Text(problem))
-                .background(.background)
+            ContentUnavailableView {
+                Label("Can't connect to \(rig.name)", systemImage: "network.slash")
+            } description: {
+                Text(problem)
+            } actions: {
+                Button("Set up…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).controlSize(.large)
+            }
+            .background(.background)
         } else if rig.isAnswering == false {
             ContentUnavailableView(
                 "\(rig.name) is not answering", systemImage: "network.slash",

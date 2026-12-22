@@ -1,0 +1,267 @@
+import Foundation
+
+/// Turns this Mac into a rig: what needs a person first, then steps that run by themselves. Each step
+/// looks before it changes anything, so all of it can run again.
+public struct RigSetup: Sendable {
+    public static let service = "io.github.mks-01.mac-mobile-lab.mmld"
+    static let shared = "/Users/Shared/mac-mobile-lab/server"
+    static let server = "\(shared)/mmld.js"
+    static let sdk = "/opt/homebrew/share/android-commandlinetools"
+    private static let java = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+    private static let java17 = "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+    private static let image = "system-images;android-36;google_apis_playstore;arm64-v8a"
+    private static let toolsStatus = "/Library/Application Support/mac-mobile-lab/tools.status"
+    /// The version and bytes that packages/stream/src/scrcpy.ts pins.
+    static let scrcpy = "5.1"
+    static let scrcpySum = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
+    private static let scrcpyURL = "https://github.com/Genymobile/scrcpy/releases/download/v\(scrcpy)/scrcpy-server-v\(scrcpy)"
+    static let port: UInt16 = 7412
+
+    /// Where the app keeps system.sh, mmld.js and mml-helper.
+    let parts: URL
+    let rig: String
+    public init(parts: URL, rig: String) { (self.parts, self.rig) = (parts, rig) }
+
+    // MARK: What needs a person
+
+    /// What runs as root, for the person to read first.
+    public var systemScript: String { (try? String(contentsOf: parts.appending(path: "system.sh"), encoding: .utf8)) ?? "" }
+
+    public func isSystemReady() async -> Bool {
+        guard await Bridge.state().address != nil, (try? String(contentsOfFile: Self.toolsStatus, encoding: .utf8)) != nil else { return false }
+        return (try? await Shell.script("sudo -n -u _mml /usr/bin/true && test -f /Library/LaunchDaemons/\(Self.service).plist").ok) ?? false
+    }
+
+    /// Throws `CancellationError` when the person closes macOS's password window.
+    public func prepareSystem() async throws {
+        let script = systemScript
+        guard !script.isEmpty else { throw Shell.Failure("This copy of the app has no setup script. Build it again with make app.") }
+        try await Shell.asRoot(script, arguments: [NSUserName(), Bridge.rigAddress, rig],
+            because: "mac-mobile-lab wants to prepare this Mac to run devices and builds.")
+    }
+
+    // MARK: What runs by itself
+
+    public struct Step: Identifiable, Sendable, Equatable, Codable {
+        public enum State: String, Sendable, Codable { case waiting, going, done, failed }
+        public let id: String
+        public let title: String
+        public var state = State.waiting
+        /// How far it is, 0 to 1, when the tool says so.
+        public var part: Double?
+        /// What it is doing, or why it failed.
+        public var detail: String?
+        public init(id: String, title: String, state: State = .waiting, part: Double? = nil, detail: String? = nil) {
+            (self.id, self.title, self.state, self.part, self.detail) = (id, title, state, part, detail)
+        }
+    }
+
+    public static let steps = [
+        Step(id: "tools", title: "Developer tools"),
+        Step(id: "android", title: "Android tools"),
+        Step(id: "emulator", title: "Emulator and Android 16"),
+        Step(id: "mirroring", title: "Phone mirroring"),
+        Step(id: "server", title: "Rig server, starts with the rig"),
+        Step(id: "check", title: "Final check"),
+    ]
+
+    /// How far a step is, said from inside it.
+    typealias Tell = @Sendable (_ part: Double?, _ detail: String?) -> Void
+
+    /// Runs the steps in order and stops at the first that fails. Each change is also written to a file
+    /// that the paired Mac reads over SSH.
+    public func run(changed: @escaping @Sendable ([Step]) -> Void) async -> Bool {
+        let board = Board(steps: Self.steps, file: Self.progressFile, changed: changed)
+        for step in Self.steps {
+            await board.set(step.id) { $0.state = .going }
+            do {
+                try await perform(step.id) { part, detail in
+                    Task { await board.set(step.id) { if $0.state == .going { ($0.part, $0.detail) = (part, detail) } } }
+                }
+                try Task.checkCancellation()
+                await board.set(step.id) { $0 = Step(id: step.id, title: step.title, state: .done) }
+            } catch {
+                let isPaused = Task.isCancelled || error is CancellationError
+                await board.set(step.id) {
+                    $0 = Step(id: step.id, title: step.title, state: isPaused ? .waiting : .failed, detail: isPaused ? nil : error.localizedDescription)
+                }
+                return false
+            }
+        }
+        return true
+    }
+
+    private actor Board {
+        var steps: [Step]
+        let file: URL
+        let changed: @Sendable ([Step]) -> Void
+        init(steps: [Step], file: URL, changed: @escaping @Sendable ([Step]) -> Void) {
+            (self.steps, self.file, self.changed) = (steps, file, changed)
+        }
+
+        func set(_ id: String, _ change: @Sendable (inout Step) -> Void) {
+            guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
+            let before = steps[index]
+            change(&steps[index])
+            guard steps[index] != before else { return }
+            changed(steps)
+            try? FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try? JSONEncoder().encode(steps).write(to: file, options: .atomic)
+        }
+    }
+
+    private func perform(_ id: String, _ tell: @escaping Tell) async throws {
+        switch id {
+        case "tools": try await tools(tell)
+        case "android": try await android(tell)
+        case "emulator": try await emulator(tell)
+        case "mirroring": try await mirroring()
+        case "server": try await installServer()
+        default: try await check(tell)
+        }
+    }
+
+    @discardableResult
+    private func must(_ line: String, heard: (@Sendable (String) -> Void)? = nil) async throws -> String {
+        let result = try await Shell.script(line, heard: heard)
+        try Task.checkCancellation()
+        guard result.ok else { throw Shell.Failure(Shell.lastLine(result.err.isEmpty ? result.out : result.err)) }
+        return result.out
+    }
+
+    private func holds(_ line: String) async -> Bool { (try? await Shell.script(line).ok) ?? false }
+
+    /// The command line tools and Homebrew come from the root script, which goes on after it has returned.
+    private func tools(_ tell: @escaping Tell) async throws {
+        while true {
+            let status = (try? String(contentsOfFile: Self.toolsStatus, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if status == "done" { break }
+            if status.hasPrefix("failed: ") { throw Shell.Failure(String(status.dropFirst(8))) }
+            tell(nil, status)
+            try await Task.sleep(for: .seconds(2))
+        }
+        let wanted = [("bun", "oven-sh/bun/bun"), ("rsync", "rsync"), ("openjdk@17", "openjdk@17"), ("openjdk@21", "openjdk@21"),
+            ("macmon", "macmon"), ("ffmpeg", "ffmpeg")]
+        let have = Set(try await Shell.script("brew list --versions").out.split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) })
+        // Only what is missing: brew would upgrade whatever else is named.
+        let missing = wanted.filter { !have.contains($0.0) }
+        for (index, item) in missing.enumerated() {
+            tell(Double(index) / Double(missing.count), item.0)
+            try await must("HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 brew install \(item.1)")
+        }
+    }
+
+    private func android(_ tell: @escaping Tell) async throws {
+        if !(await holds("brew list --cask android-commandlinetools")) {
+            try await must("HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 brew install --cask android-commandlinetools")
+        }
+        for (name, hash) in AndroidTerms.accepted() {
+            try await must("mkdir -p \(Self.sdk)/licenses && { test -s \(Self.sdk)/licenses/\(name) || printf '\\n%s' \(hash) > \(Self.sdk)/licenses/\(name); }")
+        }
+        if !(await holds("test -x \(Self.sdk)/platform-tools/adb")) { try await sdkmanager("platform-tools", tell) }
+        // Builds have an SDK of their own, which Gradle may write to, with the terms accepted here.
+        let settings = [
+            "org.gradle.java.installations.paths=\(Self.java17),\(Self.java)",
+            // An idle Gradle holds GBs that the memory limit does not count.
+            "org.gradle.daemon.idletimeout=600000",
+        ]
+        try await must(
+            "tar -C \(Self.sdk) -cf - licenses | (cd /tmp && \(RigTrust.asMml) sh -c 'umask 077; mkdir -p /var/mml/android-sdk && tar -C /var/mml/android-sdk -xf -')")
+        let file = "/var/mml/.gradle/gradle.properties"
+        let drop = settings.map { "-e \"/^\($0.prefix(while: { $0 != "=" }))=/d\"" }.joined(separator: " ")
+        try await must(
+            "\(RigTrust.asMml) sh -c 'umask 077; mkdir -p /var/mml/.gradle && touch \(file) && sed -i \"\" \(drop) \(file) && printf \"%s\\n\" \(settings.map { "\"\($0)\"" }.joined(separator: " ")) >> \(file)'")
+    }
+
+    private func emulator(_ tell: @escaping Tell) async throws {
+        if !(await holds("test -x \(Self.sdk)/emulator/emulator")) { try await sdkmanager("emulator", tell) }
+        if !(await holds("test -e \(Self.sdk)/\(Self.image.replacing(";", with: "/"))/system.img")) { try await sdkmanager(Self.image, tell) }
+        // A first device to boot, unless there is one.
+        let avds = "/var/mml/.android/avd"
+        guard !(await holds("\(RigTrust.asMml) sh -c 'ls \(avds)/*.avd >/dev/null 2>&1'")) else { return }
+        let avdmanager = try await must("readlink -f \"$(command -v avdmanager)\"").trimmingCharacters(in: .whitespacesAndNewlines)
+        try await must(
+            "\(RigTrust.asMml) env HOME=/var/mml ANDROID_AVD_HOME=\(avds) ANDROID_HOME=\(Self.sdk) JAVA_HOME=\(Self.java) "
+                + "sh -c 'mkdir -p \(avds) && echo no | \"$0\" create avd -n Pixel_8 -d pixel_8 -k \"\(Self.image)\"' \(Shell.quoted(avdmanager))")
+    }
+
+    private func sdkmanager(_ package: String, _ tell: @escaping Tell) async throws {
+        // Without a yes: terms that were not accepted in the app stop it here.
+        try await must("JAVA_HOME=\(Self.java) sdkmanager --sdk_root=\(Self.sdk) \"\(package)\"") { text in
+            guard let percent = text.matches(of: /(\d{1,3})%/).last.flatMap({ Double($0.1) }) else { return }
+            tell(min(percent / 100, 1), "\(Int(percent)) %")
+        }
+    }
+
+    private func mirroring() async throws {
+        let file = "/opt/homebrew/share/mml/scrcpy-server-v\(Self.scrcpy).jar"
+        guard !(await holds("test \"$(shasum -a 256 \(file) | cut -d' ' -f1)\" = \(Self.scrcpySum)")) else { return }
+        // Compared before it moves into place: no other bytes get in.
+        try await must(
+            "mkdir -p /opt/homebrew/share/mml && t=$(mktemp) && curl -fsSL -o \"$t\" \(Self.scrcpyURL) && "
+                + "test \"$(shasum -a 256 \"$t\" | cut -d' ' -f1)\" = \(Self.scrcpySum) && mv \"$t\" \(file) && chmod 644 \(file)")
+    }
+
+    /// Next to the server, so one never runs with the other's older copy.
+    private func installServer() async throws {
+        for name in ["mmld.js", "mml-helper"] where !FileManager.default.fileExists(atPath: parts.appending(path: name).path) {
+            throw Shell.Failure("This copy of the app has no \(name). Build it again with make app.")
+        }
+        let from = Shell.quoted(parts.path)
+        // The same copy again, as when a second Mac pairs, must not cut off the first one's stream.
+        guard !(await holds("cmp -s \(from)/mmld.js \(Self.server) && cmp -s \(from)/mml-helper \(Self.shared)/mml-helper")) else { return }
+        try await must(
+            "mkdir -p \(Self.shared) && for f in mmld.js mml-helper; do cp \(from)/$f \(Self.shared)/.$f && chmod 755 \(Self.shared)/.$f && mv \(Self.shared)/.$f \(Self.shared)/$f; done")
+        // launchd starts it again with the new copy. It may not be running yet.
+        _ = try? await Shell.script("\(RigTrust.asMml) pkill -f \(Self.server)")
+    }
+
+    /// The server starts once a Mac's certificate is there, which that Mac brings when it hears this far.
+    private func check(_ tell: @escaping Tell) async throws {
+        for _ in 0..<150 {
+            if await holds("nc -z -G 2 \(Bridge.rigAddress) \(Self.port)") { return }
+            tell(nil, "waiting for your Mac")
+            try await Task.sleep(for: .seconds(2))
+        }
+        throw Shell.Failure("The rig server did not start. Its log is /var/mml/mmld.log.")
+    }
+
+    /// Macs whose certificate the rig holds.
+    public static func pairedMacs() async -> [String] {
+        let list = (try? await Shell.script("\(RigTrust.asMml) ls \(RigTrust.rigHome)/peers").out) ?? ""
+        return list.split(separator: "\n").filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }.filter(Pairing.isCallsign)
+    }
+
+    public static func isServerUp() async -> Bool {
+        (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
+    }
+
+    // MARK: What the paired Mac sees
+
+    static let progressFile = URL.homeDirectory.appending(path: ".mml/setup.json")
+    private static let confirmedFile = URL.homeDirectory.appending(path: ".mml/confirmed")
+
+    /// Whether the person has confirmed on the Mac.
+    public static func isConfirmed() -> Bool { FileManager.default.fileExists(atPath: confirmedFile.path) }
+    /// Before pairing opens: what an earlier pairing left says nothing about this one.
+    public static func forgetConfirmation() { try? FileManager.default.removeItem(at: confirmedFile) }
+
+    /// Run on the Mac: tells the rig that the person said yes.
+    public static func confirm(on rig: String) async throws {
+        let result = try await Shell.ssh(rig, "umask 077; mkdir -p ~/.mml && touch ~/.mml/confirmed")
+        guard result.ok else { throw Shell.Failure("Paired, but SSH to \(rig) does not work yet. \(Shell.lastLine(result.err))") }
+    }
+
+    /// Run on the Mac: how far the rig is. Nil before it has started.
+    public static func progress(on rig: String) async throws -> [Step]? {
+        let result = try await Shell.ssh(rig, "head -c 20000 ~/.mml/setup.json 2>/dev/null || true")
+        guard result.ok else { throw Shell.Failure("\(rig) is not answering.") }
+        return try? JSONDecoder().decode([Step].self, from: Data(result.out.utf8))
+    }
+
+    /// Run on the Mac: whether there is a user on the rig to hold certificates.
+    public static func canPin(on rig: String) async -> Bool {
+        (try? await Shell.ssh(rig, "cd /tmp && \(RigTrust.asMml) /usr/bin/true").ok) ?? false
+    }
+}

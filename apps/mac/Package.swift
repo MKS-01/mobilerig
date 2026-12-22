@@ -8,11 +8,14 @@ let package = Package(
     targets: [
         // The pinned link to the rig and the stream path: socket, H.264 decoding, input. No windows in here.
         .target(name: "LabStream"),
+        // The first run on both Macs: pairing, and turning a Mac into a rig. No windows in here either.
+        .target(name: "LabSetup", dependencies: ["LabStream"]),
         .executableTarget(
             name: "MacMobileLab",
-            dependencies: ["LabStream"],
+            dependencies: ["LabSetup", "LabStream"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "LabStreamTests", dependencies: ["LabStream"]),
+        .testTarget(name: "LabSetupTests", dependencies: ["LabSetup"], exclude: ["peer.ts"]),
     ]
 )

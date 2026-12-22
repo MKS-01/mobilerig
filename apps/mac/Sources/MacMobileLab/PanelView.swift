@@ -10,13 +10,18 @@ struct PanelView: View {
 
     let rig: RigModel
     @State var tab = Tab.devices
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
             if let problem = rig.problem {
                 Text(problem).foregroundStyle(.secondary)
-                AllDevicesLink(rig: rig)
+                Button("Set up…") {
+                    openWindow(id: "setup")
+                    NSApp.activate()
+                }
+                .buttonBorderShape(.capsule)
             } else if rig.isAnswering == false {
                 Text("Check that \(rig.name) is awake and connected. This keeps trying.").foregroundStyle(.secondary)
                 AllDevicesLink(rig: rig)
@@ -61,12 +66,20 @@ private struct AllDevicesLink: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button(rig.devices.isEmpty ? "Open the window" : "All \(rig.devices.count)") {
+        Button {
             openWindow(id: "all")
             NSApp.activate()
+        } label: {
+            HStack(spacing: 4) {
+                Text(rig.devices.isEmpty ? "Open the window" : "All \(rig.devices.count)")
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 24)
+            .contentShape(.rect)
         }
-        .buttonStyle(.link)
-        .foregroundStyle(.blue)
+        .buttonStyle(.plain)
         .accessibilityLabel("All devices, in a window")
     }
 }

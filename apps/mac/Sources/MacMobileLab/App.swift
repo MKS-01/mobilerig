@@ -5,6 +5,11 @@ import SwiftUI
 struct MacMobileLabApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var rig = RigModel()
+    @State private var thisRig = RigFirstRun()
+    @State private var thisMac = MacSetup()
+    /// Read once: which windows open at launch can't change later.
+    private let role = Role.saved
+    @AppStorage("role") private var savedRole: String?
     /// macOS can hide menu bar icons too, so nothing is only there.
     @AppStorage("showsMenuBarIcon") private var showsMenuBarIcon = true
 
@@ -12,6 +17,14 @@ struct MacMobileLabApp: App {
         Window("All devices", id: "all") { AllDevicesView(rig: rig) }
             .defaultSize(width: 1160, height: 760)
             .commands { DeviceCommands() }
+            .defaultLaunchBehavior(role == .mac ? .presented : .suppressed)
+
+        Window("Set up", id: "setup") { SetupWindow(rig: rig, thisRig: thisRig, thisMac: thisMac, role: role == .rig ? .rig : thisMac.page == .finishing ? .mac : nil) }
+            .windowStyle(.hiddenTitleBar)
+            .windowResizability(.contentSize)
+            .windowBackgroundDragBehavior(.enabled)
+            .defaultLaunchBehavior(role == .mac ? .suppressed : .presented)
+            .restorationBehavior(.disabled)
 
         WindowGroup("Device", id: "device", for: String.self) { $avd in
             if let avd { DeviceWindow(avd: avd, rig: rig) }
@@ -28,15 +41,28 @@ struct MacMobileLabApp: App {
         .restorationBehavior(.disabled)
 
         MenuBarExtra(isInserted: $showsMenuBarIcon) {
-            PanelView(rig: rig)
+            if savedRole == Role.rig.rawValue {
+                RigPanel(model: thisRig)
+            } else if thisMac.page == .finishing {
+                SettingUpPanel(model: thisMac)
+            } else {
+                PanelView(rig: rig)
+            }
         } label: {
             Image(nsImage: Self.menuBarIcon)
-            if !rig.running.isEmpty { Text("\(rig.running.count)") }
+            if thisMac.page == .finishing {
+                Text(thisMac.steps.short)
+            } else if !rig.running.isEmpty {
+                Text("\(rig.running.count)")
+            }
         }
         .menuBarExtraStyle(.window)
 
         Settings {
-            Form { Toggle("Show in the menu bar", isOn: $showsMenuBarIcon) }
+            Form {
+                Toggle("Show in the menu bar", isOn: $showsMenuBarIcon)
+                SetupButton()
+            }
                 .padding(20)
                 .frame(width: 320)
         }
@@ -49,6 +75,11 @@ struct MacMobileLabApp: App {
         icon.accessibilityDescription = "mac-mobile-lab"
         return icon
     }()
+}
+
+private struct SetupButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View { Button("Set up this Mac again…") { openWindow(id: "setup") }.buttonBorderShape(.capsule) }
 }
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {

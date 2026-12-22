@@ -9,7 +9,8 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 
 - **One SwiftUI app for both Macs** (the user's call). On first launch it asks for a role: use this
   Mac as a rig, or connect to a rig. The `mml` CLI and the React viewer go once the app does what
-  they do; until then they keep working.
+  they do; until then they keep working. The user has since confirmed that both go completely (A6), so the
+  app shares no code with them: pairing, the rig's setup and its root script are written again in the app.
 - **No webview** (the user's call). The stream is decoded with VideoToolbox and drawn natively.
 - **The Mac app is all Swift, and talks to `mmld` directly** (the user's call, later the same day).
   Supersedes "the TypeScript core stays", which bundled the proxy as a background process. The proxy
@@ -51,6 +52,13 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
   from this Mac when the app runs. They are never copied into the app or the repo, because they are not
   ours to ship. The drawn family bodies stay for a Mac without those tools, and for the open iPhone
   Duo, which Apple has not drawn yet. iOS draws the Dynamic Island itself.
+- **The setup flow is boards 39 to 45** (the user asked for it to be built, 2026-12-23): everything that
+  needs a person comes first, then pairing, then the install runs unattended with its progress on both Macs.
+  The pairing rules do not change. Its blue buttons became grey ones, by the rule above.
+- **On the rig the app opens one port, for pairing**, for 2 minutes, on the Thunderbolt address, as
+  `mml pair --on-rig` does. On the Mac the person works on it still opens none.
+- **launchd runs `mmld` on a rig that the app set up**, as `_mml`, from one bundled file. Emulators must outlive a
+  restart of the server, so the service sets `AbandonProcessGroup`.
 - Rejected: rewriting `mmld` in Swift now (about 5,000 lines that work, plus their tests), Tauri (adds
   Rust for little), Electrobun (young), Electron (heavy, weak Mac feel).
 
@@ -61,9 +69,6 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
   `MenuBarIcon.svg`, a one-colour template for the menu bar. `make app` puts both in the app. Turned down:
   the coloured rounds and the outline marks (not liked), and five other cut-outs (the user picked
   this one).
-- The setup flow, second round (boards 39 to 45), proposed in place of the first: everything
-  that needs a person comes first, then pairing, then the install runs unattended with its progress
-  on both Macs. The pairing rules do not change.
 - Stream latency in Swift against Chrome, measured before the app is built on it.
 - What agents and scripts use once the CLI is gone. Candidate for later: an MCP server built with
   https://github.com/modelcontextprotocol/swift-sdk.
@@ -113,7 +118,7 @@ hinge. Checked on the rig's Pixel 9 Pro Fold, upright and on its side: the windo
 The Device menu and the Fold menu carry the same icons as the bar (canvas board 47).
 
 **Closer to the boards (2026-12-23):** the panel follows boards 35 and 36: the link and its round trip under
-the rig's name, the three tabs, "Boot" as a word on an off device. The Rig tab shows how long the rig service
+the rig's name, the three tabs, and "Boot" on an off device. The Rig tab shows how long the rig service
 has run, not how long the Mac has been awake, colours the memory bar by macOS memory pressure (green
 normal, yellow high, red critical, always with the word), and names the paired Macs without saying who is away: the
 rig does not report either. The device window's buttons sit at the right in two groups, Back, Home and
@@ -152,8 +157,11 @@ the chosen one, and Install for a passed build, so most of A3's builds are here 
 the board: Running has a green power symbol, not a teal play icon, and the search field is the system's width.
 The rig sends its last 20 audit entries, so the activity log shows no more than those.
 Colours are checked by pixel (2026-12-23, the user saw they were off): a sidebar brightens coloured symbols, so
-green came out as `#00f96d` instead of `#30d158`. Symbols now opt out of that (`exactColour`), and buttons, links
-and bars use system blue like the icons, not the accent and link blues.
+green came out as `#00f96d` instead of `#30d158`. Symbols now opt out of that (`exactColour`), and bars use system
+blue like the icons, not the accent blue.
+**No blue buttons (2026-12-23, the user's call: they looked bad).** Every action, Boot and Build included, is the
+system's grey capsule. Turned down: blue words for "Boot" and "All" in the panel (as on board 35), which looked like
+web links beside the capsules, and a filled blue Build. Blue stays on icons, bars and the selected row.
 The side list's icons are plain outlines, smaller than the system's own (too big, the user said), all in one
 width, and white on the selected row of the active window, where a blue icon would vanish.
 
@@ -182,8 +190,22 @@ today (the refusal tests exist in Swift too).
 unattended with progress on both Macs, and `mmld` started by launchd as `_mml`. *Done when* a rig goes
 from the app to a booted emulator with one password prompt, and `mmld` is back after a restart.
 
-**A6 · Remove the CLI and the viewer.** Only when the user says so, after using the app daily. Settle
-first what agents and scripts use instead.
+**A4 and A5 so far (2026-12-23):** written, and checked on one Mac only. The Swift and TypeScript sides of pairing
+pair with each other, the refusals have Swift tests, and the bundled `mmld` answers a paired Mac on loopback.
+
+- Not run yet: the root script, a rig set up from start to finish, the server after a restart of the rig, and
+  simulators with `mmld` under launchd. The *done when* lines above are open until then.
+- Not built: pairing over the local network, the notification when the rig is ready, and on the rig's panel its
+  memory, which Macs are linked right now, and pausing the rig (boards 42, 44 and 45). "Boot your first device" is
+  the last page of the setup window, not a card in the panel, and the panel has no "Add a project…" yet.
+- Found on the way: `mmld` needs `ffmpeg`, which `mml rig setup` never installs. The app installs it.
+- The design review's findings are handled. The code and security review had not reported when this was committed: read
+  its findings, or run it again, before the root script runs on a real rig.
+- Next, in order: that review; the root script on the rig, with the user there for the password; a new pairing from the
+  app; a restart of the rig; a simulator under launchd. The app installed on the Mac has this code.
+
+**A6 · Remove the CLI and the viewer.** Decided (the user, 2026-12-23): both go completely, later, when the user says
+so. No new work goes into either until then. Settle first what agents and scripts use instead.
 
 To check in A1, since each could change the plan:
 

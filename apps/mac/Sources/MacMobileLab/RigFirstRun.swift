@@ -1,0 +1,507 @@
+import LabSetup
+import Observation
+import SwiftUI
+
+/// The first run on the rig: what needs the person, then pairing, then steps that need nobody.
+@Observable
+final class RigFirstRun {
+    enum Page: Equatable {
+        case needs
+        /// Open, and no Mac has asked yet.
+        case open(until: Date)
+        case code(mac: String, triesLeft: Int, wasWrong: Bool, until: Date)
+        case closed(title: String, why: String)
+        case paired(String)
+        case working
+        case home
+    }
+
+    enum Need { case password, terms, login }
+
+    /// Nil while it looks for the first time.
+    var page: Page?
+    var done: Set<Need> = []
+    var steps = RigSetup.steps
+    /// Why the last thing the person asked for did not work.
+    var problem: String?
+    var isAsking = false
+    var macs: [String] = []
+    var isServerUp = false
+    var typed = ""
+
+    /// The rig's name on its Macs.
+    static let name = "rig-alpha"
+    @ObservationIgnored let setup = RigSetup(parts: Bundle.main.resourceURL!.appending(path: "Rig"), rig: name)
+    @ObservationIgnored private var pairing: RigPairing?
+    @ObservationIgnored private var steering: Task<Void, Never>?
+
+    /// Without looking, the pages can be drawn in any state.
+    @ObservationIgnored private let looks: Bool
+    init(looks: Bool = true) { self.looks = looks }
+
+    /// Keeps looking: Remote Login is switched on in System Settings, not here.
+    func watch() async {
+        while looks, !Task.isCancelled {
+            await look()
+            if page == nil {
+                // Paired and confirmed, but the steps did not finish: they go on from there.
+                page = rest == .needs && RigSetup.isConfirmed() && done.count == 3 ? .working : rest
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    private func look() async {
+        async let login = RigDoor.isRemoteLoginOn()
+        async let up = RigSetup.isServerUp()
+        let system = await setup.isSystemReady()
+        var now: Set<Need> = AndroidTerms.areAccepted() ? [.terms] : []
+        if system { now.insert(.password) }
+        if await login { now.insert(.login) }
+        // Not before the password: every refused sudo goes into the system's log.
+        (done, macs, isServerUp) = (now, system ? await RigSetup.pairedMacs() : [], await up)
+    }
+
+    /// Where a cancelled pairing goes back to.
+    var rest: Page { !macs.isEmpty && isServerUp ? .home : .needs }
+
+    func prepareSystem() async {
+        guard !isAsking else { return }
+        isAsking = true
+        defer { isAsking = false }
+        problem = nil
+        do { try await setup.prepareSystem() } catch is CancellationError {} catch { problem = error.localizedDescription }
+        await look()
+    }
+
+    func accept(_ terms: [AndroidTerms]) {
+        do { try AndroidTerms.accept(terms) } catch { problem = error.localizedDescription }
+        if AndroidTerms.areAccepted() { done.insert(.terms) }
+    }
+
+    // MARK: Pairing
+
+    func openPairing() async {
+        await stopPairing()
+        problem = nil
+        typed = ""
+        RigSetup.forgetConfirmation()
+        do {
+            let pairing = try await RigDoor().open(as: Self.name)
+            self.pairing = pairing
+            let until = Date.now + Double(Pairing.window.components.seconds)
+            page = .open(until: until)
+            for await event in pairing.events { heard(event, until) }
+        } catch { page = .closed(title: "Pairing did not open", why: error.localizedDescription) }
+    }
+
+    private func heard(_ event: RigPairing.Event, _ until: Date) {
+        switch event {
+        case .asks(let mac, let left, let wasWrong):
+            if !wasWrong { typed = "" }
+            page = .code(mac: mac, triesLeft: left, wasWrong: wasWrong, until: until)
+        case .waiting: page = .open(until: until)
+        case .ended(.paired(let mac)): page = .paired(mac)
+        case .ended(.expired): page = .closed(title: "Pairing closed", why: "It stays open for 2 minutes. Nothing was saved on either Mac.")
+        case .ended(.tooManyTries): page = .closed(title: "Too many tries", why: "Pairing closed after 3 of them. Nothing was saved on either Mac.")
+        case .ended(.failed(let why)): page = .closed(title: "Not paired", why: why)
+        // The page that stopped it says where to go.
+        case .ended(.stopped): break
+        }
+    }
+
+    func typeCode() async {
+        guard typed.count == 6 else { return }
+        await pairing?.type(typed)
+    }
+
+    func stopPairing() async {
+        await pairing?.stop()
+        pairing = nil
+    }
+
+    // MARK: The steps
+
+    func start() {
+        guard steering == nil else { return }
+        page = .working
+        steps = RigSetup.steps
+        Role.rig.save()
+        steering = Task {
+            let ok = await setup.run { now in Task { @MainActor in self.steps = now } }
+            steering = nil
+            guard ok else { return }
+            await look()
+            page = .home
+        }
+    }
+
+    func pause() { steering?.cancel() }
+    var isGoing: Bool { steps.contains { $0.state == .going } }
+}
+
+struct RigSetupPages: View {
+    let model: RigFirstRun
+    let back: () -> Void
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View {
+        Group {
+            switch model.page {
+            case nil: ProgressView()
+            case .needs?: RigNeeds(model: model, back: back)
+            case .open(let until)?:
+                SetupPage(title: "Now your Mac", words: "Open the app on the Mac you work on and pick “The one I work on”.") {
+                    VStack(spacing: 18) {
+                        SetupSign(symbol: "laptopcomputer", colour: .blue)
+                        TimeLeft(until: until)
+                    }
+                } buttons: {
+                    cancel
+                    Spacer()
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for your Mac").foregroundStyle(.secondary)
+                }
+            case .code(let mac, let left, let wasWrong, let until)?:
+                RigCode(model: model, mac: mac, triesLeft: left, wasWrong: wasWrong, until: until) { cancel }
+            case .closed(let title, let why)?:
+                MessagePage(title: title, words: why, symbol: "clock", colour: .orange) {
+                    Button("Back") { model.page = model.rest }
+                    Spacer()
+                    Button("Open pairing again") { Task { await model.openPairing() } }
+                }
+            case .paired(let mac)?:
+                MessagePage(title: "Paired with \(mac)", words: "Now confirm on your Mac. Setup starts after that.", symbol: "checkmark", colour: .green) {
+                    Button("Pair again") { Task { await model.openPairing() } }.help("If your Mac stopped before you confirmed")
+                    Spacer()
+                    Text("Waiting for \(mac)").foregroundStyle(.secondary)
+                }
+                .task {
+                    while !Task.isCancelled {
+                        if RigSetup.isConfirmed() { return model.start() }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                }
+            case .working?: working
+            case .home?: RigHome(model: model)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { await model.watch() }
+    }
+
+    private var cancel: some View {
+        Button("Cancel") {
+            Task {
+                await model.stopPairing()
+                model.page = model.rest
+            }
+        }
+    }
+
+    private var working: some View {
+        let hasFailed = model.steps.contains { $0.state == .failed }
+        return SetupPage(
+            title: hasFailed ? "One step did not work" : "Setting up",
+            words: hasFailed ? "What is done stays done. Try again goes on from there." : "Nothing here needs you. You can walk away.", isCentred: false
+        ) {
+            SetupSteps(steps: model.steps).padding(.top, 18).frame(maxHeight: .infinity, alignment: .top)
+        } buttons: {
+            if model.isGoing { Button("Pause") { model.pause() } }
+            if !model.isGoing { hide }
+            Spacer()
+            if model.isGoing { hide } else { Button(hasFailed ? "Try again" : "Go on") { model.start() } }
+        }
+    }
+
+    private var hide: some View { Button("Hide") { dismissWindow(id: "setup") }.help("It goes on, and stays in the menu bar.") }
+}
+
+/// The only page on the rig that needs the person.
+private struct RigNeeds: View {
+    let model: RigFirstRun
+    let back: () -> Void
+    @State private var showsScript = false
+    @State private var showsTerms = false
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let left = 3 - model.done.count
+        SetupPage(
+            title: "Three things, then you can walk away", words: "Everything that needs you is on this page. The rest runs by itself.", isCentred: false
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                need(.password, "lock", "Your Mac password", "Asked once, by macOS. It adds a separate user for devices and builds, sets the Thunderbolt address and keeps this Mac awake.", "done") {
+                    Button("What it does") { showsScript = true }
+                    if model.isAsking { ProgressView().controlSize(.small) } else { Button("Allow…") { Task { await model.prepareSystem() } } }
+                }
+                need(.terms, "doc.text", "Android licences", "Google asks you to accept its terms for the Android tools.", "accepted") {
+                    Button("Read…") { showsTerms = true }
+                }
+                need(.login, "arrow.left.arrow.right", "Remote Login", "Lets your Mac finish pairing and send source for builds.", "on") {
+                    Button("Turn on…") { openURL(URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension")!) }
+                }
+                Divider()
+                HStack {
+                    if let problem = model.problem {
+                        Label(problem, systemImage: "exclamationmark.triangle").lineLimit(2)
+                    } else {
+                        Text("Want iOS simulators too? Install Xcode any time.").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Get Xcode") { openURL(URL(string: "macappstore://apps.apple.com/app/id497799835")!) }
+                    }
+                }
+                .padding(.top, 14)
+            }
+            .buttonBorderShape(.capsule)
+            .padding(.top, 20)
+            .frame(maxHeight: .infinity, alignment: .top)
+        } buttons: {
+            Button("Back", action: back)
+            Spacer()
+            if left > 0 { Text("\(left) left").foregroundStyle(.secondary) }
+            Button("Next: pair") { Task { await model.openPairing() } }.disabled(left > 0)
+        }
+        .sheet(isPresented: $showsScript) { ReadSheet(title: "What runs with your password", text: model.setup.systemScript, isCode: true) }
+        .sheet(isPresented: $showsTerms) { TermsSheet(model: model) }
+    }
+
+    private func need(
+        _ need: RigFirstRun.Need, _ symbol: String, _ title: String, _ words: String, _ doneWord: String, @ViewBuilder buttons: () -> some View
+    ) -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.title3).foregroundStyle(.blue).exactColour().frame(width: 26).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).fontWeight(.semibold)
+                    Text(words).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 16)
+                if model.done.contains(need) {
+                    Verdict(word: doneWord, symbol: "checkmark", colour: .green).font(.subheadline)
+                } else {
+                    buttons()
+                }
+            }
+            .padding(.vertical, 13)
+        }
+    }
+}
+
+private struct RigCode<Cancel: View>: View {
+    @Bindable var model: RigFirstRun
+    let mac: String
+    let triesLeft: Int
+    let wasWrong: Bool
+    let until: Date
+    @ViewBuilder let cancel: Cancel
+    @FocusState private var isFocused: Bool
+    /// Until the person changes a digit, the boxes show the code that was wrong.
+    @State private var refused: String?
+
+    var body: some View {
+        let isWrong = refused != nil && refused == model.typed
+        SetupPage(
+            title: isWrong ? "That's not the code" : "Type the code from your Mac",
+            words: isWrong ? "Check the screen of your Mac and type it again." : "It is on the screen of \(mac)."
+        ) {
+            VStack(spacing: 18) {
+                CodeBoxes(code: model.typed, isTyping: isFocused, isWrong: isWrong)
+                    // The field that takes the keys lies under the boxes, so paste and VoiceOver work.
+                    .background {
+                        TextField("Code", text: $model.typed).textFieldStyle(.plain).opacity(0.01).focused($isFocused)
+                            .onSubmit { Task { await model.typeCode() } }
+                    }
+                    .contentShape(.rect)
+                    .onTapGesture { isFocused = true }
+                if isWrong {
+                    Verdict(word: "\(triesLeft) \(triesLeft == 1 ? "try" : "tries") left", symbol: "exclamationmark.triangle", colour: .red)
+                } else {
+                    TimeLeft(until: until, more: " · \(triesLeft) \(triesLeft == 1 ? "try" : "tries")")
+                }
+            }
+        } buttons: {
+            cancel
+            Spacer()
+            Button("Pair") { Task { await model.typeCode() } }.disabled(model.typed.count != 6 || isWrong)
+        }
+        .onAppear { isFocused = true }
+        .onChange(of: triesLeft, initial: true) { if wasWrong { refused = model.typed } }
+        .onChange(of: model.typed) { before, now in
+            let digits = String(now.filter { $0.isASCII && $0.isNumber })
+            // The first key after a wrong code starts a new one.
+            let next = before == refused && digits.count == 7 ? String(digits.suffix(1)) : String(digits.prefix(6))
+            if next != now { model.typed = next }
+        }
+    }
+}
+
+/// The rig once it runs, also what the menu bar shows on it.
+struct RigHome: View {
+    let model: RigFirstRun
+
+    var body: some View {
+        SetupPage(title: RigFirstRun.name, words: "This Mac is the rig. It runs the devices and builds for your other Mac.", isCentred: false) {
+            RigFacts(model: model).padding(.top, 20).frame(maxHeight: .infinity, alignment: .top)
+        } buttons: {
+            Button("Check every step again") { model.start() }.help("Also puts this app's copy of the rig server in place")
+            Spacer()
+        }
+    }
+}
+
+/// Whether the rig answers its Macs.
+struct RigVerdict: View {
+    let isUp: Bool
+
+    var body: some View {
+        Group {
+            if isUp {
+                Verdict(word: "running", symbol: "checkmark", colour: .green)
+            } else {
+                Verdict(word: "not running", symbol: "exclamationmark.triangle", colour: .orange)
+            }
+        }
+        .font(.subheadline)
+    }
+}
+
+struct RigFacts: View {
+    let model: RigFirstRun
+    /// The panel says it in its heading.
+    var hasServer = true
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if hasServer {
+                Divider()
+                HStack(spacing: 12) {
+                    Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
+                    Text("Rig server").fontWeight(.semibold)
+                    Spacer()
+                    RigVerdict(isUp: model.isServerUp)
+                }
+                .frame(minHeight: 44)
+            }
+            ForEach(model.macs, id: \.self) { mac in
+                Divider()
+                MacRow(name: mac, isThis: false).frame(minHeight: 44)
+            }
+            if model.macs.count < RigTrust.maxMacs {
+                Divider()
+                HStack(spacing: 12) {
+                    Image(systemName: "laptopcomputer").symbolRenderingMode(.monochrome).font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.macs.isEmpty ? "No Mac yet" : "Room for one more Mac").fontWeight(.semibold)
+                        Text("Two Macs can share this rig").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Pair…") {
+                        openWindow(id: "setup")
+                        NSApp.activate()
+                        Task { await model.openPairing() }
+                    }
+                    .buttonBorderShape(.capsule)
+                }
+                .frame(minHeight: 52)
+            }
+        }
+    }
+}
+
+/// What the menu bar icon opens on the rig.
+struct RigPanel: View {
+    let model: RigFirstRun
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(RigFirstRun.name).font(.headline)
+                    Text(model.page == .working ? "Setting up · \(model.steps.place)" : "This Mac is the rig").font(.subheadline).foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Spacer()
+                if model.page == .home { RigVerdict(isUp: model.isServerUp) }
+            }
+            switch model.page {
+            case .home?: RigFacts(model: model, hasServer: false)
+            case .working?:
+                DoneBar(done: model.steps.done)
+                if model.steps.contains(where: { $0.state == .failed }) {
+                    Verdict(word: "One step did not work", symbol: "xmark", colour: .red)
+                }
+            default: Text("Setup is not finished.").foregroundStyle(.secondary)
+            }
+            Button(model.page == .home ? "Open" : "Show steps") {
+                openWindow(id: "setup")
+                NSApp.activate()
+            }
+            .buttonBorderShape(.capsule)
+        }
+        .padding(16)
+        .frame(width: 344)
+        .tint(.blue)
+        .task { await model.watch() }
+    }
+}
+
+private struct TermsSheet: View {
+    let model: RigFirstRun
+    @State private var terms: [AndroidTerms] = []
+    @State private var problem: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ReadSheet(
+            title: "Google's terms for the Android tools", text: problem ?? terms.map(\.text).joined(separator: "\n\n\n"),
+            isLoading: terms.isEmpty && problem == nil
+        ) {
+            Button("Accept") {
+                model.accept(terms)
+                dismiss()
+            }
+            .disabled(terms.isEmpty)
+        }
+        .task { do { terms = try await AndroidTerms.fetch() } catch { problem = "Google's terms did not load. \(error.localizedDescription)" } }
+    }
+}
+
+/// A long text to read before agreeing to something.
+private struct ReadSheet<Agree: View>: View {
+    let title: String
+    let text: String
+    var isCode = false
+    var isLoading = false
+    @ViewBuilder let agree: Agree
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.headline)
+            ScrollView {
+                Text(text).font(isCode ? .system(size: 11, design: .monospaced) : .body).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .overlay { if isLoading { ProgressView() } }
+            .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 10))
+            HStack {
+                Spacer()
+                Button("Close", role: .cancel) { dismiss() }
+                agree
+            }
+            .buttonBorderShape(.capsule)
+        }
+        .padding(20)
+        .frame(width: 580, height: 460)
+    }
+}
+
+extension ReadSheet where Agree == EmptyView {
+    init(title: String, text: String, isCode: Bool) { self.init(title: title, text: text, isCode: isCode) { EmptyView() } }
+}

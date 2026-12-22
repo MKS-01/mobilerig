@@ -154,7 +154,7 @@ struct MacRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "laptopcomputer").font(.title3).frame(width: 24).accessibilityHidden(true)
+            Image(systemName: "laptopcomputer").symbolRenderingMode(.monochrome).font(.title3).frame(width: 24).accessibilityHidden(true)
             Text(name).fontWeight(.semibold)
             Spacer()
             if isThis { Text("This Mac").font(.subheadline).foregroundStyle(.secondary) }

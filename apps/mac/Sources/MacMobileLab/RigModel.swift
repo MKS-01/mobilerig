@@ -15,7 +15,8 @@ final class RigModel {
     }
 
     /// `open mac-mobile-lab.app --args -rig rig-bravo` picks another rig.
-    let name = UserDefaults.standard.string(forKey: "rig") ?? "rig-alpha"
+    private(set) var name = savedName
+    static var savedName: String { UserDefaults.standard.string(forKey: "rig") ?? "rig-alpha" }
 
     /// Why this Mac can't even try the rig (not paired, for one), or nil.
     private(set) var problem: String?
@@ -58,7 +59,15 @@ final class RigModel {
     @ObservationIgnored private var logs: [String: DeviceLog] = [:]
     @ObservationIgnored private var logsShown: Set<String> = []
 
-    init() { poll() }
+    /// The rig itself has no rig to ask.
+    init() { if Role.saved != .rig { poll() } }
+
+    /// After pairing: the rig this Mac now belongs to.
+    func use(_ rig: String) {
+        UserDefaults.standard.set(rig, forKey: "rig")
+        (name, link, problem, isAnswering) = (rig, nil, nil, nil)
+        poll()
+    }
 
     // MARK: What to show
 

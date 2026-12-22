@@ -45,6 +45,8 @@ apps/daemon/           mmld: Bun.serve, mTLS-only (rig)
   src/audit/           append-only audit log of privileged actions
 apps/mac/              the native Mac app (stage A1 in docs/PLAN.md): Swift package, macOS 26 or later, no TypeScript
   Sources/LabStream/   the pinned link to mmld, stream client, VideoToolbox decode, input mapping
+  Sources/LabSetup/    the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup steps
+  Rig/system.sh        what the app runs as root on a rig, once; build-app.sh adds it, mmld and mml-helper to the .app
   Sources/MacMobileLab/ the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                        from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
 apps/viewer/           React 19 on Bun's bundler, served through the proxy; desktop browsers only
@@ -99,8 +101,9 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     checks the Host and Origin headers (WebSocket upgrades too) and uses a SameSite=Strict
     session cookie.
   - The Mac app is not a browser: it holds this Mac's key itself and talks to `mmld` directly, over
-    TLS 1.3 only and only to the exact certificate pinned at pairing. It opens no listening port,
-    and the key is never logged, shown or written anywhere new.
+    TLS 1.3 only and only to the exact certificate pinned at pairing. It opens no listening port there,
+    and the key is never logged, shown or written anywhere new. On the rig the app opens one port, the
+    pairing listener, under the same rules as `mml pair --on-rig`, and only while pairing is open.
   - Builds and emulators run as the `_mml` standard user, never as the owner or root.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
     loopback.

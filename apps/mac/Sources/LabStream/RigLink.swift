@@ -15,9 +15,9 @@ public struct RigLink: Sendable {
         public var errorDescription: String? {
             switch self {
             case .badName(let rig): "“\(rig)” is not a rig name."
-            case .notPaired(let rig): "This Mac is not paired with \(rig) yet. Run mml pair first."
-            case .badIdentity: "This Mac's identity in ~/.mml can't be read. Run mml pair again."
-            case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. mml pair writes one."
+            case .notPaired(let rig): "This Mac is not paired with \(rig) yet."
+            case .badIdentity: "This Mac's identity in ~/.mml can't be read. Pair it again."
+            case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. Pairing writes one."
             }
         }
     }
@@ -194,7 +194,7 @@ public struct RigLink: Sendable {
 
     // MARK: Reading what pairing wrote
 
-    private static func certificate(pem: String) -> SecCertificate? {
+    package static func certificate(pem: String) -> SecCertificate? {
         let base64 = pem.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()
         guard let der = Data(base64Encoded: base64) else { return nil }
         return SecCertificateCreateWithData(nil, der as CFData)
@@ -214,7 +214,7 @@ public struct RigLink: Sendable {
     }
 
     /// In this process's memory only: nothing is added to a keychain.
-    private static func identity(key pem: String, certificate: SecCertificate) -> SecIdentity? {
+    package static func identity(key pem: String, certificate: SecCertificate) -> SecIdentity? {
         guard let key = privateKey(pem: pem),
             let secKey = SecKeyCreateWithData(
                 key.x963Representation as CFData,
@@ -227,7 +227,7 @@ public struct RigLink: Sendable {
     }
 
     /// HostName in ~/.ssh/config decides which link is used (Thunderbolt or the network), so ssh is asked.
-    private static func address(of rig: String) throws -> String {
+    package static func address(of rig: String) throws -> String {
         let ssh = Process()
         ssh.executableURL = URL(filePath: "/usr/bin/ssh")
         ssh.arguments = ["-G", "-o", "RequestTTY=no", rig]

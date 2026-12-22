@@ -1,0 +1,216 @@
+import Foundation
+import LabStream
+
+/// What this Mac keeps about a rig: who it is over SSH, and then the certificates that every later
+/// connection is checked against. The files are the ones `mml pair` and `mml pin` write.
+public struct RigTrust: Sendable {
+    /// The SSH key this Mac shows a rig.
+    public struct Key: Sendable {
+        /// Its public half, without the comment.
+        public let line: String
+        /// Set when the key is the app's own, so the ssh config has to name it.
+        let file: String?
+        /// A key made just now. It is written only once the person has confirmed.
+        let secret: String?
+    }
+
+    let home: URL
+    private var folder: URL { home.appending(path: ".mml") }
+
+    public init(home: URL = .homeDirectory) { self.home = home }
+
+    /// This Mac's name on its rigs, once it has one.
+    public var callsign: String? {
+        let name = read(folder.appending(path: "callsign"))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.flatMap { Pairing.isCallsign($0) ? $0 : nil }
+    }
+
+    /// A name for a Mac that has none. Two Macs on one rig need different ones.
+    public static func newCallsign() -> String {
+        "mac-" + ["bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "juliett", "kilo", "lima", "mike",
+            "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "zulu"].randomElement()!
+    }
+
+    public func isPinned(_ rig: String) -> Bool { read(folder.appending(path: "rigs/\(rig).crt")) != nil }
+
+    // MARK: Before pairing
+
+    /// The key SSH would offer this rig, or a new one when this Mac has none.
+    public func key(for rig: String) async throws -> Key {
+        let config = try await Shell.run("/usr/bin/ssh", ["-G", rig]).out
+        let agent = (try? await Shell.run("/usr/bin/ssh-add", ["-L"]).out) ?? ""
+        let files = config.matches(of: /(?m)^identityfile (.+)$/).map { String($0.1) }
+        for file in files.filter({ $0.hasSuffix("ed25519") }) + files.filter({ !$0.hasSuffix("ed25519") }) {
+            let path = file.hasPrefix("~") ? home.path + file.dropFirst() : file
+            guard let line = read(URL(filePath: path + ".pub")).flatMap(Self.withoutComment) else { continue }
+            // The public half alone is no use, unless ssh-agent holds the other.
+            if FileManager.default.fileExists(atPath: path) || agent.contains(line) { return Key(line: line, file: nil, secret: nil) }
+        }
+        if let line = read(ownKey.appendingPathExtension("pub")).flatMap(Self.withoutComment), read(ownKey) != nil {
+            return Key(line: line, file: Self.ownKeyName, secret: nil)
+        }
+        let made = try Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: made) }
+        let file = made.appending(path: "key")
+        let result = try await Shell.run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "", "-f", file.path])
+        guard result.ok, let secret = read(file), let line = read(file.appendingPathExtension("pub")).flatMap(Self.withoutComment)
+        else { throw Shell.Failure("This Mac could not make an SSH key.") }
+        return Key(line: line, file: Self.ownKeyName, secret: secret)
+    }
+
+    // MARK: Once the person has confirmed
+
+    /// Saves what the code proved. Nothing is written before this.
+    public func save(_ rig: PairRig, at address: String, key: Key, as name: String) throws {
+        let rigs = folder.appending(path: "rigs")
+        try makeFolder(folder)
+        try makeFolder(rigs)
+        if let secret = key.secret {
+            try write(secret, to: ownKey)
+            try write(key.line + "\n", to: ownKey.appendingPathExtension("pub"))
+        }
+        let known = "mml-\(rig.name) \(rig.hostKey)\n", knownFile = rigs.appending(path: "\(rig.name).known_hosts")
+        // Another host key is a new or reinstalled rig: the certificate pinned before is dead.
+        if let before = read(knownFile), before != known { try? FileManager.default.removeItem(at: rigs.appending(path: "\(rig.name).crt")) }
+        try write(known, to: knownFile)
+        try write(Self.trustBlock(rig, keyFile: key.file), to: rigs.appending(path: "\(rig.name).ssh"))
+        let ssh = home.appending(path: ".ssh")
+        try makeFolder(ssh)
+        let config = ssh.appending(path: "config")
+        // A config that is there but can't be read must not be written over.
+        let now = FileManager.default.fileExists(atPath: config.path) ? try String(contentsOf: config, encoding: .utf8) : ""
+        try write(Self.config(now, with: rig.name, at: address), to: config)
+        try write(name + "\n", to: folder.appending(path: "callsign"))
+    }
+
+    /// The app's own SSH settings for a rig: its account, and only the host key that the code covered.
+    static func trustBlock(_ rig: PairRig, keyFile: String?) -> String {
+        """
+        Host \(rig.name)
+          User \(rig.account)
+          HostKeyAlias mml-\(rig.name)
+          UserKnownHostsFile ~/.mml/rigs/\(rig.name).known_hosts
+          StrictHostKeyChecking yes
+
+        """ + (keyFile.map { "  IdentityFile \($0)\n" } ?? "")
+    }
+
+    /// The person's own config with one line on top, so what pairing proved wins over any older entry, and
+    /// the rig's address at the end if it has no entry yet.
+    static func config(_ config: String, with rig: String, at address: String) -> String {
+        let include = "Include ~/.mml/rigs/*.ssh"
+        let lines = config.split(separator: "\n", omittingEmptySubsequences: false)
+        let hasEntry = lines.contains { line in
+            let words = line.split(whereSeparator: \.isWhitespace)
+            return words.first?.lowercased() == "host" && words.dropFirst().contains { $0 == rig }
+        }
+        let entry = hasEntry ? "" : "\nHost \(rig)\n  HostName \(address)\n"
+        let gap = !entry.isEmpty && !config.isEmpty && !config.hasSuffix("\n") ? "\n" : ""
+        return (lines.contains { $0 == include } ? "" : "\(include)\n\n") + config + gap + entry
+    }
+
+    // MARK: Certificates
+
+    static let rigHome = "/var/mml/.mml"
+    static let asMml = "sudo -n -u _mml"
+    /// One rig and two Macs, as mmld's own limit.
+    public static let maxMacs = 2
+
+    /// Swaps certificates over SSH. Each side makes its key where it stays, and only certificates cross.
+    /// `mmld` reads the Macs it knows when it starts, so it is started again.
+    public func pin(_ rig: String) async throws {
+        guard let name = callsign else { throw Shell.Failure("This Mac has no name yet. Pair again.") }
+        func onRig(_ line: String, input: String? = nil) async throws -> String {
+            let result = try await Shell.ssh(rig, line, input: input)
+            guard result.ok else { throw Shell.Failure("\(rig): \(Shell.lastLine(result.err))") }
+            return result.out
+        }
+        func asMml(_ script: String, input: String? = nil) async throws -> String {
+            try await onRig("cd /tmp && \(Self.asMml) sh -c \(Shell.quoted(script))", input: input)
+        }
+        let address = try RigLink.address(of: rig)
+        // Never fewer addresses than before: another Mac may reach the rig by one of them.
+        let named = try await asMml("cat \(Self.rigHome)/identity.san 2>/dev/null || true")
+        var addresses = named.split(separator: ",").compactMap { $0.hasPrefix("IP:") ? String($0.dropFirst(3)) : nil }.filter(Self.isIPv4)
+        if Self.isIPv4(address), !addresses.contains(address) { addresses.append(address) }
+
+        let made = try await Shell.run("/bin/sh", ["-c", Self.identityScript(folder.path, name: name)])
+        guard made.ok, let own = read(folder.appending(path: "identity.crt")) else { throw Shell.Failure("This Mac could not make its certificate.") }
+
+        // One certificate for each name: another Mac's must never be replaced.
+        let held = try await asMml("cat \(Self.rigHome)/peers/\(name).crt 2>/dev/null || true").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard held.isEmpty || held == own.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            throw Shell.Failure("Another Mac is already called \(name) on \(rig).")
+        }
+        let others = try await asMml("ls \(Self.rigHome)/peers 2>/dev/null || true").split(separator: "\n").filter { $0.hasSuffix(".crt") && $0 != "\(name).crt" }
+        guard others.count < Self.maxMacs else { throw Shell.Failure("\(rig) already serves \(others.count) Macs, the most it is set to.") }
+
+        _ = try await asMml(Self.identityScript(Self.rigHome, name: rig, addresses: addresses))
+        let theirs = try await asMml("cat \(Self.rigHome)/identity.crt")
+        guard RigLink.certificate(pem: theirs) != nil else { throw Shell.Failure("\(rig) sent no certificate.") }
+        _ = try await asMml("umask 077; cat > \(Self.rigHome)/peers/\(name).crt", input: own)
+        try write(theirs, to: folder.appending(path: "rigs/\(rig).crt"))
+        // Pairing before _mml existed left its audit lines in the owner's home.
+        _ = try await onRig(
+            "f=$HOME/.mml/pair-audit.log; if [ -s \"$f\" ]; then \(Self.asMml) sh -c 'umask 077; cat >> \(Self.rigHome)/audit.log' < \"$f\" && rm \"$f\"; fi")
+        // launchd starts it again at once.
+        _ = try? await onRig("launchctl print system/\(RigSetup.service) >/dev/null 2>&1 && \(Self.asMml) pkill -f \(RigSetup.server) || true")
+    }
+
+    /// A P-256 key and its own certificate for 10 years, unless they are there. A new list of addresses
+    /// makes a new certificate from the same key. The same steps as identityScript in packages/security.
+    static func identityScript(_ folder: String, name: String, addresses: [String] = []) -> String {
+        precondition(Pairing.isCallsign(name) && addresses.allSatisfy(isIPv4))
+        let names = addresses.map { "IP:\($0)" }.joined(separator: ",")
+        return """
+            set -e
+            umask 077
+            mkdir -p \(Shell.quoted(folder))/peers
+            cd \(Shell.quoted(folder))
+            if [ ! -f identity.key ]; then
+              openssl ecparam -name prime256v1 -genkey -noout -out identity.key
+              rm -f identity.crt
+            fi
+            if [ ! -f identity.crt ] || [ "$(cat identity.san 2>/dev/null)" != '\(names)' ]; then
+              openssl req -new -x509 -key identity.key -out identity.crt -days 3650 -subj '/CN=\(name)' \(names.isEmpty ? "" : "-addext 'subjectAltName=\(names)'")
+              printf '%s' '\(names)' > identity.san
+            fi
+            chmod 600 identity.key
+            chmod 644 identity.crt
+            """
+    }
+
+    static func isIPv4(_ text: String) -> Bool {
+        text.wholeMatch(of: /\d{1,3}(\.\d{1,3}){3}/) != nil && text.split(separator: ".").allSatisfy { Int($0)! < 256 }
+    }
+
+    // MARK: Files
+
+    private static let ownKeyName = "~/.mml/ssh_ed25519"
+    private var ownKey: URL { folder.appending(path: "ssh_ed25519") }
+
+    static func withoutComment(_ line: String) -> String? {
+        let key = line.split(whereSeparator: \.isWhitespace).prefix(2).joined(separator: " ")
+        return Pairing.isSSHKey(key) ? key : nil
+    }
+
+    static func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mml-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return folder
+    }
+
+    private func read(_ file: URL) -> String? { try? String(contentsOf: file, encoding: .utf8) }
+
+    /// For this account only.
+    private func write(_ text: String, to file: URL) throws {
+        // Through a link, so a config kept elsewhere stays a link.
+        let file = file.resolvingSymlinksInPath()
+        try Data(text.utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
+    private func makeFolder(_ url: URL) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+}
