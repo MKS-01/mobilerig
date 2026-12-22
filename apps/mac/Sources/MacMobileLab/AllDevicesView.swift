@@ -68,6 +68,8 @@ struct AllDevicesView: View {
             Text(problem ?? "")
         }
         .frame(minWidth: 760, minHeight: 420)
+        // The same blue as the icons and bars; the default for buttons is another.
+        .tint(.blue)
         .onAppear { rig.showsPictures = true }
         .onDisappear { rig.showsPictures = false }
         .task { await rig.watch() }
@@ -153,7 +155,7 @@ private struct Sidebar: View {
 
     private func item(_ name: String, _ symbol: String, _ colour: Color, _ page: AllDevicesView.Page, count: Int = 0) -> some View {
         // The tag goes last: a badge outside it hides it from the list, and the row can't be selected.
-        Label { Text(name) } icon: { Image(systemName: symbol).foregroundStyle(colour) }.badge(count).tag(page)
+        Label { Text(name) } icon: { Image(systemName: symbol).foregroundStyle(colour).exactColour() }.badge(count).tag(page)
     }
 }
 

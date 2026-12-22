@@ -39,7 +39,7 @@ struct DoneBar: View {
     var body: some View {
         GeometryReader { space in
             Capsule().fill(.quaternary)
-            Capsule().fill(.tint).frame(width: max(Bar.height, space.size.width * min(done, 1)))
+            Capsule().fill(.blue).frame(width: max(Bar.height, space.size.width * min(done, 1)))
         }
         .frame(height: Bar.height)
         .animation(.linear(duration: 0.1), value: done)
@@ -58,10 +58,16 @@ struct WaitingBar: View {
             GeometryReader { space in
                 let pill = space.size.width * 0.3
                 Capsule().fill(.quaternary)
-                Capsule().fill(.tint).frame(width: pill).offset(x: (space.size.width - pill) * place)
+                Capsule().fill(.blue).frame(width: pill).offset(x: (space.size.width - pill) * place)
             }
         }
         .frame(height: Bar.height)
         .accessibilityHidden(true)
     }
+}
+
+extension View {
+    /// Keeps a system colour as Apple defines it: on a sidebar's material macOS brightens symbols, which
+    /// turned the green neon and the orange pale.
+    func exactColour() -> some View { environment(\.backgroundMaterial, nil) }
 }

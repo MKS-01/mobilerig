@@ -151,6 +151,9 @@ queue, every 3 s, and only while the All devices window is open. A project's pag
 the chosen one, and Install for a passed build, so most of A3's builds are here already. Two differences from
 the board: Running has a green power symbol, not a teal play icon, and the search field is the system's width.
 The rig sends its last 20 audit entries, so the activity log shows no more than those.
+Colours are checked by pixel (2026-12-23, the user saw they were off): a sidebar brightens coloured symbols, so
+green came out as `#00f96d` instead of `#30d158`. Symbols now opt out of that (`exactColour`), and buttons, links
+and bars use system blue like the icons, not the accent and link blues.
 
 **Stopping (2026-12-23):** a device's window closes as soon as the rig accepts the stop, or when it sees the
 device being stopped from another Mac. An emulator that has not shut down after 30 s is killed, so it cannot

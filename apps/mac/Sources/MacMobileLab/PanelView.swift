@@ -37,6 +37,7 @@ struct PanelView: View {
         }
         .padding(16)
         .frame(width: 344)
+        .tint(.blue)
         .task { await rig.watch() }
     }
 
@@ -65,6 +66,7 @@ private struct AllDevicesLink: View {
             NSApp.activate()
         }
         .buttonStyle(.link)
+        .foregroundStyle(.blue)
         .accessibilityLabel("All devices, in a window")
     }
 }

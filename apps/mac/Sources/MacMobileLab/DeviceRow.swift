@@ -108,6 +108,7 @@ struct DeviceRow: View {
         Image(systemName: symbol)
             .font(device.state == .off ? .body : .title3)
             .foregroundStyle(tint)
+            .exactColour()
             .frame(width: 24)
             .accessibilityHidden(true)
     }
@@ -206,7 +207,7 @@ private struct BootStyle: PrimitiveButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         if isLink {
-            Button(configuration).buttonStyle(.link)
+            Button(configuration).buttonStyle(.link).foregroundStyle(.blue)
         } else {
             Button(configuration).buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
@@ -260,7 +261,7 @@ struct RoomMeter: View {
                         Rectangle().fill(.secondary).frame(width: 1, height: 12)
                     }
                     Capsule()
-                        .fill(slot < capacity.running ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                        .fill(slot < capacity.running ? AnyShapeStyle(.blue) : AnyShapeStyle(.quaternary))
                         .frame(height: Bar.height)
                 }
             }
@@ -281,7 +282,7 @@ struct Verdict: View {
         Label {
             Text(word).foregroundStyle(.secondary)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(colour)
+            Image(systemName: symbol).foregroundStyle(colour).exactColour()
         }
         .labelStyle(.titleAndIcon)
     }
