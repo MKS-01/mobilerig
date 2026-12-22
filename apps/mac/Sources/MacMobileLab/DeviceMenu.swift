@@ -19,8 +19,9 @@ struct DeviceMenu: View {
             if model?.isIOS != true {
                 Button("Back", systemImage: "chevron.backward") { model?.send(.key("GoBack")) }.keyboardShortcut("[")
             }
-            Button("Home", systemImage: "house") { model?.send(.key("GoHome")) }
+            Button("Home", systemImage: "circle") { model?.send(.key("GoHome")) }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Recent Apps", systemImage: "square") { model?.send(.key("AppSwitch")) }
             Button("Rotate", systemImage: model?.rotateSymbol ?? "rotate.left") { model?.rotate() }
                 .keyboardShortcut(model?.isLandscape == true ? .rightArrow : .leftArrow)
             if let model, !model.postures.isEmpty {
@@ -28,6 +29,9 @@ struct DeviceMenu: View {
             }
         }
         .disabled(model?.canDrive != true)
+        Button("Screenshot", systemImage: "camera") { Task { await model?.takeScreenshot() } }
+            .keyboardShortcut("s")
+            .disabled(model?.isLive != true)
         Divider()
         Button("Stop \(model?.name ?? "Device")", systemImage: "stop.fill") {
             if let model { Task { await model.rig.stop(model.avd) } }

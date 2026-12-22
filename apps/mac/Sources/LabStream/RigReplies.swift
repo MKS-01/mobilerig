@@ -39,6 +39,21 @@ public struct RigActivity: Decodable, Sendable, Equatable {
         /// How many leave room for a build beside them.
         public let comfortable: Int
         public let max: Int
+        /// What the running devices take together.
+        public let devicesBytes: Int
+    }
+
+    /// As Activity Monitor splits it: used is app, wired and compressed.
+    public struct Memory: Decodable, Sendable, Equatable {
+        public let totalBytes: Int
+        let appBytes, wiredBytes, compressedBytes: Int
+        public var usedBytes: Int { appBytes + wiredBytes + compressedBytes }
+    }
+
+    /// Nil on a rig without macmon.
+    public struct Hardware: Decodable, Sendable, Equatable {
+        public struct Heat: Decodable, Sendable, Equatable { public let cpu: Double? }
+        public let tempC: Heat
     }
 
     public struct Workload: Decodable, Sendable, Equatable {
@@ -47,7 +62,56 @@ public struct RigActivity: Decodable, Sendable, Equatable {
     }
 
     public let capacity: Capacity?
+    public let memory: Memory?
+    public let hardware: Hardware?
     public let workloads: [Workload]
+}
+
+/// `GET /v1/rig`: how busy the rig is, and which Macs are paired with it.
+public struct RigStatus: Decodable, Sendable, Equatable {
+    public struct Peer: Decodable, Sendable, Equatable { public let name: String }
+
+    /// Busy share of all cores, 0 to 1.
+    public let cpu: Double
+    /// How long mmld has run, not the Mac.
+    public let uptimeS: Int
+    public let peers: [Peer]
+}
+
+/// `GET /v1/builds`, newest first.
+public struct RigBuilds: Decodable, Sendable, Equatable {
+    public struct Build: Decodable, Sendable, Equatable, Identifiable {
+        public enum Status: String, Decodable, Sendable { case queued, running, passed, failed, canceled }
+        public struct Artifact: Decodable, Sendable, Equatable { public let bytes: Int }
+
+        public let id: Int
+        public let project: String
+        public let status: Status
+        let queuedAt: Double
+        let startedAt, finishedAt: Double?
+        public let error: String?
+        public let artifact: Artifact?
+
+        public var isGoing: Bool { status == .queued || status == .running }
+        /// By the rig's clock, as all its times are.
+        public var began: Date { Date(timeIntervalSince1970: (startedAt ?? queuedAt) / 1000) }
+        public var took: Duration? { finishedAt.map { .milliseconds($0 - (startedAt ?? queuedAt)) } }
+    }
+
+    public let builds: [Build]
+}
+
+/// `GET /v1/builds/<id>/log`: the lines from one on, and where the next ones start.
+public struct RigBuildLog: Decodable, Sendable, Equatable {
+    public let next: Int
+    public let lines: [String]
+}
+
+/// How this Mac reaches the rig.
+public struct RigReach: Sendable, Equatable {
+    public let isThunderbolt: Bool
+    /// One small question to the rig and its answer.
+    public let ms: Double
 }
 
 /// The rig's answer to starting or stopping a device.

@@ -1,44 +1,38 @@
 import LabStream
 import SwiftUI
 
-/// What the menu bar icon opens: the rig, what runs on it, and the devices used lately.
+/// What the menu bar icon opens: the rig's devices, its builds, and how it is doing.
 struct PanelView: View {
+    enum Tab: String, CaseIterable, Identifiable {
+        case devices = "Devices", builds = "Builds", rig = "Rig"
+        var id: Self { self }
+    }
+
     let rig: RigModel
-    @Environment(\.openWindow) private var openWindow
+    @State var tab = Tab.devices
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(rig.name, systemImage: "macmini").font(.headline)
-                Spacer()
-                RigState(rig: rig).font(.subheadline)
-            }
-            if let message = rig.message { MessageCard(rig: rig, message: message) }
+        VStack(alignment: .leading, spacing: 14) {
+            header
             if let problem = rig.problem {
                 Text(problem).foregroundStyle(.secondary)
+                AllDevicesLink(rig: rig)
             } else if rig.isAnswering == false {
                 Text("Check that \(rig.name) is awake and connected. This keeps trying.").foregroundStyle(.secondary)
-            }
-            if rig.isAnswering == true {
-                if rig.running.isEmpty {
-                    Text("Nothing is running").foregroundStyle(.secondary)
-                } else {
-                    VStack(spacing: 4) { ForEach(rig.running) { DeviceRow(rig: rig, device: $0) } }
+                AllDevicesLink(rig: rig)
+            } else if rig.isAnswering == true {
+                Picker("Show", selection: $tab) {
+                    ForEach(Tab.allCases) { Text($0.rawValue) }
                 }
-                Divider()
-                HStack {
-                    Text(rig.recent.isEmpty ? "Off" : "Used lately").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    allDevices
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.large)
+                .buttonSizing(.flexible)
+                switch tab {
+                case .devices: DevicesTab(rig: rig)
+                case .builds: BuildsTab(rig: rig)
+                case .rig: RigTab(rig: rig)
                 }
-                VStack(spacing: 0) { ForEach(rig.off.prefix(3)) { DeviceRow(rig: rig, device: $0) } }
-                if let capacity = rig.activity?.capacity {
-                    Divider()
-                    RoomMeter(capacity: capacity)
-                }
-            } else {
-                allDevices
             }
         }
         .padding(16)
@@ -46,12 +40,57 @@ struct PanelView: View {
         .task { await rig.watch() }
     }
 
-    private var allDevices: some View {
-        Button(rig.devices.isEmpty ? "Open the window" : "All \(rig.devices.count)", systemImage: "macwindow.on.rectangle") {
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(rig.name).font(.headline)
+                if rig.isAnswering == true, let link = rig.linkText {
+                    Text(link).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            Spacer()
+            RigState(rig: rig).font(.subheadline)
+        }
+    }
+}
+
+private struct AllDevicesLink: View {
+    let rig: RigModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(rig.devices.isEmpty ? "Open the window" : "All \(rig.devices.count)") {
             openWindow(id: "all")
             NSApp.activate()
         }
-        .labelStyle(.titleAndIcon)
         .buttonStyle(.link)
+        .accessibilityLabel("All devices, in a window")
+    }
+}
+
+private struct DevicesTab: View {
+    let rig: RigModel
+
+    var body: some View {
+        if let message = rig.message { MessageCard(rig: rig, message: message) }
+        if rig.running.isEmpty {
+            Text("Nothing is running").foregroundStyle(.secondary)
+        } else {
+            VStack(spacing: 6) { ForEach(rig.running) { DeviceRow(rig: rig, device: $0, isInPanel: true) } }
+        }
+        Divider()
+        VStack(spacing: 2) {
+            HStack {
+                TabHeading(rig.recent.isEmpty ? "Off" : "Used lately")
+                Spacer()
+                AllDevicesLink(rig: rig)
+            }
+            ForEach(rig.off.prefix(3)) { DeviceRow(rig: rig, device: $0, isInPanel: true) }
+        }
+        if let capacity = rig.activity?.capacity {
+            Divider()
+            RoomMeter(capacity: capacity)
+        }
     }
 }

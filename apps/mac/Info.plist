@@ -24,6 +24,8 @@
 	<string>26.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Screenshots of your devices are saved here.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>mac-mobile-lab shows and controls the devices on your rig, the other Mac, over Thunderbolt or your network.</string>
 	<key>NSAppTransportSecurity</key>

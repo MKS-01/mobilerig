@@ -103,14 +103,22 @@ reads well with Reduce Transparency and Increase Contrast on.
 **A2 so far (2026-12-23):** the menu bar icon and panel with the devices, starting and stopping them
 (with the rig's own question when memory is short), one window per device, the All devices window and
 the app icon. Checked against `mmld`'s own server with made-up devices, and an iPhone 17 simulator from
-the rig. Still to do: the panel's Builds and Rig tabs, installing by dropping a file, screenshots, logs,
-folding the iPhone Duo, and a look with Reduce Transparency and Increase Contrast.
+the rig. Still to do: installing by dropping a file, a device's logs, folding the iPhone Duo,
+and a look with Reduce Transparency and Increase Contrast.
 
 **Folding (2026-12-23):** a foldable's window and the Device menu offer the postures the rig lists for it
 (closed, half open, open). Closed and open are read from the picture's shape, so a fold made elsewhere
 shows too. Half open has the same picture as open, so the app remembers it and shades the body along the
 hinge. Checked on the rig's Pixel 9 Pro Fold, upright and on its side: the window follows in about 0.4 s.
-The Device menu, the Fold menu and the panel's buttons carry the same icons as the bar (canvas board 47).
+The Device menu and the Fold menu carry the same icons as the bar (canvas board 47).
+
+**Closer to the boards (2026-12-23):** the panel follows boards 35 and 36: the link and its round trip under
+the rig's name, the three tabs, "Boot" as a word on an off device. The Rig tab shows how long the rig service
+has run, not how long the Mac has been awake, and names the paired Macs without saying who is away: the
+rig does not report either. The device window's buttons sit at the right in two groups, Back, Home and
+Recents, then Rotate, Fold and Screenshot; what does not fit goes in the system's overflow menu. The app
+says "Boot", never "Start". All devices is a scrolling stack, not a `List`: on first launch the list cut
+every row to 24 points.
 
 **A3 · Builds and rig status.** Queue, live log, rebuild and install; memory, activity and linked Macs.
 *Done when* `samples/nitro-sample` builds and opens on a device without a terminal or a browser.

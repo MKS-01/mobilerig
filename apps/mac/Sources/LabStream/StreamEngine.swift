@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import VideoToolbox
 
 public enum StreamStatus: Sendable, Equatable {
     case connecting
@@ -16,6 +17,12 @@ public struct StreamSnapshot: Sendable, Equatable {
         public let id: Int
         public let isError: Bool
         public let text: String
+
+        public init(id: Int, isError: Bool, text: String) {
+            self.id = id
+            self.isError = isError
+            self.text = text
+        }
     }
 
     public var status = StreamStatus.connecting
@@ -100,6 +107,9 @@ public actor StreamEngine {
     private var isOurs = false
     private var askingDevices = false
     private var lastAsked: ContinuousClock.Instant?
+
+    /// What is on screen, for a screenshot.
+    private var shown: CVPixelBuffer?
 
     private var drawn = 0
     private var decodeTotal = Duration.zero
@@ -332,6 +342,7 @@ public actor StreamEngine {
         // Show the newest picture now, in place of any still waiting.
         if renderer.status == .failed || !renderer.isReadyForMoreMediaData { renderer.flush() }
         renderer.enqueue(sample)
+        shown = picture
 
         drawn += 1
         decodeTotal += clock.now - sent
@@ -342,6 +353,14 @@ public actor StreamEngine {
         let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
         if snapshot.pictureSize != size { snapshot.pictureSize = size }
         if snapshot.status != .streaming { snapshot.status = .streaming }
+    }
+
+    /// The picture exactly as decoded, in the device's own pixels.
+    public func screenshot() -> CGImage? {
+        guard let shown else { return nil }
+        var image: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
+        return image
     }
 
     private static func sample(showing picture: CVPixelBuffer) -> CMSampleBuffer? {

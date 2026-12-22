@@ -7,6 +7,7 @@ struct DeviceWindow: View {
     @State private var display = AVSampleBufferDisplayLayer()
     @State private var attempt = 0
     @State private var showsBar = false
+    @State private var fitsTitle = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     init(avd: String, rig: RigModel) {
@@ -37,7 +38,7 @@ struct DeviceWindow: View {
                     clip.fill(.black.opacity(0.8))
                     EmptyScreen(model: model) { attempt += 1 }
                 }
-                ScreenMessage(stream: stream, isLive: model.isLive)
+                ScreenMessage(stream: stream, note: model.note, isLive: model.isLive)
             }
             .frame(width: screen.width, height: screen.height)
             .position(x: screen.midX, y: screen.midY)
@@ -66,7 +67,8 @@ struct DeviceWindow: View {
         .containerBackground(.clear, for: .window)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         // A phone held upright is too narrow for a title: the buttons matter more.
-        .toolbar(removing: model.isLandscape ? nil : .title)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 460 } action: { fitsTitle = $0 }
+        .toolbar(removing: fitsTitle ? nil : .title)
         .task(id: attempt) { await model.run(on: display.sampleBufferRenderer) }
         .focusedSceneValue(model)
         .onAppear { model.rig.windowOpened(model.avd) }
@@ -76,15 +78,25 @@ struct DeviceWindow: View {
         .navigationTitle(model.name)
         .navigationSubtitle(subtitle)
         .toolbar {
-            // Beside the window buttons, so they stay put when the device turns.
-            ToolbarItemGroup(placement: .navigation) {
+            // Without a title nothing else holds the buttons at the right.
+            if !fitsTitle { ToolbarSpacer(.flexible, placement: .primaryAction) }
+            // Android's own three buttons, then what is done to the device itself.
+            ToolbarItemGroup(placement: .primaryAction) {
                 Group {
                     if !model.isIOS {
                         Button("Back", systemImage: "chevron.backward") { model.send(.key("GoBack")) }
                             .help("Back")
                     }
-                    Button("Home", systemImage: "house") { model.send(.key("GoHome")) }
+                    Button("Home", systemImage: "circle") { model.send(.key("GoHome")) }
                         .help("Home")
+                    Button("Recent Apps", systemImage: "square") { model.send(.key("AppSwitch")) }
+                        .help("Recent apps")
+                }
+                .disabled(!model.canDrive)
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItemGroup(placement: .primaryAction) {
+                Group {
                     Button("Rotate", systemImage: model.rotateSymbol) { model.rotate() }
                         .help(model.isLandscape ? "Turn to portrait" : "Turn to landscape")
                     if !model.postures.isEmpty {
@@ -94,6 +106,10 @@ struct DeviceWindow: View {
                     }
                 }
                 .disabled(!model.canDrive)
+                // Watching is enough for a picture of it.
+                Button("Screenshot", systemImage: "camera") { Task { await model.takeScreenshot() } }
+                    .help("Save a screenshot to Downloads")
+                    .disabled(!model.isLive)
             }
         }
     }
@@ -171,19 +187,45 @@ private struct BarBackground: View {
 
     var body: some View {
         GeometryReader { space in
-            RoundedRectangle(cornerRadius: 18)
-                .fill(.windowBackground)
-                .strokeBorder(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.separator))
-                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+            BarMaterial()
+                .overlay {
+                    RoundedRectangle(cornerRadius: BarMaterial.radius)
+                        .strokeBorder(contrast == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.separator))
+                }
                 .frame(height: space.safeAreaInsets.top)
                 .offset(y: -space.safeAreaInsets.top)
         }
     }
 }
 
+/// What is behind the window, blurred. The system makes it solid under Reduce Transparency.
+private struct BarMaterial: NSViewRepresentable {
+    static let radius = 18.0
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .menu
+        view.blendingMode = .behindWindow
+        view.state = .active
+        // A layer's corners don't clip what is blurred behind the window; a mask does.
+        let radius = Self.radius
+        let mask = NSImage(size: CGSize(width: 2 * radius + 1, height: 2 * radius + 1), flipped: false) { rect in
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        mask.resizingMode = .stretch
+        view.maskImage = mask
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 /// Why clicks do nothing while another Mac drives, and what the rig has to say.
 private struct ScreenMessage: View {
     let stream: StreamSnapshot
+    let note: StreamSnapshot.Notice?
     let isLive: Bool
     @State private var notice: StreamSnapshot.Notice?
 
@@ -198,13 +240,16 @@ private struct ScreenMessage: View {
         .padding(16)
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.15), value: notice)
-        .task(id: stream.notice?.id) {
-            guard isLive, let new = stream.notice, !new.text.isEmpty else { return }
-            notice = new
-            AccessibilityNotification.Announcement(new.text).post()
-            try? await Task.sleep(for: .seconds(5))
-            if !Task.isCancelled { notice = nil }
-        }
+        .task(id: stream.notice?.id) { if isLive { await show(stream.notice) } }
+        .task(id: note?.id) { await show(note) }
+    }
+
+    private func show(_ new: StreamSnapshot.Notice?) async {
+        guard let new, !new.text.isEmpty else { return }
+        notice = new
+        AccessibilityNotification.Announcement(new.text).post()
+        try? await Task.sleep(for: .seconds(5))
+        if notice == new { notice = nil }
     }
 
     private func label(_ text: String, symbol: String) -> some View {
@@ -268,7 +313,7 @@ private struct EmptyScreen: View {
             case _ where model.rig.busy.contains(model.avd), .booting, .running:
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text(device.state == .running ? "Opening \(device.name)" : "Starting \(device.name)")
+                    Text(device.state == .running ? "Opening \(device.name)" : "Booting \(device.name)")
                     if let since = model.rig.startingSince[model.avd] {
                         Text(since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
                     }
@@ -280,7 +325,7 @@ private struct EmptyScreen: View {
                 } description: {
                     Text(device.detail ?? "It runs on \(model.rig.name).")
                 } actions: {
-                    if !device.isPhone { Button("Start", systemImage: "play.fill") { Task { await model.rig.start(model.avd) } } }
+                    if !device.isPhone { Button("Boot") { Task { await model.rig.start(model.avd) } } }
                 }
             }
         } else {

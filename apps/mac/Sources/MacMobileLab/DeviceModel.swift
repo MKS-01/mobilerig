@@ -1,6 +1,7 @@
 import AVFoundation
 import LabStream
 import Observation
+import UniformTypeIdentifiers
 
 /// One device's window: its stream, and what it can be told to do.
 @Observable
@@ -59,6 +60,28 @@ final class DeviceModel {
         guard canDrive, posture != self.posture else { return }
         rig.postures[avd] = posture
         send(.posture(posture))
+    }
+
+    /// Set for a few seconds after a screenshot, to say where it went.
+    private(set) var note: StreamSnapshot.Notice?
+
+    /// The picture in the device's own pixels, saved where the browser viewer saves it.
+    func takeScreenshot() async {
+        guard let picture = await engine?.screenshot() else { return }
+        let stamp = Date.now.formatted(.verbatim(
+            "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) at \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)",
+            timeZone: .current, calendar: .current))
+        let file = URL.downloadsDirectory.appending(path: "\(name.replacing("/", with: "-")) \(stamp).png")
+        let saved = await Self.write(picture, to: file)
+        note = .init(
+            id: (note?.id ?? 0) + 1, isError: !saved,
+            text: saved ? "Screenshot saved to Downloads" : "The screenshot could not be saved to Downloads")
+    }
+
+    @concurrent private static func write(_ picture: CGImage, to file: URL) async -> Bool {
+        guard let png = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(png, picture, nil)
+        return CGImageDestinationFinalize(png)
     }
 
     func send(_ message: ControlMessage) {

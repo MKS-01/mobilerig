@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 @preconcurrency import Security // SecIdentity and SecCertificate are immutable, but not marked so
 
 /// The direct link to `mmld`: mutual TLS 1.3, this Mac's key on one side and the certificate
@@ -23,11 +24,14 @@ public struct RigLink: Sendable {
 
     /// mmld's port on the rig.
     private static let port = 7412
+    /// The rig sends at most 500 lines of 1000 characters at once.
+    private static let maxLogBytes = 1024 * 1024
 
     public let rig: String
     private let host: String
     private let port: Int
-    private let callsign: String
+    /// This Mac's name on the rig.
+    public let callsign: String
     private let session: URLSession
     private let tls: PinnedTLS
 
@@ -91,6 +95,29 @@ public struct RigLink: Sendable {
         try await answer(to: request("https", "/v1/activity"), as: RigActivity.self)
     }
 
+    public func status() async throws -> RigStatus {
+        try await answer(to: request("https", "/v1/rig"), as: RigStatus.self)
+    }
+
+    public func builds() async throws -> RigBuilds {
+        try await answer(to: request("https", "/v1/builds"), as: RigBuilds.self)
+    }
+
+    public func log(ofBuild id: Int, from line: Int) async throws -> RigBuildLog {
+        try await answer(to: request("https", "/v1/builds/\(id)/log", query: "from=\(line)"), as: RigBuildLog.self,
+            limit: Self.maxLogBytes)
+    }
+
+    public func cancel(build id: Int) async throws -> ActionReply { try await post("/v1/builds/\(id)/cancel") }
+
+    /// Asks the rig something that costs it nothing, and times it.
+    public func reach() async throws -> RigReach {
+        struct Hello: Decodable {}
+        let asked = ContinuousClock.now
+        _ = try await answer(to: request("https", "/v1/hello"), as: Hello.self)
+        return RigReach(isThunderbolt: tls.isOnBridge, ms: (ContinuousClock.now - asked) / .milliseconds(1))
+    }
+
     /// `confirmed` answers the rig's question when it is past its comfortable number of devices.
     public func start(_ avd: String, confirmed: Bool = false) async throws -> ActionReply {
         try await act("boot", on: avd, query: confirmed ? "confirm=1" : nil)
@@ -99,7 +126,11 @@ public struct RigLink: Sendable {
     public func stop(_ avd: String) async throws -> ActionReply { try await act("stop", on: avd) }
 
     private func act(_ action: String, on avd: String, query: String? = nil) async throws -> ActionReply {
-        var request = request("https", "/v1/devices/\(avd)/\(action)", query: query)
+        try await post("/v1/devices/\(avd)/\(action)", query: query)
+    }
+
+    private func post(_ path: String, query: String? = nil) async throws -> ActionReply {
+        var request = request("https", path, query: query)
         request.httpMethod = "POST"
         // An emulator takes a while to shut down cleanly.
         request.timeoutInterval = 60
@@ -108,14 +139,14 @@ public struct RigLink: Sendable {
     }
 
     private func answer<Reply: Decodable>(
-        to request: URLRequest, as type: Reply.Type, refusals: Bool = false
+        to request: URLRequest, as type: Reply.Type, refusals: Bool = false, limit: Int = RigMessage.maxBytes
     ) async throws -> Reply {
         // Named here too: read as a stream of bytes, a request does not ask the session's delegate.
         let (bytes, response) = try await session.bytes(for: request, delegate: tls)
         guard refusals || (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         var data = Data()
         for try await byte in bytes {
-            guard data.count < RigMessage.maxBytes else { throw URLError(.dataLengthExceedsMaximum) }
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
             data.append(byte)
         }
         return try JSONDecoder().decode(Reply.self, from: data)
@@ -195,6 +226,28 @@ public struct RigLink: Sendable {
 private final class PinnedTLS: NSObject, URLSessionTaskDelegate {
     private let identity: SecIdentity
     private let rig: SecCertificate
+    private let localAddress = Mutex<String?>(nil)
+
+    /// Thunderbolt Bridge is a bridge interface; Wi-Fi and Ethernet are not.
+    var isOnBridge: Bool {
+        guard let address = localAddress.withLock({ $0 }) else { return false }
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return false }
+        defer { freeifaddrs(list) }
+        return sequence(first: list, next: { $0?.pointee.ifa_next }).contains { entry in
+            guard let entry = entry?.pointee, let socket = entry.ifa_addr else { return false }
+            var name = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(socket, socklen_t(socket.pointee.sa_len), &name, socklen_t(name.count), nil, 0, NI_NUMERICHOST) == 0
+            else { return false }
+            return name.withUnsafeBufferPointer { String(cString: $0.baseAddress!) } == address
+                && String(cString: entry.ifa_name).hasPrefix("bridge")
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        guard let address = metrics.transactionMetrics.last?.localAddress else { return }
+        localAddress.withLock { $0 = address }
+    }
 
     init(identity: SecIdentity, rig: SecCertificate) {
         self.identity = identity

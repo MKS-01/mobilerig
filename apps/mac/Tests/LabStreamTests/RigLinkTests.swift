@@ -37,6 +37,10 @@ final class RigLinkTests {
 
         let paired = try link(as: "alpha", pinning: "rig-alpha", port: port)
         try await untilUp { _ = try await paired.devices() }
+        #expect(try await paired.status().peers.map(\.name) == ["alpha"])
+        #expect(try await paired.builds().builds.isEmpty)
+        // Loopback is no Thunderbolt Bridge.
+        #expect(try await !paired.reach().isThunderbolt)
         let socket = paired.streamSocket()
         socket.resume()
         try await socket.send(.string(ControlMessage.ping(id: 7).json))

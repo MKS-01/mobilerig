@@ -22,6 +22,14 @@ final class RigModel {
     private(set) var devices: [RigDevice] = []
     private(set) var activity: RigActivity?
     private(set) var message: Message?
+    /// Which link this Mac is on, and how quick it is.
+    private(set) var reach: RigReach?
+    private(set) var status: RigStatus?
+    private(set) var builds: [RigBuilds.Build] = []
+    /// The last lines of the build that is going.
+    private(set) var log: [String] = []
+    /// This Mac's name on the rig.
+    private(set) var callsign: String?
     /// Devices with a start or stop on its way to the rig.
     private(set) var busy: Set<String> = []
     /// When this Mac first saw each device starting.
@@ -34,6 +42,7 @@ final class RigModel {
     private(set) var recent = UserDefaults.standard.stringArray(forKey: "recentDevices") ?? []
 
     @ObservationIgnored private var link: RigLink?
+    @ObservationIgnored private var logOf = (build: 0, next: 0)
     @ObservationIgnored private var watchers = 0
     @ObservationIgnored private var polling: Task<Void, Never>?
 
@@ -62,6 +71,7 @@ final class RigModel {
         if let link { return link }
         let link = try await RigLink.paired(with: name)
         self.link = link
+        callsign = link.callsign
         return link
     }
 
@@ -92,9 +102,11 @@ final class RigModel {
             async let activity = try? link.activity()
             let devices = try await link.devices()
             let now = await activity
+            let reach = watchers > 0 ? try? await link.reach() : reach
             guard !Task.isCancelled else { return }
             self.devices = devices
             self.activity = now
+            self.reach = reach
             isAnswering = true
             postures = postures.filter { device($0.key)?.state == .running }
             let starting = Set(devices.filter { $0.state == .booting }.map(\.avd))
@@ -130,6 +142,37 @@ final class RigModel {
         }
         await refresh()
         poll()
+    }
+
+    /// Asks again every second or so while the view that shows it is up.
+    func watchStatus() async {
+        await repeating { self.status = try await $0.status() }
+    }
+
+    func watchBuilds() async {
+        await repeating { link in
+            self.builds = try await link.builds().builds
+            guard let going = self.builds.first(where: { $0.status == .running }) else { return self.log = [] }
+            if self.logOf.build != going.id { (self.logOf, self.log) = ((going.id, 0), []) }
+            let new = try await link.log(ofBuild: going.id, from: self.logOf.next)
+            self.logOf.next = new.next
+            self.log = (self.log + new.lines).suffix(4)
+        }
+    }
+
+    private func repeating(_ ask: (RigLink) async throws -> Void) async {
+        while !Task.isCancelled {
+            // The devices' own polling says when the rig is gone.
+            if let link = try? await paired() { try? await ask(link) }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+
+    func cancel(_ build: RigBuilds.Build) async { _ = try? await paired().cancel(build: build.id) }
+
+    /// "Thunderbolt · 2 ms", once the rig has answered.
+    var linkText: String? {
+        reach.map { "\($0.isThunderbolt ? "Thunderbolt" : "Network") · \(max(1, Int($0.ms.rounded()))) ms" }
     }
 
     func dismissMessage() { message = nil }

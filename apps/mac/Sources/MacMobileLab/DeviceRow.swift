@@ -5,39 +5,78 @@ import SwiftUI
 struct DeviceRow: View {
     let rig: RigModel
     let device: RigDevice
+    /// The panel has less room, so there an off device's button is only its word.
+    var isInPanel = false
+    @State private var isPointedAt = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.title3)
-                .foregroundStyle(tint)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(device.name).fontWeight(device.state == .off ? .regular : .semibold)
-                status.font(.subheadline).foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            Spacer(minLength: 8)
-            actions
+        Group {
+            if device.state == .off { off } else { on }
         }
-        .frame(minHeight: 40)
+        .lineLimit(1)
+        .contentShape(.rect)
+        .onHover { isPointedAt = $0 }
+        .contextMenu { if canStop { Button("Stop \(device.name)", systemImage: "stop.fill", action: stop) } }
         .accessibilityElement(children: .contain)
+    }
+
+    private var off: some View {
+        HStack(spacing: 12) {
+            icon
+            Text(device.name)
+            Spacer(minLength: 8)
+            Text(device.detail ?? device.system).font(.subheadline).foregroundStyle(.secondary)
+            if rig.busy.contains(device.avd) {
+                ProgressView().controlSize(.small)
+            } else if !device.isPhone {
+                Button("Boot") {
+                    show()
+                    Task { await rig.start(device.avd) }
+                }
+                .buttonStyle(BootStyle(isLink: isInPanel))
+                .accessibilityLabel("Boot \(device.name)")
+            }
+        }
+        .frame(minHeight: 32)
+    }
+
+    private var on: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                icon
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(device.name).fontWeight(.semibold)
+                    status.font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                actions.buttonBorderShape(.capsule)
+            }
+            if device.state == .booting { ProgressView().progressViewStyle(.linear).accessibilityHidden(true) }
+        }
+        .frame(minHeight: 44)
+    }
+
+    private var icon: some View {
+        Image(systemName: symbol)
+            .font(device.state == .off ? .body : .title3)
+            .foregroundStyle(tint)
+            .frame(width: 24)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder private var status: some View {
         switch device.state {
-        case .off: Text(device.detail ?? device.system)
         case .booting:
+            let system = device.platform == .ios ? "iOS" : "Android"
             if let since = rig.startingSince[device.avd] {
-                Text("Starting · \(Text(since, style: .timer))").monospacedDigit()
+                Text("\(system) is booting · \(Text(since, style: .timer))").monospacedDigit()
             } else {
-                Text("Starting")
+                Text("\(system) is booting")
             }
         case .stopping: Text("Stopping")
-        case .running:
+        case .running, .off:
             let memory = rig.memory(of: device.avd).map { Int64($0).formatted(.byteCount(style: .memory)) }
             Text([device.system, memory].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
         }
@@ -46,36 +85,31 @@ struct DeviceRow: View {
     @ViewBuilder private var actions: some View {
         if rig.busy.contains(device.avd) || device.state == .stopping {
             ProgressView().controlSize(.small)
+        } else if device.state == .booting {
+            if canStop { Button("Stop", action: stop).accessibilityLabel("Stop \(device.name)") }
         } else {
             HStack(spacing: 6) {
-                switch device.state {
-                case .off:
-                    if !device.isPhone {
-                        Button("Start", systemImage: "play.fill") {
-                            show()
-                            Task { await rig.start(device.avd) }
-                        }
-                        .accessibilityLabel("Start \(device.name)")
-                    }
-                case .running where !rig.shown.contains(device.avd):
-                    Button("Show", systemImage: "macwindow", action: show).accessibilityLabel("Show \(device.name)")
-                case .running:
-                    Button("Hide", systemImage: "eye.slash") { dismissWindow(id: "device", value: device.avd) }
-                        .help("Close its window. The device keeps running.")
-                        .accessibilityLabel("Hide \(device.name)")
-                case .booting, .stopping: EmptyView()
-                }
-                if device.state != .off, !device.isPhone {
-                    Button("Stop", systemImage: "stop.fill") { Task { await rig.stop(device.avd) } }
-                        .labelStyle(.iconOnly)
+                if canStop {
+                    // Only while the pointer is on the row; it is in the row's menu and the Device menu too.
+                    Button("Stop", action: stop)
                         .help("Shut \(device.name) down")
                         .accessibilityLabel("Stop \(device.name)")
+                        .opacity(isPointedAt ? 1 : 0)
+                }
+                if rig.shown.contains(device.avd) {
+                    Button("Hide") { dismissWindow(id: "device", value: device.avd) }
+                        .help("Close its window. The device keeps running.")
+                        .accessibilityLabel("Hide \(device.name)")
+                } else {
+                    Button("Show", action: show).accessibilityLabel("Show \(device.name)")
                 }
             }
-            .labelStyle(.titleAndIcon)
-            .buttonBorderShape(.capsule)
         }
     }
+
+    private var canStop: Bool { !device.isPhone && (device.state == .running || device.state == .booting) }
+
+    private func stop() { Task { await rig.stop(device.avd) } }
 
     private func show() {
         openWindow(id: "device", value: device.avd)
@@ -95,6 +129,19 @@ struct DeviceRow: View {
     }
 }
 
+/// Blue words in the panel, a capsule in the window.
+private struct BootStyle: PrimitiveButtonStyle {
+    let isLink: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if isLink {
+            Button(configuration).buttonStyle(.link)
+        } else {
+            Button(configuration).buttonStyle(.bordered).buttonBorderShape(.capsule)
+        }
+    }
+}
+
 /// What the rig said to the last start or stop, with its question when it has one.
 struct MessageCard: View {
     let rig: RigModel
@@ -106,7 +153,7 @@ struct MessageCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if message.asks {
-                    Button("Start anyway") { Task { await rig.start(message.avd, confirmed: true) } }
+                    Button("Boot anyway") { Task { await rig.start(message.avd, confirmed: true) } }
                     Button("Cancel") { rig.dismissMessage() }
                 } else {
                     Button("OK") { rig.dismissMessage() }
@@ -153,6 +200,16 @@ struct RoomMeter: View {
     }
 }
 
+/// A system colour, darker on a light background: the plain ones are too faint there for small words.
+struct Legible: ShapeStyle {
+    let color: Color
+    init(_ color: Color) { self.color = color }
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.colorScheme == .light ? color.mix(with: .black, by: 0.4) : color
+    }
+}
+
 /// Whether the rig is there.
 struct RigState: View {
     let rig: RigModel
@@ -160,7 +217,7 @@ struct RigState: View {
     var body: some View {
         switch rig.isAnswering {
         case _ where rig.problem != nil: Label("Not paired", systemImage: "exclamationmark.triangle")
-        case true?: Label("Connected", systemImage: "checkmark").foregroundStyle(.teal)
+        case true?: Label("linked", systemImage: "checkmark").foregroundStyle(Legible(.teal))
         case false?: Label("Not answering", systemImage: "network.slash")
         case nil: Text("Connecting")
         }
