@@ -3,6 +3,110 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-23 · A native Mac app replaces the CLI and the browser viewer
+
+### Decided
+
+- **One SwiftUI app for both Macs** (the user's call). On first launch it asks for a role: use this
+  Mac as a rig, or connect to a rig. The `mml` CLI and the React viewer go once the app does what
+  they do; until then they keep working.
+- **No webview** (the user's call). The stream is decoded with VideoToolbox and drawn natively.
+- **The TypeScript core stays**, compiled with Bun and bundled as a background process: pairing,
+  mutual TLS, devices, builds and `mmld`. The app reaches it through the existing proxy on
+  127.0.0.1, so the UI never holds rig keys. The security rules do not change.
+- **No Apple developer account for now.** Local builds are signed ad hoc, which was tried on the Mac
+  with a small SwiftUI app and works. Sharing a download would need Developer ID and notarization.
+- **Menu bar first** (the user's pick): a list in the menu bar, and each device in its own window. Not
+  picked: one window with everything, and a main window with pop-outs (which was the
+  recommendation). The user gave no reason against either, and their boards are off the canvas.
+  Builds and rig status get their own tabs in the panel (board 36).
+- **The look is macOS 27 system glass** (the user's pick), following Apple's guidelines instead of
+  Ghost. Not picked: B2, soft graphite with a type-to-act panel, and B3, an instrument look with a
+  rig window. The user gave no reason against either, and their boards are off the canvas. Ghost and
+  `packages/design-tokens` still apply to the viewer and the CLI until they go.
+- **Rules taken from Apple's guidelines** for the app:
+  - Glass is for controls and navigation, never for content. The device's screen sits on plain
+    black, and its buttons are in the window's toolbar, not floating over the stream.
+  - Standard windows, toolbars and buttons, not copies of them, and at most one or two prominent
+    buttons in a view. Inner corners are concentric with the window's.
+  - Text is 13 pt by default and never under 10 pt.
+  - It must stay readable with Reduce Transparency, Increase Contrast and the macOS 27 glass slider
+    (board 38).
+  - macOS can hide menu bar icons, so everything is also reachable from a normal window (board 37),
+    and the person chooses whether the icon shows.
+  - One departure: Apple prefers a menu to a popover in the menu bar. Tabs, progress and buttons
+    don't fit a menu, which is the exception Apple allows.
+- Rejected: a full Swift rewrite (redoes the tested security code), Tauri (adds Rust for little),
+  Electrobun (young), Electron (heavy, weak Mac feel).
+
+### Open
+
+- The app icon: six options drawn in glass (board 46). Recommended: A, today's phone in a viewfinder on
+  blue. It is a layered Icon Composer file, so macOS makes the dark, clear and tinted versions.
+- The setup flow, second round (boards 39 to 45), proposed in place of the first: everything
+  that needs a person comes first, then pairing, then the install runs unattended with its progress
+  on both Macs. The pairing rules do not change.
+- Stream latency in Swift against Chrome, measured before the app is built on it.
+- What agents and scripts use once the CLI is gone. Candidate for later: an MCP server built with
+  https://github.com/modelcontextprotocol/swift-sdk.
+
+### Build plan (branch `native-mac-app`, proposed)
+
+Each stage builds on its own and leaves `mml` and the browser viewer working. A1 decides whether the
+rest goes ahead.
+
+**A1 · One device, live, in a Swift window.** The app starts the core, opens one window and plays the
+stream. No menu bar, no glass, no onboarding: this stage is about the picture and its delay.
+
+- `apps/mac/`: a Swift package, macOS 26 or later (where the glass APIs start). `make app` builds the
+  `.app`, puts the core inside and signs it ad hoc.
+- The core gets an app mode: the proxy from `apps/cli/src/proxy/server.ts` on a free port, no viewer
+  files and no browser. It prints one line of JSON with the single-use launch URL, and quits when the
+  app does. The app trades that URL for the session cookie and sends the proxy's own `Origin`, as a
+  browser does, so no proxy check is relaxed.
+- Video: `/ws/stream`, then VideoToolbox, then a display layer, off the main thread. Same rules as
+  `apps/viewer/src/stream/worker.ts`: start at a key frame, drop when behind, never queue, reconnect
+  when no picture comes.
+- Input: click, drag and typing, with Back and Home in the window's toolbar.
+
+Done when:
+
+1. `make app` builds from a clean checkout with no Apple account, and the app opens on the Mac.
+2. It shows a running emulator from the rig, and a rotation keeps the picture right.
+3. A click lands within 2 px of where it was aimed, and Back and Home work.
+4. Quitting or killing the app leaves no core process behind.
+5. A launch URL used twice, a wrong `Origin` and a missing cookie are refused in app mode (test).
+6. Glass-to-glass latency is measured by hand in the app and in Chrome: same device, same cable, ten
+   readings each, both medians written here. **Go on if the app is no slower than Chrome.** If it is
+   slower, find out why before A2.
+
+**A2 · The menu bar app** (boards 35 to 38). The panel with Devices, Builds and Rig tabs, one window
+per running device, the All devices window, install by dropping an APK on a window, screenshots, logs,
+and the chosen icon. *Done when* everything the viewer's Devices page does can be done here, and it
+reads well with Reduce Transparency and Increase Contrast on.
+
+**A3 · Builds and rig status.** Queue, live log, rebuild and install; memory, activity and linked Macs.
+*Done when* `samples/nitro-sample` builds and opens on a device without a terminal or a browser.
+
+**A4 · First run on the Mac you work on** (boards 39 to 45). Role, finding the rig, the six digits,
+confirming. The pairing messages and limits do not change; the core reports each step as JSON where it
+now prints to a terminal. *Done when* a new Mac pairs from the app, and a wrong code, a timeout and
+three failed tries end as they do today (existing tests stay green).
+
+**A5 · First run on the rig.** The three things that need a person, then `mml rig setup`'s steps
+unattended with progress on both Macs, and `mmld` started by launchd as `_mml`. *Done when* a rig goes
+from the app to a booted emulator with one password prompt, and `mmld` is back after a restart.
+
+**A6 · Remove the CLI and the viewer.** Only when the user says so, after using the app daily. Settle
+first what agents and scripts use instead.
+
+To check in A1, since each could change the plan:
+
+- macOS asks permission before an app reaches the local network. An ad hoc signature changes with every
+  build, so it may ask again each time.
+- Whether the compiled core runs from inside the `.app` (`mml` runs from the checkout today).
+- The rig's macOS version, for A5.
+
 ## 2026-12-20 · Back, Home and Recents on the emulator
 
 - **The three buttons go through `adb shell input keyevent`.** The emulator's gRPC sends them as
