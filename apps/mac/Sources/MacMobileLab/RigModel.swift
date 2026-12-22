@@ -26,6 +26,8 @@ final class RigModel {
     private(set) var busy: Set<String> = []
     /// When this Mac first saw each device starting.
     private(set) var startingSince: [String: Date] = [:]
+    /// The last posture set here on each foldable. One that boots starts open.
+    var postures: [String: Posture] = [:]
     /// Devices with a window open.
     private(set) var shown: Set<String> = []
     /// Started or shown from this Mac, newest first.
@@ -94,6 +96,7 @@ final class RigModel {
             self.devices = devices
             self.activity = now
             isAnswering = true
+            postures = postures.filter { device($0.key)?.state == .running }
             let starting = Set(devices.filter { $0.state == .booting }.map(\.avd))
             startingSince = startingSince.filter { starting.contains($0.key) }
             for avd in starting where startingSince[avd] == nil { startingSince[avd] = .now }

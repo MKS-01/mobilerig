@@ -203,6 +203,21 @@ struct DeviceBody: Equatable {
         }
     }
 
+    /// Shades a half open foldable along its hinge, so it reads as bent. Its picture is the open one.
+    func drawBend(in context: inout GraphicsContext, bounds: CGRect) {
+        let (body, _) = layout(in: bounds)
+        context.clip(to: outline(in: bounds))
+        // The hinge runs from the device's top to its bottom.
+        let (start, end) = isTurned
+            ? (CGPoint(x: body.midX, y: body.maxY), CGPoint(x: body.midX, y: body.minY))
+            : (CGPoint(x: body.minX, y: body.midY), CGPoint(x: body.maxX, y: body.midY))
+        let shade = Gradient(stops: [
+            .init(color: .black.opacity(0), location: 0.3), .init(color: .black.opacity(0.32), location: 0.498),
+            .init(color: .white.opacity(0.14), location: 0.502), .init(color: .white.opacity(0), location: 0.6),
+        ])
+        context.fill(Path(body), with: .linearGradient(shade, startPoint: start, endPoint: end))
+    }
+
     private func buttons(on body: CGRect, unit: Double) -> [CGRect] {
         guard isPhone else { return [] }
         let depth = unit * 0.011

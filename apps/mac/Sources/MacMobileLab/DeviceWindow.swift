@@ -41,8 +41,15 @@ struct DeviceWindow: View {
             }
             .frame(width: screen.width, height: screen.height)
             .position(x: screen.midX, y: screen.midY)
+            let isHalfOpen = model.isLive && model.posture == .half
             Canvas { context, size in
-                device.draw(in: &context, bounds: bounds)
+                // Each on its own copy: drawing the body leaves the context turned with the device.
+                var upright = context
+                device.draw(in: &upright, bounds: bounds)
+                if isHalfOpen {
+                    var bend = context
+                    device.drawBend(in: &bend, bounds: bounds)
+                }
                 if contrast == .increased {
                     context.stroke(device.outline(in: bounds), with: .color(Color(white: 0.8)), lineWidth: 1)
                 }
@@ -80,6 +87,11 @@ struct DeviceWindow: View {
                         .help("Home")
                     Button("Rotate", systemImage: model.rotateSymbol) { model.rotate() }
                         .help(model.isLandscape ? "Turn to portrait" : "Turn to landscape")
+                    if !model.postures.isEmpty {
+                        Menu("Fold", systemImage: model.posture.symbol) { PosturePicker(model: model) }
+                            .menuIndicator(.hidden)
+                            .help("Fold: \(model.posture.label)")
+                    }
                 }
                 .disabled(!model.canDrive)
             }
@@ -90,7 +102,8 @@ struct DeviceWindow: View {
 
     private var screenLabel: String {
         let name = "\(model.name) screen"
-        return model.isLive && !stream.mayDrive ? "\(name), view only" : name
+        let held = model.isLive && !model.postures.isEmpty ? "\(name), \(model.posture.label.lowercased())" : name
+        return model.isLive && !stream.mayDrive ? "\(held), view only" : held
     }
 
     private var subtitle: String {
@@ -99,6 +112,38 @@ struct DeviceWindow: View {
         if let ms = stream.roundTripMs { parts.append("\(ms.formatted(.number.precision(.fractionLength(1)))) ms") }
         if !stream.mayDrive { parts.insert("View only", at: 0) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Closed, half open and open, with a tick on how the device is held now.
+struct PosturePicker: View {
+    let model: DeviceModel
+
+    var body: some View {
+        // Toggles, not a Picker: an inline Picker adds a divider above and below itself.
+        ForEach(model.postures, id: \.self) { posture in
+            Toggle(isOn: Binding(get: { model.posture == posture }, set: { _ in model.fold(to: posture) })) {
+                Label(posture.label, systemImage: posture.symbol)
+            }
+        }
+    }
+}
+
+extension Posture {
+    var label: String {
+        switch self {
+        case .closed: "Closed"
+        case .half: "Half open"
+        case .open: "Open"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .closed: "book.closed"
+        case .half: "book"
+        case .open: "rectangle.portrait.split.2x1"
+        }
     }
 }
 
@@ -235,7 +280,7 @@ private struct EmptyScreen: View {
                 } description: {
                     Text(device.detail ?? "It runs on \(model.rig.name).")
                 } actions: {
-                    if !device.isPhone { Button("Start") { Task { await model.rig.start(model.avd) } } }
+                    if !device.isPhone { Button("Start", systemImage: "play.fill") { Task { await model.rig.start(model.avd) } } }
                 }
             }
         } else {

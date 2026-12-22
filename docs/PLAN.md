@@ -58,7 +58,7 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 
 - The app icon (the user's pick, canvas board 46): a phone filling a cut in the corner of the Mac's
   screen, white on graphite. Source in `design/app-icon/`: `AppIcon.icon` (Icon Composer) and
-  `MenuBarIcon.svg`, a one-colour template for the menu bar. A2 puts them in the app. Turned down:
+  `MenuBarIcon.svg`, a one-colour template for the menu bar. `make app` puts both in the app. Turned down:
   the coloured rounds and the outline marks (not liked), and five other cut-outs (the user picked
   this one).
 - The setup flow, second round (boards 39 to 45), proposed in place of the first: everything
@@ -104,7 +104,13 @@ reads well with Reduce Transparency and Increase Contrast on.
 (with the rig's own question when memory is short), one window per device, the All devices window and
 the app icon. Checked against `mmld`'s own server with made-up devices, and an iPhone 17 simulator from
 the rig. Still to do: the panel's Builds and Rig tabs, installing by dropping a file, screenshots, logs,
-folding, and a look with Reduce Transparency and Increase Contrast.
+folding the iPhone Duo, and a look with Reduce Transparency and Increase Contrast.
+
+**Folding (2026-12-23):** a foldable's window and the Device menu offer the postures the rig lists for it
+(closed, half open, open). Closed and open are read from the picture's shape, so a fold made elsewhere
+shows too. Half open has the same picture as open, so the app remembers it and shades the body along the
+hinge. Checked on the rig's Pixel 9 Pro Fold, upright and on its side: the window follows in about 0.4 s.
+The Device menu, the Fold menu and the panel's buttons carry the same icons as the bar (canvas board 47).
 
 **A3 · Builds and rig status.** Queue, live log, rebuild and install; memory, activity and linked Macs.
 *Done when* `samples/nitro-sample` builds and opens on a device without a terminal or a browser.

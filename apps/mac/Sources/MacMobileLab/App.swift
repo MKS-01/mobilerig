@@ -45,30 +45,6 @@ struct MacMobileLabApp: App {
     }()
 }
 
-/// The bar over a device hides, so its buttons are also here. Shortcuts are Simulator's where it has one.
-private struct DeviceCommands: Commands {
-    @FocusedValue(DeviceModel.self) private var model
-
-    var body: some Commands {
-        CommandMenu("Device") {
-            Group {
-                if model?.isIOS != true {
-                    Button("Back") { model?.send(.key("GoBack")) }.keyboardShortcut("[")
-                }
-                Button("Home") { model?.send(.key("GoHome")) }.keyboardShortcut("h", modifiers: [.command, .shift])
-                Button("Rotate") { model?.rotate() }
-                    .keyboardShortcut(model?.isLandscape == true ? .rightArrow : .leftArrow)
-            }
-            .disabled(model?.canDrive != true)
-            Divider()
-            Button("Stop \(model?.name ?? "Device")") {
-                if let model { Task { await model.rig.stop(model.avd) } }
-            }
-            .disabled(model?.device?.state != .running || model?.device?.isPhone == true)
-        }
-    }
-}
-
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// It lives on in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

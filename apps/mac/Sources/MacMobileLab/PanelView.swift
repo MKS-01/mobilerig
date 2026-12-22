@@ -47,10 +47,11 @@ struct PanelView: View {
     }
 
     private var allDevices: some View {
-        Button(rig.devices.isEmpty ? "Open the window" : "All \(rig.devices.count)") {
+        Button(rig.devices.isEmpty ? "Open the window" : "All \(rig.devices.count)", systemImage: "macwindow.on.rectangle") {
             openWindow(id: "all")
             NSApp.activate()
         }
+        .labelStyle(.titleAndIcon)
         .buttonStyle(.link)
     }
 }

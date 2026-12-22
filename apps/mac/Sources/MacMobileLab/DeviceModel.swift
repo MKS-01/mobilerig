@@ -44,6 +44,23 @@ final class DeviceModel {
     /// The way the body turns next: its top goes to the left, then back up.
     var rotateSymbol: String { isLandscape ? "rotate.right" : "rotate.left" }
 
+    /// The ways it folds, or none.
+    var postures: [Posture] { device?.postures ?? [] }
+
+    /// The picture tells closed from open, whoever folded it. Half open looks like open to the rig.
+    var posture: Posture {
+        let picture = stream.pictureSize
+        guard picture != .zero else { return .open }
+        if min(picture.width, picture.height) / max(picture.width, picture.height) < 0.6 { return .closed }
+        return rig.postures[avd] == .half ? .half : .open
+    }
+
+    func fold(to posture: Posture) {
+        guard canDrive, posture != self.posture else { return }
+        rig.postures[avd] = posture
+        send(.posture(posture))
+    }
+
     func send(_ message: ControlMessage) {
         // The rig refuses input from a Mac that is only watching; not sending it is quieter.
         guard canDrive else { return }

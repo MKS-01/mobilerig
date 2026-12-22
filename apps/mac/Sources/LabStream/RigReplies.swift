@@ -1,5 +1,8 @@
 import Foundation
 
+/// How a foldable is held, by the wire's names.
+public enum Posture: String, Decodable, Sendable { case closed, half, open }
+
 /// One entry of `GET /v1/devices`, only the parts the app shows. The names are the wire's.
 public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public enum Platform: String, Decodable, Sendable { case android, ios }
@@ -15,6 +18,8 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public let os: String?
     /// Why it can't be used, in words for the person.
     public let detail: String?
+    /// The ways it folds; nil for a device that doesn't.
+    public let postures: [Posture]?
 
     public var id: String { avd }
     /// A real phone on the rig's USB: it is plugged in or not, never started.

@@ -11,6 +11,8 @@ public enum ControlMessage: Sendable, Equatable {
     /// A key by its web name: "a", "Enter", "GoBack".
     case key(String)
     case rotate(Orientation)
+    /// Folds a foldable. The rig refuses it for any other device.
+    case posture(Posture)
     /// The device to show on this connection; nil for none.
     case select(avd: String?)
 
@@ -20,6 +22,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .touch(let x, let y, let down): ["type": "touch", "id": 0, "x": x, "y": y, "down": down]
         case .key(let key): ["type": "key", "key": key]
         case .rotate(let to): ["type": "rotate", "to": to.rawValue]
+        case .posture(let to): ["type": "posture", "to": to.rawValue]
         case .select(let avd): ["type": "select", "avd": avd ?? NSNull()]
         }
         // Strings, numbers and booleans always encode.

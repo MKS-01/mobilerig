@@ -51,16 +51,16 @@ struct DeviceRow: View {
                 switch device.state {
                 case .off:
                     if !device.isPhone {
-                        Button("Start") {
+                        Button("Start", systemImage: "play.fill") {
                             show()
                             Task { await rig.start(device.avd) }
                         }
                         .accessibilityLabel("Start \(device.name)")
                     }
                 case .running where !rig.shown.contains(device.avd):
-                    Button("Show", action: show).accessibilityLabel("Show \(device.name)")
+                    Button("Show", systemImage: "macwindow", action: show).accessibilityLabel("Show \(device.name)")
                 case .running:
-                    Button("Hide") { dismissWindow(id: "device", value: device.avd) }
+                    Button("Hide", systemImage: "eye.slash") { dismissWindow(id: "device", value: device.avd) }
                         .help("Close its window. The device keeps running.")
                         .accessibilityLabel("Hide \(device.name)")
                 case .booting, .stopping: EmptyView()
@@ -72,6 +72,7 @@ struct DeviceRow: View {
                         .accessibilityLabel("Stop \(device.name)")
                 }
             }
+            .labelStyle(.titleAndIcon)
             .buttonBorderShape(.capsule)
         }
     }
@@ -83,7 +84,7 @@ struct DeviceRow: View {
     }
 
     private var symbol: String {
-        if device.name.contains("Fold") || device.name.contains("Duo") { return "rectangle.split.2x1" }
+        if device.postures != nil || device.name.contains("Duo") { return "rectangle.split.2x1" }
         if device.name.contains("iPad") || device.name.contains("Tablet") { return "ipad" }
         return device.platform == .ios ? "iphone" : "smartphone"
     }
