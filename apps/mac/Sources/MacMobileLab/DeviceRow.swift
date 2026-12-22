@@ -53,7 +53,7 @@ struct DeviceRow: View {
                 Spacer(minLength: 8)
                 actions.buttonBorderShape(.capsule)
             }
-            if device.state == .booting { ProgressView().progressViewStyle(.linear).accessibilityHidden(true) }
+            if device.state == .booting { WaitingBar() }
         }
         .frame(minHeight: 44)
     }
@@ -186,11 +186,11 @@ struct RoomMeter: View {
                 ForEach(0..<max(capacity.max, 1), id: \.self) { slot in
                     // Past the line, a build has to wait for memory.
                     if slot == capacity.comfortable, slot > 0 {
-                        Rectangle().fill(.secondary).frame(width: 1, height: 11)
+                        Rectangle().fill(.secondary).frame(width: 1, height: 12)
                     }
                     Capsule()
                         .fill(slot < capacity.running ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
-                        .frame(height: 5)
+                        .frame(height: Bar.height)
                 }
             }
         }
@@ -205,6 +205,9 @@ struct Legible: ShapeStyle {
     let color: Color
     init(_ color: Color) { self.color = color }
 
+    /// Linked, passed, normal: always beside a checkmark, as green also marks Android devices.
+    static let good = Legible(.green)
+
     func resolve(in environment: EnvironmentValues) -> Color {
         environment.colorScheme == .light ? color.mix(with: .black, by: 0.4) : color
     }
@@ -217,7 +220,7 @@ struct RigState: View {
     var body: some View {
         switch rig.isAnswering {
         case _ where rig.problem != nil: Label("Not paired", systemImage: "exclamationmark.triangle")
-        case true?: Label("linked", systemImage: "checkmark").foregroundStyle(Legible(.teal))
+        case true?: Label("linked", systemImage: "checkmark").foregroundStyle(Legible.good)
         case false?: Label("Not answering", systemImage: "network.slash")
         case nil: Text("Connecting")
         }

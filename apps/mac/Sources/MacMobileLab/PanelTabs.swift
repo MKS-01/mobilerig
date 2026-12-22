@@ -28,7 +28,7 @@ struct BuildsTab: View {
                             .buttonBorderShape(.capsule)
                             .accessibilityLabel("Stop building \(build.project)")
                     }
-                    if build.status == .running { ProgressView().progressViewStyle(.linear).accessibilityHidden(true) }
+                    if build.status == .running { WaitingBar() }
                 }
             }
             if !rig.log.isEmpty {
@@ -53,7 +53,7 @@ struct BuildsTab: View {
 
     private func row(_ build: RigBuilds.Build, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "shippingbox").font(.title3).foregroundStyle(Legible(.green)).frame(width: 24).accessibilityHidden(true)
+            Image(systemName: "shippingbox").font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(build.project).fontWeight(.semibold)
                 detail(build).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
@@ -83,7 +83,7 @@ struct BuildsTab: View {
 
     @ViewBuilder private func result(_ build: RigBuilds.Build) -> some View {
         switch build.status {
-        case .passed: Label("passed", systemImage: "checkmark").foregroundStyle(Legible(.teal))
+        case .passed: Label("passed", systemImage: "checkmark").foregroundStyle(Legible.good)
         case .failed: Label("failed", systemImage: "xmark").foregroundStyle(Legible(.red))
         default: Text("stopped").foregroundStyle(.secondary)
         }
@@ -152,16 +152,11 @@ private struct MemoryBar: View {
                 Spacer()
                 Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB").foregroundStyle(.secondary)
             }
-            GeometryReader { space in
-                let whole = space.size.width / Double(max(memory.totalBytes, 1))
-                HStack(spacing: 2) {
-                    Rectangle().fill(colour).frame(width: Double(ours) * whole)
-                    Rectangle().fill(colour.opacity(0.45)).frame(width: Double(system) * whole)
-                    Rectangle().fill(.quaternary)
-                }
-            }
-            .frame(height: 10)
-            .clipShape(.rect(cornerRadius: 3))
+            PartsBar(parts: [
+                .init(id: "Devices", amount: Double(ours), fill: AnyShapeStyle(colour)),
+                .init(id: "System", amount: Double(system), fill: AnyShapeStyle(colour.opacity(0.45))),
+                .init(id: "Free", amount: Double(max(0, memory.totalBytes - memory.usedBytes)), fill: AnyShapeStyle(.quaternary)),
+            ])
             HStack(spacing: 14) {
                 key("Devices", colour)
                 key("System", colour.opacity(0.45))
@@ -180,7 +175,7 @@ private struct MemoryBar: View {
     /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.
     private var colour: Legible {
         switch memory.pressure {
-        case .normal: Legible(.teal)
+        case .normal: .good
         case .warn: Legible(.yellow)
         case .critical: Legible(.red)
         }
@@ -206,7 +201,7 @@ private struct MemoryBar: View {
 
     private func key(_ name: String, _ style: some ShapeStyle) -> some View {
         HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 2).fill(style).frame(width: 8, height: 8)
+            Circle().fill(style).frame(width: 7, height: 7)
             Text(name)
         }
     }

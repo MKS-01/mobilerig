@@ -114,12 +114,19 @@ The Device menu and the Fold menu carry the same icons as the bar (canvas board 
 
 **Closer to the boards (2026-12-23):** the panel follows boards 35 and 36: the link and its round trip under
 the rig's name, the three tabs, "Boot" as a word on an off device. The Rig tab shows how long the rig service
-has run, not how long the Mac has been awake, colours the memory bar by macOS memory pressure (teal
+has run, not how long the Mac has been awake, colours the memory bar by macOS memory pressure (green
 normal, yellow high, red critical, always with the word), and names the paired Macs without saying who is away: the
 rig does not report either. The device window's buttons sit at the right in two groups, Back, Home and
 Recents, then Rotate, Fold and Screenshot; what does not fit goes in the system's overflow menu. The app
 says "Boot", never "Start". All devices is a scrolling stack, not a `List`: on first launch the list cut
 every row to 24 points.
+
+**Green for good, not teal (2026-12-23):** the user did not like the system teal, which is close to cyan in
+dark mode. "linked", "passed" and normal memory pressure are the system green in the Mac app, as in
+Activity Monitor, always with a checkmark. Android devices keep their green icon; the box beside a build is
+now grey, so a failed build shows no green. The browser viewer keeps its teal.
+Every bar (memory, room, booting, building) is the same 6-point pill without an outline; the system's linear
+progress bar did not match the others.
 
 **Stopping (2026-12-23):** a device's window closes as soon as the rig accepts the stop, or when it sees the
 device being stopped from another Mac. An emulator that has not shut down after 30 s is killed, so it cannot
