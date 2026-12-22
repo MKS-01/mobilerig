@@ -1,5 +1,6 @@
 import LabStream
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The bar over a device hides, so its buttons are also here. Shortcuts are Simulator's where it has one.
 struct DeviceCommands: Commands {
@@ -32,10 +33,23 @@ struct DeviceMenu: View {
         Button("Screenshot", systemImage: "camera") { Task { await model?.takeScreenshot() } }
             .keyboardShortcut("s")
             .disabled(model?.isLive != true)
+        Button("Install App…", systemImage: "square.and.arrow.down") { if let model { pickApp(for: model) } }
+            .keyboardShortcut("o")
+            .disabled(model?.device?.state != .running || model?.install != nil)
         Divider()
         Button("Stop \(model?.name ?? "Device")", systemImage: "stop.fill") {
             if let model { Task { await model.rig.stop(model.avd) } }
         }
         .disabled(model?.device?.state != .running || model?.device?.isPhone == true)
+    }
+
+    /// The same as dropping the file on the window.
+    private func pickApp(for model: DeviceModel) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = (model.isIOS ? ["app", "zip"] : ["apk"]).compactMap { UTType(filenameExtension: $0) }
+        panel.message = "Choose an app to install on \(model.name)"
+        panel.prompt = "Install"
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        Task { await model.install([file]) }
     }
 }

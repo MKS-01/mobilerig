@@ -31,6 +31,22 @@ struct PartsBar: View {
     }
 }
 
+/// Work that knows how far it is.
+struct DoneBar: View {
+    /// 0 to 1.
+    let done: Double
+
+    var body: some View {
+        GeometryReader { space in
+            Capsule().fill(.quaternary)
+            Capsule().fill(.tint).frame(width: max(Bar.height, space.size.width * min(done, 1)))
+        }
+        .frame(height: Bar.height)
+        .animation(.linear(duration: 0.1), value: done)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Work whose end nobody knows: a pill that goes back and forth and never leaves the track.
 struct WaitingBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

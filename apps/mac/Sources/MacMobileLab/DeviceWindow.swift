@@ -8,6 +8,7 @@ struct DeviceWindow: View {
     @State private var attempt = 0
     @State private var showsBar = false
     @State private var fitsTitle = false
+    @State private var isTargeted = false
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -39,8 +40,13 @@ struct DeviceWindow: View {
                     clip.fill(.black.opacity(0.8))
                     EmptyScreen(model: model) { attempt += 1 }
                 }
-                ScreenMessage(stream: stream, note: model.note, isLive: model.isLive)
+                if isTargeted, model.device?.state == .running {
+                    clip.fill(.black.opacity(0.6))
+                    DropHint(isIOS: model.isIOS)
+                }
+                ScreenMessage(stream: stream, note: model.note, install: model.install, isLive: model.isLive)
             }
+            .animation(.easeOut(duration: 0.15), value: isTargeted)
             .frame(width: screen.width, height: screen.height)
             .position(x: screen.midX, y: screen.midY)
             let isHalfOpen = model.isLive && model.posture == .half
@@ -59,6 +65,10 @@ struct DeviceWindow: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+        .dropDestination(for: URL.self) { files, _ in
+            Task { await model.install(files) }
+            return true
+        } isTargeted: { isTargeted = $0 }
         // Behind the screen, so the body can be dragged like a title bar and the screen can't.
         .background { DragArea(device: device) }
         .background(alignment: .top) { BarBackground().opacity(showsBar ? 1 : 0) }
@@ -226,10 +236,28 @@ private struct BarMaterial: NSViewRepresentable {
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
+/// What letting go of the file does.
+private struct DropHint: View {
+    let isIOS: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "square.and.arrow.down").font(.system(size: 34, weight: .light))
+            Text("Drop to install").font(.headline)
+            Text(isIOS ? "A simulator .app or a .zip of one" : "An .apk").font(.subheadline).foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(12)
+        .environment(\.colorScheme, .dark)
+        .allowsHitTesting(false)
+    }
+}
+
 /// Why clicks do nothing while another Mac drives, and what the rig has to say.
 private struct ScreenMessage: View {
     let stream: StreamSnapshot
     let note: StreamSnapshot.Notice?
+    let install: DeviceModel.Install?
     let isLive: Bool
     @State private var notice: StreamSnapshot.Notice?
 
@@ -239,11 +267,13 @@ private struct ScreenMessage: View {
             if let notice {
                 label(notice.text, symbol: notice.isError ? "exclamationmark.triangle" : "info.circle")
             }
+            if let install { progress(of: install) }
             if isLive, !stream.mayDrive { label("View only", symbol: "eye") }
         }
         .padding(16)
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.15), value: notice)
+        .animation(.easeOut(duration: 0.15), value: install == nil)
         .task(id: stream.notice?.id) { if isLive { await show(stream.notice) } }
         .task(id: note?.id) { await show(note) }
     }
@@ -254,6 +284,25 @@ private struct ScreenMessage: View {
         AccessibilityNotification.Announcement(new.text).post()
         try? await Task.sleep(for: .seconds(5))
         if notice == new { notice = nil }
+    }
+
+    private func progress(of install: DeviceModel.Install) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("\(install.words) \(install.app)").lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                if let sent = install.sent {
+                    Text(sent, format: .percent.precision(.fractionLength(0))).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            if let sent = install.sent { DoneBar(done: sent) } else { WaitingBar() }
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: 260)
+        .background(.regularMaterial, in: .rect(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
     }
 
     private func label(_ text: String, symbol: String) -> some View {

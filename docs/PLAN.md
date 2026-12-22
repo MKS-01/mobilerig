@@ -103,7 +103,7 @@ reads well with Reduce Transparency and Increase Contrast on.
 **A2 so far (2026-12-23):** the menu bar icon and panel with the devices, starting and stopping them
 (with the rig's own question when memory is short), one window per device, the All devices window and
 the app icon. Checked against `mmld`'s own server with made-up devices, and an iPhone 17 simulator from
-the rig. Still to do: installing by dropping a file, a device's logs, folding the iPhone Duo,
+the rig. Still to do: a device's logs, folding the iPhone Duo (parked),
 and a look with Reduce Transparency and Increase Contrast.
 
 **Folding (2026-12-23):** a foldable's window and the Device menu offer the postures the rig lists for it
@@ -130,6 +130,11 @@ shows no green. The browser viewer and the terminal use the dark-mode values of 
 replaces the "platform pair" hues below; Ghost's greys, type and spacing stay in the viewer.
 Every bar (memory, room, booting, building) is the same 6-point pill without an outline; the system's linear
 progress bar did not match the others.
+
+**Installing (2026-12-23):** drop an app file on a device's window, or choose Install App… in the Device menu. An
+`.apk` goes as it is; a simulator `.app` is a folder, so the app zips it first, which the browser viewer could
+not do. The wrong kind of file, a real-iPhone build or one over 512 MB is refused before anything is sent.
+A Mac that only watches may install too, as the protocol says. The app is not opened afterwards.
 
 **Stopping (2026-12-23):** a device's window closes as soon as the rig accepts the stop, or when it sees the
 device being stopped from another Mac. An emulator that has not shut down after 30 s is killed, so it cannot

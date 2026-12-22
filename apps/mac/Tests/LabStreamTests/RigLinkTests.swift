@@ -41,6 +41,10 @@ final class RigLinkTests {
         #expect(try await paired.builds().builds.isEmpty)
         // Loopback is no Thunderbolt Bridge.
         #expect(try await !paired.reach().isThunderbolt)
+        // An upload goes over the same pinned link, and the rig's refusal comes back in words.
+        let apk = home.appending(path: "a.apk")
+        try Data(repeating: 1, count: 300_000).write(to: apk)
+        #expect(try await paired.install(apk, on: "none") { _ in }.ok == false)
         let socket = paired.streamSocket()
         socket.resume()
         try await socket.send(.string(ControlMessage.ping(id: 7).json))
@@ -57,6 +61,7 @@ final class RigLinkTests {
         // A Mac the rig was never paired with.
         let stranger = try link(as: "bravo", pinning: "rig-alpha", port: port)
         await #expect(throws: (any Error).self) { try await stranger.devices() }
+        await #expect(throws: (any Error).self) { try await stranger.install(apk, on: "none") { _ in } }
         await #expect(throws: (any Error).self) { try await self.firstMessage(on: stranger) }
     }
 
@@ -77,6 +82,24 @@ final class RigLinkTests {
         let label = "EC PRIVATE " + "KEY-----"
         let pem = "-----BEGIN \(label)\n\(der.base64EncodedString())\n-----END \(label)\n"
         #expect(RigLink.privateKey(pem: pem)?.rawRepresentation == whole)
+    }
+
+    @Test func `a simulator app is zipped for the rig, and a wrong file never leaves this Mac`() async throws {
+        let app = home.appending(path: "Alpha.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        func build(for platform: String) throws {
+            let info = try PropertyListSerialization.data(
+                fromPropertyList: ["CFBundleSupportedPlatforms": [platform]], format: .binary, options: 0)
+            try info.write(to: app.appending(path: "Info.plist"))
+        }
+        try build(for: "iPhoneSimulator")
+        let zip = try await AppFile.ready(app, for: .ios, in: home)
+        try run("/usr/bin/ditto", "-x", "-k", zip.path, path("out"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: path("out")) == ["Alpha.app"])
+
+        await #expect(throws: AppFile.Problem.notAnApp(.android)) { try await AppFile.ready(app, for: .android, in: self.home) }
+        try build(for: "iPhoneOS")
+        await #expect(throws: AppFile.Problem.realPhoneOnly) { try await AppFile.ready(app, for: .ios, in: self.home) }
     }
 
     // MARK: Helpers

@@ -125,6 +125,19 @@ public struct RigLink: Sendable {
 
     public func stop(_ avd: String) async throws -> ActionReply { try await act("stop", on: avd) }
 
+    /// Sends an app file read from disk as it goes; `sent` hears how much has left this Mac, 0 to 1.
+    public func install(
+        _ file: URL, on avd: String, sent: @escaping @Sendable (Double) -> Void
+    ) async throws -> ActionReply {
+        var request = request("https", "/v1/devices/\(avd)/install")
+        request.httpMethod = "POST"
+        // Nothing moves on the line while the device installs it.
+        request.timeoutInterval = 240
+        let (data, _) = try await session.upload(for: request, fromFile: file, delegate: tls.telling(sent))
+        guard data.count <= RigMessage.maxBytes else { throw URLError(.dataLengthExceedsMaximum) }
+        return try JSONDecoder().decode(ActionReply.self, from: data)
+    }
+
     private func act(_ action: String, on avd: String, query: String? = nil) async throws -> ActionReply {
         try await post("/v1/devices/\(avd)/\(action)", query: query)
     }
@@ -227,6 +240,7 @@ private final class PinnedTLS: NSObject, URLSessionTaskDelegate {
     private let identity: SecIdentity
     private let rig: SecCertificate
     private let localAddress = Mutex<String?>(nil)
+    private let sent: (@Sendable (Double) -> Void)?
 
     /// Thunderbolt Bridge is a bridge interface; Wi-Fi and Ethernet are not.
     var isOnBridge: Bool {
@@ -249,9 +263,23 @@ private final class PinnedTLS: NSObject, URLSessionTaskDelegate {
         localAddress.withLock { $0 = address }
     }
 
-    init(identity: SecIdentity, rig: SecCertificate) {
+    init(identity: SecIdentity, rig: SecCertificate, sent: (@Sendable (Double) -> Void)? = nil) {
         self.identity = identity
         self.rig = rig
+        self.sent = sent
+    }
+
+    /// The same checks, for one upload that reports how far it is.
+    func telling(_ sent: @escaping @Sendable (Double) -> Void) -> PinnedTLS {
+        PinnedTLS(identity: identity, rig: rig, sent: sent)
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+        totalBytesSent: Int64, totalBytesExpectedToSend: Int64
+    ) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        sent?(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
     }
 
     func urlSession(

@@ -62,8 +62,57 @@ final class DeviceModel {
         send(.posture(posture))
     }
 
-    /// Set for a few seconds after a screenshot, to say where it went.
+    /// What the last screenshot or install came to, said for a few seconds.
     private(set) var note: StreamSnapshot.Notice?
+
+    private func say(_ text: String, isError: Bool = false) {
+        note = .init(id: (note?.id ?? 0) + 1, isError: isError, text: text)
+    }
+
+    /// An app on its way to the device.
+    struct Install: Equatable {
+        let app: String
+        /// How much has left this Mac, 0 to 1; nil while it is packed here or installed there.
+        var sent: Double?
+        var words = "Preparing"
+    }
+
+    private(set) var install: Install?
+
+    /// Any paired Mac may install, also one that is only watching: that is the rig's rule.
+    func install(_ files: [URL]) async {
+        guard install == nil else { return say("One app at a time", isError: true) }
+        guard files.count == 1, let file = files.first else { return say("Drop one app at a time", isError: true) }
+        guard let device, device.state == .running else { return say("\(name) is not running", isError: true) }
+        let app = file.deletingPathExtension().lastPathComponent
+        install = Install(app: app)
+        let folder = URL.temporaryDirectory.appending(path: "mml-install-\(UUID().uuidString)")
+        defer {
+            install = nil
+            try? FileManager.default.removeItem(at: folder)
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let upload = try await AppFile.ready(file, for: device.platform, in: folder)
+            let reply = try await rig.paired().install(upload, on: avd) { [weak self] sent in
+                Task { @MainActor in self?.progressed(to: sent) }
+            }
+            say(reply.ok ? "Installed \(app)" : reply.text, isError: !reply.ok)
+        } catch let problem as AppFile.Problem {
+            say(problem.localizedDescription, isError: true)
+        } catch let problem as RigLink.Problem {
+            say(problem.localizedDescription, isError: true)
+        } catch {
+            say("\(app) did not get to \(rig.name)", isError: true)
+        }
+    }
+
+    private func progressed(to sent: Double) {
+        // Each report hops here on its own, so a late one must not move the bar back.
+        guard let now = install, now.words != "Installing", sent > now.sent ?? 0 else { return }
+        install?.sent = sent < 1 ? sent : nil
+        install?.words = sent < 1 ? "Sending" : "Installing"
+    }
 
     /// The picture in the device's own pixels, saved where the browser viewer saves it.
     func takeScreenshot() async {
@@ -73,9 +122,7 @@ final class DeviceModel {
             timeZone: .current, calendar: .current))
         let file = URL.downloadsDirectory.appending(path: "\(name.replacing("/", with: "-")) \(stamp).png")
         let saved = await Self.write(picture, to: file)
-        note = .init(
-            id: (note?.id ?? 0) + 1, isError: !saved,
-            text: saved ? "Screenshot saved to Downloads" : "The screenshot could not be saved to Downloads")
+        say(saved ? "Screenshot saved to Downloads" : "The screenshot could not be saved to Downloads", isError: !saved)
     }
 
     @concurrent private static func write(_ picture: CGImage, to file: URL) async -> Bool {
