@@ -34,8 +34,21 @@ final class DeviceModel {
         self.engine = engine
         defer { self.engine = nil }
         async let streaming: Void = engine.run()
+        async let logging: Void = follow(engine.logs)
         for await snapshot in engine.snapshots { stream = snapshot }
-        await streaming
+        _ = await (streaming, logging)
+    }
+
+    private func follow(_ logs: AsyncStream<LogEvent>) async {
+        let log = rig.log(of: avd)
+        log.isFollowing = true
+        defer { log.isFollowing = false }
+        for await event in logs {
+            switch event {
+            case .restarted: log.clear()
+            case .batch(let text): log.add(await LogEvent.lines(in: text))
+            }
+        }
     }
 
     var isLandscape: Bool { stream.pictureSize.width > stream.pictureSize.height }

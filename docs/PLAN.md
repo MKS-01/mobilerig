@@ -103,7 +103,7 @@ reads well with Reduce Transparency and Increase Contrast on.
 **A2 so far (2026-12-23):** the menu bar icon and panel with the devices, starting and stopping them
 (with the rig's own question when memory is short), one window per device, the All devices window and
 the app icon. Checked against `mmld`'s own server with made-up devices, and an iPhone 17 simulator from
-the rig. Still to do: a device's logs, folding the iPhone Duo (parked),
+the rig. Still to do: folding the iPhone Duo (parked),
 and a look with Reduce Transparency and Increase Contrast.
 
 **Folding (2026-12-23):** a foldable's window and the Device menu offer the postures the rig lists for it
@@ -135,6 +135,13 @@ progress bar did not match the others.
 `.apk` goes as it is; a simulator `.app` is a folder, so the app zips it first, which the browser viewer could
 not do. The wrong kind of file, a real-iPhone build or one over 512 MB is refused before anything is sent.
 A Mac that only watches may install too, as the protocol says. The app is not opened afterwards.
+
+**Logs (2026-12-23):** each device has a log window of its own (Device menu, ⌘L), a standard Mac window with a
+table, a level, a search and the whole message of the selected line. The device's window stays only the device,
+so a drawer on its side was not considered further; one window for all devices would need a stream for
+devices nobody watches. Lines come with the device window's stream, so they stop when it closes, and the log
+window then says so. The last 5000 are kept in memory and never written to disk. Checked with 400 lines a
+second beside a 60 fps picture: the picture kept 60 fps.
 
 **Stopping (2026-12-23):** a device's window closes as soon as the rig accepts the stop, or when it sees the
 device being stopped from another Mac. An emulator that has not shut down after 30 s is killed, so it cannot

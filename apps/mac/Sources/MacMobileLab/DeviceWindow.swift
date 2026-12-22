@@ -10,6 +10,7 @@ struct DeviceWindow: View {
     @State private var fitsTitle = false
     @State private var isTargeted = false
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.colorSchemeContrast) private var contrast
 
     init(avd: String, rig: RigModel) {
@@ -124,6 +125,14 @@ struct DeviceWindow: View {
                 Button("Screenshot", systemImage: "camera") { Task { await model.takeScreenshot() } }
                     .help("Save a screenshot to Downloads")
                     .disabled(!model.isLive)
+            }
+            // A narrow window has it in the Device menu.
+            if fitsTitle {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Logs", systemImage: "text.alignleft") { openWindow(id: "logs", value: model.avd) }
+                        .help("Show the device's logs")
+                }
             }
         }
     }

@@ -42,6 +42,18 @@ import Testing
     #expect(sent == ["type": "posture", "to": "half"])
 }
 
+@Test func `log lines are read as the rig sends them, and a batch past the wire's limits is not`() async throws {
+    func batch(_ lines: Int, level: String = "W") -> String {
+        let line = #"{"t":1766440445123,"level":"\#(level)","tag":"Player","pid":42,"msg":"Skipped 3 frames"}"#
+        return LogEvent.start + #""lines":["# + Array(repeating: line, count: lines).joined(separator: ",") + "]}"
+    }
+    let line = try #require(await LogEvent.lines(in: batch(1)).first)
+    #expect(line.level == .warning && line.level > .info && line.tag == "Player" && line.msg == "Skipped 3 frames")
+    #expect(line.time.timeIntervalSince1970 == 1_766_440_445.123)
+    #expect(await LogEvent.lines(in: batch(LogEvent.maxLines + 1)).isEmpty)
+    #expect(await LogEvent.lines(in: batch(1, level: "X")).isEmpty)
+}
+
 @Test func `keys go by their web names, and only ones the rig accepts`() {
     #expect(DeviceKey.name(keyCode: 36, characters: "\r") == "Enter")
     #expect(DeviceKey.name(keyCode: 0, characters: "A") == "A")

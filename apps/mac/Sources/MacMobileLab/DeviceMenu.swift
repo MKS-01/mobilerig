@@ -14,6 +14,7 @@ struct DeviceCommands: Commands {
 /// The Device menu's items, with the icons the bar uses.
 struct DeviceMenu: View {
     let model: DeviceModel?
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
@@ -36,6 +37,9 @@ struct DeviceMenu: View {
         Button("Install App…", systemImage: "square.and.arrow.down") { if let model { pickApp(for: model) } }
             .keyboardShortcut("o")
             .disabled(model?.device?.state != .running || model?.install != nil)
+        Button("Logs", systemImage: "text.alignleft") { if let model { openWindow(id: "logs", value: model.avd) } }
+            .keyboardShortcut("l")
+            .disabled(model == nil)
         Divider()
         Button("Stop \(model?.name ?? "Device")", systemImage: "stop.fill") {
             if let model { Task { await model.rig.stop(model.avd) } }

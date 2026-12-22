@@ -47,6 +47,8 @@ final class RigModel {
     /// How to close each open device window.
     @ObservationIgnored private var close: [String: () -> Void] = [:]
     @ObservationIgnored private var polling: Task<Void, Never>?
+    @ObservationIgnored private var logs: [String: DeviceLog] = [:]
+    @ObservationIgnored private var logsShown: Set<String> = []
 
     init() { poll() }
 
@@ -199,6 +201,28 @@ final class RigModel {
     func windowClosed(_ avd: String) {
         shown.remove(avd)
         close[avd] = nil
+        dropLog(of: avd)
+    }
+
+    // MARK: Logs
+
+    /// Kept while the device's window or its log window is open, so one can close and the other go on.
+    func log(of avd: String) -> DeviceLog {
+        if let log = logs[avd] { return log }
+        let log = DeviceLog()
+        logs[avd] = log
+        return log
+    }
+
+    func logOpened(_ avd: String) { logsShown.insert(avd) }
+
+    func logClosed(_ avd: String) {
+        logsShown.remove(avd)
+        dropLog(of: avd)
+    }
+
+    private func dropLog(of avd: String) {
+        if !shown.contains(avd), !logsShown.contains(avd) { logs[avd] = nil }
     }
 
     private func remember(_ avd: String) {

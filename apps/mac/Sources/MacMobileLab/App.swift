@@ -21,6 +21,12 @@ struct MacMobileLabApp: App {
         // A window from last time would ask for a device that may be off by now.
         .restorationBehavior(.disabled)
 
+        WindowGroup("Logs", id: "logs", for: String.self) { $avd in
+            if let avd { LogWindow(avd: avd, rig: rig) }
+        }
+        .defaultSize(width: 860, height: 520)
+        .restorationBehavior(.disabled)
+
         MenuBarExtra(isInserted: $showsMenuBarIcon) {
             PanelView(rig: rig)
         } label: {

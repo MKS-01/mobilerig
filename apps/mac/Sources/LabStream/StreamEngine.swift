@@ -70,6 +70,9 @@ public actor StreamEngine {
     /// Snapshots for the window: a slow reader only ever misses old ones.
     public nonisolated let snapshots: AsyncStream<StreamSnapshot>
     private let publishTo: AsyncStream<StreamSnapshot>.Continuation
+    /// The device's log as it arrives. Lines are lost before memory is, if nobody reads them.
+    public nonisolated let logs: AsyncStream<LogEvent>
+    private let logsTo: AsyncStream<LogEvent>.Continuation
 
     private let link: RigLink
     /// The one device this window shows.
@@ -120,6 +123,7 @@ public actor StreamEngine {
         self.avd = avd
         self.renderer = renderer
         (snapshots, publishTo) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (logs, logsTo) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(300))
     }
 
     /// Streams until the surrounding task is cancelled.
@@ -133,6 +137,7 @@ public actor StreamEngine {
         defer {
             ticker.cancel()
             publishTo.finish()
+            logsTo.finish()
             // SwiftUI can keep a closed window's state; its decoder and last picture go now.
             dropDecoder()
             shown = nil
@@ -236,6 +241,7 @@ public actor StreamEngine {
         }
         switch message {
         case .data(let data): if isOurs, let frame = VideoFrame(message: data) { show(frame) }
+        case .string(let text) where text.hasPrefix(LogEvent.start): if isOurs { logsTo.yield(.batch(text)) }
         case .string(let text): if let message = RigMessage(json: text) { obey(message) }
         @unknown default: break
         }
@@ -279,6 +285,7 @@ public actor StreamEngine {
         // Pictures still in the decoder belong to the stream before this.
         dropDecoder()
         joinedAt = clock.now
+        if ours { logsTo.yield(.restarted) }
         waitingSince = ours ? clock.now : nil
         var next = snapshot
         next.isOpen = ours
