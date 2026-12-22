@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import LabStream
 import Observation
@@ -10,6 +11,7 @@ final class RigModel {
         let avd: String
         let text: String
         let asks: Bool
+        var isGood = false
     }
 
     /// `open mac-mobile-lab.app --args -rig rig-bravo` picks another rig.
@@ -26,8 +28,14 @@ final class RigModel {
     private(set) var reach: RigReach?
     private(set) var status: RigStatus?
     private(set) var builds: [RigBuilds.Build] = []
+    /// What the rig has the source of.
+    private(set) var projects: [String] = []
     /// The last lines of the build that is going.
     private(set) var log: [String] = []
+    /// Small pictures of the devices with a window open, by device.
+    var pictures: [String: CGImage] = [:]
+    /// Someone is looking at them.
+    @ObservationIgnored var showsPictures = false
     /// This Mac's name on the rig.
     private(set) var callsign: String?
     /// Devices with a start or stop on its way to the rig.
@@ -158,34 +166,108 @@ final class RigModel {
     }
 
     /// Asks again every second or so while the view that shows it is up.
-    func watchStatus() async {
-        await repeating { self.status = try await $0.status() }
+    func watchStatus(every pause: Duration = .seconds(1.5)) async {
+        await repeating(every: pause) { self.status = try await $0.status() }
     }
 
-    func watchBuilds() async {
-        await repeating { link in
-            self.builds = try await link.builds().builds
+    func watchBuilds(every pause: Duration = .seconds(1.5)) async {
+        await repeating(every: pause) { link in
+            let now = try await link.builds()
+            (self.projects, self.builds) = (now.projects, now.builds)
             guard let going = self.builds.first(where: { $0.status == .running }) else { return self.log = [] }
             if self.logOf.build != going.id { (self.logOf, self.log) = ((going.id, 0), []) }
-            let new = try await link.log(ofBuild: going.id, from: self.logOf.next)
+            let from = self.logOf.next
+            let new = try await link.log(ofBuild: going.id, from: from)
+            // The panel and the window can both be asking; only the first answer counts.
+            guard self.logOf == (going.id, from) else { return }
             self.logOf.next = new.next
             self.log = (self.log + new.lines).suffix(4)
         }
     }
 
-    private func repeating(_ ask: (RigLink) async throws -> Void) async {
+    private func repeating(every pause: Duration, _ ask: (RigLink) async throws -> Void) async {
         while !Task.isCancelled {
             // The devices' own polling says when the rig is gone.
             if let link = try? await paired() { try? await ask(link) }
-            try? await Task.sleep(for: .seconds(1.5))
+            try? await Task.sleep(for: pause)
         }
     }
 
     func cancel(_ build: RigBuilds.Build) async { _ = try? await paired().cancel(build: build.id) }
 
+    /// Nil when it is queued, else why not.
+    func build(_ project: String) async -> String? {
+        guard let reply = try? await paired().build(project) else { return "\(name) is not answering." }
+        if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
+        return reply.ok ? nil : reply.text
+    }
+
+    func install(_ build: RigBuilds.Build, on avd: String) async -> String {
+        (try? await paired().install(build: build.id, on: avd))?.text ?? "\(name) is not answering."
+    }
+
+    /// A build's lines from one on. A long log takes a few of these.
+    func log(of build: Int, from line: Int) async -> RigBuildLog? { try? await paired().log(ofBuild: build, from: line) }
+
+    // MARK: Installing an app file
+
+    struct Install: Equatable {
+        let app: String
+        /// How much has left this Mac, 0 to 1; nil while it is packed here or installed there.
+        var sent: Double?
+        var words = "Preparing"
+    }
+
+    /// Apps on their way, by device.
+    private(set) var installs: [String: Install] = [:]
+
+    /// Any paired Mac may install, also one that is only watching: that is the rig's rule.
+    func install(_ files: [URL], on avd: String) async -> (ok: Bool, text: String) {
+        guard installs[avd] == nil, files.count == 1, let file = files.first else { return (false, "One app at a time") }
+        guard let device = device(avd), device.state == .running else { return (false, "The device is not running") }
+        let app = file.deletingPathExtension().lastPathComponent
+        installs[avd] = Install(app: app)
+        let folder = URL.temporaryDirectory.appending(path: "mml-install-\(UUID().uuidString)")
+        defer {
+            installs[avd] = nil
+            try? FileManager.default.removeItem(at: folder)
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let upload = try await AppFile.ready(file, for: device.platform, in: folder)
+            let reply = try await paired().install(upload, on: avd) { [weak self] sent in
+                Task { @MainActor in self?.progressed(avd, to: sent) }
+            }
+            return (reply.ok, reply.ok ? "Installed \(app)" : reply.text)
+        } catch let problem as AppFile.Problem {
+            return (false, problem.localizedDescription)
+        } catch let problem as RigLink.Problem {
+            return (false, problem.localizedDescription)
+        } catch {
+            return (false, "\(app) did not get to \(name)")
+        }
+    }
+
+    private func progressed(_ avd: String, to sent: Double) {
+        // Each report hops here on its own, so a late one must not move the bar back.
+        guard let now = installs[avd], now.words != "Installing", sent > now.sent ?? 0 else { return }
+        installs[avd]?.sent = sent < 1 ? sent : nil
+        installs[avd]?.words = sent < 1 ? "Sending" : "Installing"
+    }
+
+    /// What it would take, before it runs.
+    func expectedMemory(of avd: String) -> Int? { status?.emulators?.first { $0.avd == avd }?.expected }
+
+    /// Says something about a device where the list shows it.
+    func say(_ text: String, about avd: String, isGood: Bool) {
+        message = Message(avd: avd, text: text, asks: false, isGood: isGood)
+    }
+
+    var linkName: String? { reach.map { $0.isThunderbolt ? "Thunderbolt" : "Network" } }
+
     /// "Thunderbolt · 2 ms", once the rig has answered.
     var linkText: String? {
-        reach.map { "\($0.isThunderbolt ? "Thunderbolt" : "Network") · \(max(1, Int($0.ms.rounded()))) ms" }
+        reach.map { "\(linkName ?? "") · \(max(1, Int($0.ms.rounded()))) ms" }
     }
 
     func dismissMessage() { message = nil }
@@ -201,6 +283,7 @@ final class RigModel {
     func windowClosed(_ avd: String) {
         shown.remove(avd)
         close[avd] = nil
+        pictures[avd] = nil
         dropLog(of: avd)
     }
 

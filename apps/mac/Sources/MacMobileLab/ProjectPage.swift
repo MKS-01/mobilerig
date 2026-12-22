@@ -1,0 +1,147 @@
+import LabStream
+import SwiftUI
+
+/// One project on the rig: build it, read the output, put the result on a device.
+struct ProjectPage: View {
+    let rig: RigModel
+    let project: String
+    /// Why a build did not start.
+    @Binding var problem: String?
+    /// The build whose output is shown; nil for the newest.
+    @State private var chosen: Int?
+    @State private var lines: [String] = []
+    @State private var note: String?
+    @State private var installing: Int?
+
+    private var builds: [RigBuilds.Build] { rig.builds.filter { $0.project == project } }
+    private var shown: RigBuilds.Build? { builds.first { $0.id == chosen } ?? builds.first }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        TabHeading("Builds").accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("Build") {
+                            chosen = nil
+                            Task { problem = await rig.build(project) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .disabled(builds.contains(where: \.isGoing))
+                        .help("Build the copy \(rig.name) has. mml build sends your latest changes first.")
+                    }
+                    if let note { Text(note).foregroundStyle(.secondary) }
+                    VStack(spacing: 0) {
+                        ForEach(builds) { build in
+                            Divider()
+                            row(build)
+                        }
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+            }
+            .overlay {
+                if builds.isEmpty {
+                    ContentUnavailableView("Not built yet", systemImage: "shippingbox", description: Text("Its source is on \(rig.name)."))
+                }
+            }
+            if let shown {
+                Divider()
+                BuildOutput(title: "Output of build \(shown.id)", lines: lines).frame(minHeight: 160, idealHeight: 280, maxHeight: 320)
+            }
+        }
+        .task { await rig.watchBuilds() }
+        .task(id: shown?.id) { await readLog() }
+    }
+
+    @ViewBuilder private func row(_ build: RigBuilds.Build) -> some View {
+        BuildRow(build: build, title: "Build \(build.id)") {
+            HStack(spacing: 10) {
+                BuildResult(build: build).font(.subheadline)
+                if build.isGoing {
+                    Button("Stop") { Task { await rig.cancel(build) } }.accessibilityLabel("Stop build \(build.id)")
+                } else if build.status == .passed, build.artifact != nil {
+                    install(build)
+                }
+                Button("Output") { chosen = build.id }
+                    .disabled(shown?.id == build.id)
+                    .accessibilityLabel("Output of build \(build.id)")
+            }
+            .buttonBorderShape(.capsule)
+        }
+        .padding(.vertical, 2)
+        if build.status == .running { WaitingBar().padding(.leading, 36).padding(.bottom, 10) }
+    }
+
+    @ViewBuilder private func install(_ build: RigBuilds.Build) -> some View {
+        let devices = rig.devices.filter { $0.platform == .android && $0.state == .running }
+        if installing == build.id {
+            ProgressView().controlSize(.small)
+        } else {
+            Menu("Install") {
+                ForEach(devices) { device in
+                    Button(device.name) {
+                        Task {
+                            installing = build.id
+                            note = await rig.install(build, on: device.avd)
+                            installing = nil
+                        }
+                    }
+                }
+            }
+            .fixedSize()
+            .disabled(devices.isEmpty || installing != nil)
+            .help(devices.isEmpty ? "Boot an Android device first" : "Install on a running device and open it")
+        }
+    }
+
+    /// All of it so far, then the new lines while the build goes on.
+    private func readLog() async {
+        lines = []
+        guard let id = shown?.id else { return }
+        var next = 0
+        while !Task.isCancelled {
+            guard let more = await rig.log(of: id, from: next) else {
+                try? await Task.sleep(for: .seconds(2))
+                continue
+            }
+            guard !Task.isCancelled else { return }
+            if !more.lines.isEmpty { lines = (lines + more.lines).suffix(4000) }
+            let isAtEnd = more.next == next || more.lines.isEmpty
+            next = more.next
+            if isAtEnd {
+                guard more.build.isGoing else { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+}
+
+private struct BuildOutput: View {
+    let title: String
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TabHeading(title).padding(.horizontal, 24).padding(.vertical, 8)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    ForEach(lines.indices, id: \.self) { Text(lines[$0].isEmpty ? " " : lines[$0]) }
+                }
+                .font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+            }
+            // Follows the end once there is more than fits.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .overlay { if lines.isEmpty { Text("No output yet").foregroundStyle(.secondary) } }
+        }
+    }
+}

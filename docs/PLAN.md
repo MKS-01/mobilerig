@@ -143,6 +143,15 @@ devices nobody watches. Lines come with the device window's stream, so they stop
 window then says so. The last 5000 are kept in memory and never written to disk. Checked with 400 lines a
 second beside a 60 fps picture: the picture kept 60 fps.
 
+**All devices window (2026-12-23):** rebuilt to match board 37, which the first version did not. The list at
+the side has Devices, Projects and Rig (Status, Activity log, Macs). What runs is shown with a small picture of
+its screen, what is off with its system and the memory it is expected to take. A picture needs the device's
+window open on this Mac, since nothing else sends one; without it there is an icon. It is made off the stream's
+queue, every 3 s, and only while the All devices window is open. A project's page has its builds, the output of
+the chosen one, and Install for a passed build, so most of A3's builds are here already. Two differences from
+the board: Running has a green power symbol, not a teal play icon, and the search field is the system's width.
+The rig sends its last 20 audit entries, so the activity log shows no more than those.
+
 **Stopping (2026-12-23):** a device's window closes as soon as the rig accepts the stop, or when it sees the
 device being stopped from another Mac. An emulator that has not shut down after 30 s is killed, so it cannot
 keep its memory, and a simulator can be stopped while it is still booting. If a device dies by itself the

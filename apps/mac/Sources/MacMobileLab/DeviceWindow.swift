@@ -266,7 +266,7 @@ private struct DropHint: View {
 private struct ScreenMessage: View {
     let stream: StreamSnapshot
     let note: StreamSnapshot.Notice?
-    let install: DeviceModel.Install?
+    let install: RigModel.Install?
     let isLive: Bool
     @State private var notice: StreamSnapshot.Notice?
 
@@ -295,23 +295,13 @@ private struct ScreenMessage: View {
         if notice == new { notice = nil }
     }
 
-    private func progress(of install: DeviceModel.Install) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("\(install.words) \(install.app)").lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 8)
-                if let sent = install.sent {
-                    Text(sent, format: .percent.precision(.fractionLength(0))).foregroundStyle(.secondary).monospacedDigit()
-                }
-            }
-            if let sent = install.sent { DoneBar(done: sent) } else { WaitingBar() }
-        }
-        .font(.callout)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(maxWidth: 260)
-        .background(.regularMaterial, in: .rect(cornerRadius: 14))
-        .accessibilityElement(children: .combine)
+    private func progress(of install: RigModel.Install) -> some View {
+        InstallProgress(install: install)
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: 260)
+            .background(.regularMaterial, in: .rect(cornerRadius: 14))
     }
 
     private func label(_ text: String, symbol: String) -> some View {

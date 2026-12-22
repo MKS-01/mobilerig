@@ -10,7 +10,7 @@ struct MacMobileLabApp: App {
 
     var body: some Scene {
         Window("All devices", id: "all") { AllDevicesView(rig: rig) }
-            .defaultSize(width: 760, height: 620)
+            .defaultSize(width: 1160, height: 760)
             .commands { DeviceCommands() }
 
         WindowGroup("Device", id: "device", for: String.self) { $avd in

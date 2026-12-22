@@ -35,8 +35,22 @@ final class DeviceModel {
         defer { self.engine = nil }
         async let streaming: Void = engine.run()
         async let logging: Void = follow(engine.logs)
+        async let picturing: Void = sharePictures(of: engine)
         for await snapshot in engine.snapshots { stream = snapshot }
-        _ = await (streaming, logging)
+        _ = await (streaming, logging, picturing)
+    }
+
+    /// A small one every few seconds, only while a list that shows them is open.
+    private func sharePictures(of engine: StreamEngine) async {
+        while !Task.isCancelled {
+            if rig.showsPictures {
+                let picture = await engine.thumbnail(height: 208)
+                // The window can close while it is made.
+                guard !Task.isCancelled else { return }
+                rig.pictures[avd] = picture
+            }
+            try? await Task.sleep(for: .seconds(rig.pictures[avd] == nil ? 1 : 3))
+        }
     }
 
     private func follow(_ logs: AsyncStream<LogEvent>) async {
@@ -82,49 +96,12 @@ final class DeviceModel {
         note = .init(id: (note?.id ?? 0) + 1, isError: isError, text: text)
     }
 
-    /// An app on its way to the device.
-    struct Install: Equatable {
-        let app: String
-        /// How much has left this Mac, 0 to 1; nil while it is packed here or installed there.
-        var sent: Double?
-        var words = "Preparing"
-    }
+    /// An app on its way to the device, from here or from the list.
+    var install: RigModel.Install? { rig.installs[avd] }
 
-    private(set) var install: Install?
-
-    /// Any paired Mac may install, also one that is only watching: that is the rig's rule.
     func install(_ files: [URL]) async {
-        guard install == nil else { return say("One app at a time", isError: true) }
-        guard files.count == 1, let file = files.first else { return say("Drop one app at a time", isError: true) }
-        guard let device, device.state == .running else { return say("\(name) is not running", isError: true) }
-        let app = file.deletingPathExtension().lastPathComponent
-        install = Install(app: app)
-        let folder = URL.temporaryDirectory.appending(path: "mml-install-\(UUID().uuidString)")
-        defer {
-            install = nil
-            try? FileManager.default.removeItem(at: folder)
-        }
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let upload = try await AppFile.ready(file, for: device.platform, in: folder)
-            let reply = try await rig.paired().install(upload, on: avd) { [weak self] sent in
-                Task { @MainActor in self?.progressed(to: sent) }
-            }
-            say(reply.ok ? "Installed \(app)" : reply.text, isError: !reply.ok)
-        } catch let problem as AppFile.Problem {
-            say(problem.localizedDescription, isError: true)
-        } catch let problem as RigLink.Problem {
-            say(problem.localizedDescription, isError: true)
-        } catch {
-            say("\(app) did not get to \(rig.name)", isError: true)
-        }
-    }
-
-    private func progressed(to sent: Double) {
-        // Each report hops here on its own, so a late one must not move the bar back.
-        guard let now = install, now.words != "Installing", sent > now.sent ?? 0 else { return }
-        install?.sent = sent < 1 ? sent : nil
-        install?.words = sent < 1 ? "Sending" : "Installing"
+        let outcome = await rig.install(files, on: avd)
+        say(outcome.text, isError: !outcome.ok)
     }
 
     /// The picture in the device's own pixels, saved where the browser viewer saves it.

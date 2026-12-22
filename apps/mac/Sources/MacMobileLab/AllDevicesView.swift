@@ -1,109 +1,299 @@
 import LabStream
 import SwiftUI
 
-/// Every device on the rig in a normal window, for when the menu bar icon is hidden.
+/// Everything on the rig in a normal window: its devices, projects and state, by the list at the side.
 struct AllDevicesView: View {
-    enum Group: String, CaseIterable, Identifiable {
-        case all = "All", running = "Running", android = "Android", iPhone, iPad
-        var id: Self { self }
+    enum Page: Hashable {
+        case devices(DeviceGroup)
+        case project(String)
+        case status, activity, macs
 
-        var symbol: String {
+        var title: String {
             switch self {
-            case .all: "square.grid.2x2"
-            case .running: "power"
-            case .android: "smartphone"
-            case .iPhone: "iphone"
-            case .iPad: "ipad"
-            }
-        }
-
-        func holds(_ device: RigDevice) -> Bool {
-            switch self {
-            case .all: true
-            case .running: device.state != .off
-            case .android: device.platform == .android
-            case .iPhone: device.platform == .ios && !device.name.contains("iPad")
-            case .iPad: device.name.contains("iPad")
+            case .devices(.all): "All devices"
+            case .devices(let group): group.rawValue
+            case .project(let name): name
+            case .status: "Status"
+            case .activity: "Activity log"
+            case .macs: "Macs"
             }
         }
     }
 
     let rig: RigModel
-    @State private var group: Group? = .all
-    @State private var search = ""
-
-    private var found: [RigDevice] {
-        rig.devices.filter {
-            (group ?? .all).holds($0) && (search.isEmpty || $0.name.localizedStandardContains(search))
-        }
-    }
+    @State var page: Page? = .devices(.all)
+    @State private var problem: String?
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $group) {
-                Section("Devices") {
-                    ForEach(Group.allCases) { group in
-                        Label(group.rawValue, systemImage: group.symbol)
-                            .badge(rig.devices.count(where: group.holds))
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 200)
-            .safeAreaInset(edge: .bottom) {
-                if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity).padding(16) }
-            }
+            Sidebar(rig: rig, page: $page)
         } detail: {
-            // Not a List: it cuts rows to 24 points when they all arrive at once, as on launch.
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if let message = rig.message { MessageCard(rig: rig, message: message).padding(.bottom, 12) }
-                    section("Running", found.filter { $0.state != .off })
-                    section("Off", found.filter { $0.state == .off })
+            Group {
+                switch page ?? .devices(.all) {
+                case .devices(let group): DevicesPage(rig: rig, group: group)
+                case .project(let name): ProjectPage(rig: rig, project: name, problem: $problem).id(name)
+                case .status: InfoPage { RigTab(rig: rig, showsMacs: false) }
+                case .activity: ActivityPage(rig: rig)
+                case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: $0.name, isThis: $0.name == rig.callsign) } }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
             }
-            .overlay { empty }
-            .navigationTitle("All devices")
-            .navigationSubtitle([rig.name, rig.linkText].compactMap(\.self).joined(separator: " · "))
+            .overlay { RigTrouble(rig: rig) }
         }
-        .searchable(text: $search, prompt: "Search")
+        .navigationTitle((page ?? .devices(.all)).title)
+        .navigationSubtitle([rig.name, rig.linkName].compactMap(\.self).joined(separator: " · "))
         .toolbar {
             // The subtitle says how it is linked; this only speaks up when it isn't.
             if rig.isAnswering != true { ToolbarItem { RigState(rig: rig).labelStyle(.titleAndIcon).padding(.horizontal, 8) } }
-        }
-        .frame(minWidth: 620, minHeight: 360)
-        .task { await rig.watch() }
-    }
-
-    @ViewBuilder private func section(_ title: String, _ devices: [RigDevice]) -> some View {
-        if !devices.isEmpty {
-            Section {
-                ForEach(devices) { device in
-                    DeviceRow(rig: rig, device: device).padding(.vertical, 4)
-                    Divider().padding(.leading, 36)
+            ToolbarItemGroup {
+                Menu("Install an app", systemImage: "square.and.arrow.down") {
+                    Section("Install an app file on") {
+                        ForEach(rig.running.filter { $0.state == .running }) { device in Button(device.name) { install(on: device) } }
+                    }
                 }
-            } header: {
-                TabHeading(title).padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                .menuIndicator(.hidden)
+                .help("Install an app file on a running device")
+                .disabled(!rig.running.contains { $0.state == .running })
+                Menu("Build", systemImage: "shippingbox") {
+                    Section("Build on \(rig.name)") {
+                        ForEach(rig.projects, id: \.self) { project in Button(project) { build(project) } }
+                    }
+                }
+                .menuIndicator(.hidden)
+                .help("Build a project on the rig")
+                .disabled(rig.projects.isEmpty)
             }
         }
+        .alert("The build did not start", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+        } message: {
+            Text(problem ?? "")
+        }
+        .frame(minWidth: 760, minHeight: 420)
+        .onAppear { rig.showsPictures = true }
+        .onDisappear { rig.showsPictures = false }
+        .task { await rig.watch() }
+        // For the counts at the side; the pages about them ask more often.
+        .task { await rig.watchStatus(every: .seconds(10)) }
+        .task { await rig.watchBuilds(every: .seconds(10)) }
     }
 
-    @ViewBuilder private var empty: some View {
+    private func install(on device: RigDevice) {
+        guard let file = AppPicker.file(for: device) else { return }
+        page = .devices(.all)
+        Task {
+            let outcome = await rig.install([file], on: device.avd)
+            rig.say(outcome.ok ? "\(outcome.text) on \(device.name)" : outcome.text, about: device.avd, isGood: outcome.ok)
+        }
+    }
+
+    private func build(_ project: String) {
+        page = .project(project)
+        Task { problem = await rig.build(project) }
+    }
+}
+
+enum DeviceGroup: String, CaseIterable, Identifiable {
+    case all = "All", running = "Running", android = "Android", iPhone, iPad
+    var id: Self { self }
+
+    var symbol: String {
+        switch self {
+        case .all: "square.grid.2x2"
+        case .running: "power"
+        case .android: "smartphone"
+        case .iPhone: "iphone"
+        case .iPad: "ipad"
+        }
+    }
+
+    var colour: Color {
+        switch self {
+        case .running, .android: .green
+        case .all, .iPhone, .iPad: .blue
+        }
+    }
+
+    func holds(_ device: RigDevice) -> Bool {
+        switch self {
+        case .all: true
+        case .running: device.state != .off
+        case .android: device.platform == .android
+        case .iPhone: device.platform == .ios && !device.name.contains("iPad")
+        case .iPad: device.name.contains("iPad")
+        }
+    }
+}
+
+private struct Sidebar: View {
+    let rig: RigModel
+    @Binding var page: AllDevicesView.Page?
+
+    var body: some View {
+        List(selection: $page) {
+            Section("Devices") {
+                ForEach(DeviceGroup.allCases) { group in
+                    item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.devices.count(where: group.holds))
+                }
+            }
+            if !rig.projects.isEmpty {
+                Section("Projects") {
+                    ForEach(rig.projects, id: \.self) { item($0, "shippingbox", .green, .project($0)) }
+                }
+            }
+            Section("Rig") {
+                item("Status", "macmini", .blue, .status)
+                item("Activity log", "clock", .orange, .activity)
+                item("Macs", "laptopcomputer", .secondary, .macs, count: rig.status?.peers.count ?? 0)
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+        .safeAreaBar(edge: .bottom) {
+            if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity).padding(16) }
+        }
+    }
+
+    private func item(_ name: String, _ symbol: String, _ colour: Color, _ page: AllDevicesView.Page, count: Int = 0) -> some View {
+        // The tag goes last: a badge outside it hides it from the list, and the row can't be selected.
+        Label { Text(name) } icon: { Image(systemName: symbol).foregroundStyle(colour) }.badge(count).tag(page)
+    }
+}
+
+/// Why there is nothing to show from the rig.
+private struct RigTrouble: View {
+    let rig: RigModel
+
+    var body: some View {
         if let problem = rig.problem {
             ContentUnavailableView("Can't connect to \(rig.name)", systemImage: "network.slash", description: Text(problem))
+                .background(.background)
         } else if rig.isAnswering == false {
             ContentUnavailableView(
                 "\(rig.name) is not answering", systemImage: "network.slash",
                 description: Text("Check that it is awake and connected. This window keeps trying."))
+                .background(.background)
         } else if rig.isAnswering == nil {
             ProgressView("Reaching \(rig.name)")
-        } else if found.isEmpty {
-            if search.isEmpty {
-                ContentUnavailableView("Nothing here", systemImage: (group ?? .all).symbol)
-            } else {
-                ContentUnavailableView.search(text: search)
-            }
         }
     }
+}
+
+private struct DevicesPage: View {
+    let rig: RigModel
+    let group: DeviceGroup
+    @State private var search = ""
+
+    private var found: [RigDevice] {
+        rig.devices.filter { group.holds($0) && (search.isEmpty || $0.name.localizedStandardContains(search)) }
+    }
+
+    var body: some View {
+        let running = found.filter { $0.state != .off }, off = found.filter { $0.state == .off }
+        // Not a List: it cuts rows to 24 points when they all arrive at once, as on launch.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if let message = rig.message { MessageCard(rig: rig, message: message) }
+                if !running.isEmpty {
+                    VStack(alignment: .leading, spacing: 14) {
+                        TabHeading("Running").accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 20)], alignment: .leading, spacing: 20) {
+                            ForEach(running) { DeviceRow(rig: rig, device: $0) }
+                        }
+                    }
+                }
+                if !off.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        TabHeading("Off").padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+                        ForEach(off) { device in
+                            Divider()
+                            DeviceRow(rig: rig, device: device).padding(.vertical, 3)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+        }
+        .overlay {
+            if rig.isAnswering == true, found.isEmpty {
+                if search.isEmpty {
+                    ContentUnavailableView("Nothing here", systemImage: group.symbol)
+                } else {
+                    ContentUnavailableView.search(text: search)
+                }
+            }
+        }
+        .searchable(text: $search, prompt: "Search")
+    }
+}
+
+/// A page of facts: no wider than reads well.
+struct InfoPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) { content }
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+        }
+    }
+}
+
+/// Who did what on the rig, newest first.
+private struct ActivityPage: View {
+    let rig: RigModel
+
+    var body: some View {
+        let events = rig.status?.activity ?? []
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(events.indices, id: \.self) { index in
+                    if index > 0 { Divider() }
+                    row(events[index])
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+        }
+        .overlay {
+            if rig.status != nil, events.isEmpty {
+                ContentUnavailableView("Nothing yet", systemImage: "clock", description: Text("Boots, installs and builds are listed here."))
+            }
+        }
+        .task { await rig.watchStatus() }
+    }
+
+    private func row(_ event: RigStatus.Event) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: event.ok ? "checkmark" : "xmark").foregroundStyle(event.ok ? .green : .red).frame(width: 22)
+                .accessibilityLabel(event.ok ? "Done" : "Failed")
+            Text(Self.words[event.action] ?? event.action).frame(width: 130, alignment: .leading)
+            Text(target(of: event)).foregroundStyle(.secondary).truncationMode(.middle)
+            Spacer(minLength: 8)
+            Text(event.by ?? "").foregroundStyle(.secondary)
+            Text(event.time.map(when) ?? "").foregroundStyle(.secondary).monospacedDigit().frame(width: 130, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .frame(minHeight: 34)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// By the device's name, not its id.
+    private func target(of event: RigStatus.Event) -> String {
+        guard let device = rig.devices.filter({ event.target.contains($0.avd) }).max(by: { $0.avd.count < $1.avd.count })
+        else { return event.target }
+        return event.target.replacing(device.avd, with: device.name)
+    }
+
+    private func when(_ time: Date) -> String {
+        let today = Calendar.current.isDateInToday(time)
+        return time.formatted(today ? .dateTime.hour().minute() : .dateTime.day().month(.abbreviated).hour().minute())
+    }
+
+    private static let words = [
+        "device.boot": "Boot", "device.stop": "Stop", "install": "Install app", "launch": "Open app", "stop": "Stop app",
+        "clear": "Clear app data", "uninstall": "Uninstall app", "openUrl": "Open link", "build.start": "Build",
+        "build.end": "Build ended", "build.cancel": "Stop build", "build.install": "Install build",
+    ]
 }

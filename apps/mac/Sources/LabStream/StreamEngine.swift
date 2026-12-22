@@ -374,6 +374,28 @@ public actor StreamEngine {
         return image
     }
 
+    /// The picture made small, for a list of devices. The work is not done on this queue.
+    public func thumbnail(height: Int) async -> CGImage? {
+        guard let shown else { return nil }
+        // Only read from here on, also by the decoder.
+        nonisolated(unsafe) let picture = shown
+        return await Self.shrink(picture, to: height)
+    }
+
+    @concurrent private static func shrink(_ picture: sending CVPixelBuffer, to height: Int) async -> CGImage? {
+        var whole: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(picture, options: nil, imageOut: &whole)
+        guard let whole, whole.height > 0 else { return nil }
+        let size = CGSize(width: whole.width * height / whole.height, height: height)
+        guard let context = CGContext(
+            data: nil, width: Int(size.width), height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(whole, in: CGRect(origin: .zero, size: size))
+        return context.makeImage()
+    }
+
     private static func sample(showing picture: CVPixelBuffer) -> CMSampleBuffer? {
         guard let format = try? CMVideoFormatDescription(imageBuffer: picture),
             let sample = try? CMSampleBuffer(

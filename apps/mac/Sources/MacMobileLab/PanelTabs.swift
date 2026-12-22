@@ -23,7 +23,7 @@ struct BuildsTab: View {
             }
             ForEach(going) { build in
                 VStack(spacing: 8) {
-                    row(build) {
+                    BuildRow(build: build) {
                         Button("Stop") { Task { await rig.cancel(build) } }
                             .buttonBorderShape(.capsule)
                             .accessibilityLabel("Stop building \(build.project)")
@@ -44,29 +44,37 @@ struct BuildsTab: View {
                 if !going.isEmpty { Divider() }
                 VStack(alignment: .leading, spacing: 4) {
                     TabHeading("Earlier")
-                    ForEach(earlier) { build in row(build) { result(build).font(.subheadline) } }
+                    ForEach(earlier) { build in BuildRow(build: build) { BuildResult(build: build).font(.subheadline) } }
                 }
             }
         }
         .task { await rig.watchBuilds() }
     }
+}
 
-    private func row(_ build: RigBuilds.Build, @ViewBuilder trailing: () -> some View) -> some View {
+/// One build: when, how long and how it ended, with what can be done to it at the right.
+struct BuildRow<Trailing: View>: View {
+    let build: RigBuilds.Build
+    /// The project, unless the page already says it.
+    var title: String?
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "shippingbox").font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(build.project).fontWeight(.semibold)
-                detail(build).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                Text(title ?? build.project).fontWeight(.semibold)
+                detail.font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             }
             .lineLimit(1)
             Spacer(minLength: 8)
-            trailing()
+            trailing
         }
         .frame(minHeight: 44)
         .help(build.error ?? "")
     }
 
-    private func detail(_ build: RigBuilds.Build) -> Text {
+    private var detail: Text {
         switch build.status {
         case .queued: return Text("Waiting")
         case .running: return Text("Building · \(Text(build.began, style: .timer))")
@@ -80,12 +88,18 @@ struct BuildsTab: View {
             return Text(parts.compactMap(\.self).joined(separator: " · "))
         }
     }
+}
 
-    @ViewBuilder private func result(_ build: RigBuilds.Build) -> some View {
+/// How a build ended.
+struct BuildResult: View {
+    let build: RigBuilds.Build
+
+    var body: some View {
         switch build.status {
         case .passed: Verdict(word: "passed", symbol: "checkmark", colour: .green)
         case .failed: Verdict(word: "failed", symbol: "xmark", colour: .red)
-        default: Text("stopped").foregroundStyle(.secondary)
+        case .canceled: Text("stopped").foregroundStyle(.secondary)
+        case .queued, .running: EmptyView()
         }
     }
 }
@@ -93,6 +107,8 @@ struct BuildsTab: View {
 /// The rig's memory, how busy and warm it is, and which Macs are paired with it.
 struct RigTab: View {
     let rig: RigModel
+    /// The window has a page of its own for them.
+    var showsMacs = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -110,19 +126,11 @@ struct RigTab: View {
                 }
             }
             .monospacedDigit()
-            if let peers = rig.status?.peers, !peers.isEmpty {
+            if showsMacs, let peers = rig.status?.peers, !peers.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     TabHeading("Macs on this rig")
-                    ForEach(peers, id: \.name) { peer in
-                        HStack(spacing: 12) {
-                            Image(systemName: "laptopcomputer").font(.title3).frame(width: 24).accessibilityHidden(true)
-                            Text(peer.name).fontWeight(.semibold)
-                            Spacer()
-                            if peer.name == rig.callsign { Text("This Mac").font(.subheadline).foregroundStyle(.secondary) }
-                        }
-                        .frame(minHeight: 36)
-                    }
+                    ForEach(peers, id: \.name) { MacRow(name: $0.name, isThis: $0.name == rig.callsign) }
                 }
             }
         }
@@ -135,6 +143,23 @@ struct RigTab: View {
             Spacer()
             Text(value).foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A Mac paired with the rig.
+struct MacRow: View {
+    let name: String
+    let isThis: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "laptopcomputer").font(.title3).frame(width: 24).accessibilityHidden(true)
+            Text(name).fontWeight(.semibold)
+            Spacer()
+            if isThis { Text("This Mac").font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .frame(minHeight: 36)
         .accessibilityElement(children: .combine)
     }
 }

@@ -110,6 +110,16 @@ public struct RigLink: Sendable {
 
     public func cancel(build id: Int) async throws -> ActionReply { try await post("/v1/builds/\(id)/cancel") }
 
+    /// Builds the copy of the project the rig has. What to run is the rig's to know, never sent.
+    public func build(_ project: String) async throws -> ActionReply {
+        try await post("/v1/builds", body: JSONEncoder().encode(["project": project]))
+    }
+
+    /// Installs a passed build on an Android device and opens it.
+    public func install(build id: Int, on avd: String) async throws -> ActionReply {
+        try await post("/v1/builds/\(id)/install/\(avd)", timeout: 240)
+    }
+
     /// Asks the rig something that costs it nothing, and times it.
     public func reach() async throws -> RigReach {
         struct Hello: Decodable {}
@@ -142,11 +152,14 @@ public struct RigLink: Sendable {
         try await post("/v1/devices/\(avd)/\(action)", query: query)
     }
 
-    private func post(_ path: String, query: String? = nil) async throws -> ActionReply {
+    /// An emulator takes a while to shut down cleanly.
+    private func post(
+        _ path: String, query: String? = nil, body: Data? = nil, timeout: TimeInterval = 60
+    ) async throws -> ActionReply {
         var request = request("https", path, query: query)
         request.httpMethod = "POST"
-        // An emulator takes a while to shut down cleanly.
-        request.timeoutInterval = 60
+        request.httpBody = body
+        request.timeoutInterval = timeout
         // A refusal has its own status, and its reason in the same shape.
         return try await answer(to: request, as: ActionReply.self, refusals: true)
     }

@@ -75,11 +75,36 @@ public struct RigActivity: Decodable, Sendable, Equatable {
 public struct RigStatus: Decodable, Sendable, Equatable {
     public struct Peer: Decodable, Sendable, Equatable { public let name: String }
 
+    /// One line of the rig's audit log.
+    public struct Event: Decodable, Sendable, Equatable {
+        let t: String
+        /// The wire's name for it, as "device.boot".
+        public let action: String
+        public let target: String
+        public let ok: Bool
+        /// The Mac that asked.
+        public let by: String?
+
+        public var time: Date? { try? Date(t, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
+    }
+
+    /// What a device takes, or would.
+    public struct Memory: Decodable, Sendable, Equatable {
+        public let avd: String
+        let configuredBytes, expectedBytes: Int?
+
+        /// The same sum as the rig's own (packages/devices/src/capacity.ts): an emulator takes more than its RAM.
+        public var expected: Int? { expectedBytes ?? configuredBytes.map { $0 + 1_395_864_371 } }
+    }
+
     /// Busy share of all cores, 0 to 1.
     public let cpu: Double
     /// How long mmld has run, not the Mac.
     public let uptimeS: Int
     public let peers: [Peer]
+    /// Newest first.
+    public let activity: [Event]
+    public let emulators: [Memory]?
 }
 
 /// `GET /v1/builds`, newest first.
@@ -102,11 +127,14 @@ public struct RigBuilds: Decodable, Sendable, Equatable {
         public var took: Duration? { finishedAt.map { .milliseconds($0 - (startedAt ?? queuedAt)) } }
     }
 
+    /// What the rig has the source of.
+    public let projects: [String]
     public let builds: [Build]
 }
 
 /// `GET /v1/builds/<id>/log`: the lines from one on, and where the next ones start.
 public struct RigBuildLog: Decodable, Sendable, Equatable {
+    public let build: RigBuilds.Build
     public let next: Int
     public let lines: [String]
 }

@@ -1,11 +1,12 @@
 import LabStream
 import SwiftUI
 
-/// One device with what can be done to it now: the same row in the panel and in All devices.
+/// One device with what can be done to it now, in the panel and in All devices.
 struct DeviceRow: View {
     let rig: RigModel
     let device: RigDevice
-    /// The panel has less room, so there an off device's button is only its word.
+    /// The panel has less room, so there an off device's button is only its word. The window has
+    /// columns for what is off, and a picture for what runs.
     var isInPanel = false
     @State private var isPointedAt = false
     @Environment(\.openWindow) private var openWindow
@@ -13,7 +14,7 @@ struct DeviceRow: View {
 
     var body: some View {
         Group {
-            if device.state == .off { off } else { on }
+            if device.state == .off { off } else if isInPanel { on } else { tile }
         }
         .lineLimit(1)
         .contentShape(.rect)
@@ -28,6 +29,13 @@ struct DeviceRow: View {
             Text(device.name)
             Spacer(minLength: 8)
             Text(device.detail ?? device.system).font(.subheadline).foregroundStyle(.secondary)
+                .frame(width: isInPanel || device.detail != nil ? nil : 80, alignment: .leading)
+            if !isInPanel, device.detail == nil {
+                Text(rig.expectedMemory(of: device.avd).map { "~\(Int((Double($0) / 1_073_741_824).rounded())) GB" } ?? "")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(width: 60, alignment: .leading)
+                    .help("What it is expected to take while it runs")
+            }
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
             } else if !device.isPhone {
@@ -58,6 +66,44 @@ struct DeviceRow: View {
         .frame(minHeight: 44)
     }
 
+    private var tile: some View {
+        HStack(spacing: 14) {
+            picture
+            VStack(alignment: .leading, spacing: 3) {
+                Text(device.name).font(.title3.weight(.semibold))
+                status.font(.subheadline).foregroundStyle(.secondary)
+                Group {
+                    if let install = rig.installs[device.avd] {
+                        InstallProgress(install: install).font(.subheadline)
+                    } else {
+                        if device.state == .booting { WaitingBar().padding(.vertical, 2) }
+                        actions.buttonBorderShape(.capsule)
+                    }
+                }
+                .padding(.top, 5)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 104)
+    }
+
+    /// What is on its screen, when this Mac has its window open: nothing else sends one.
+    @ViewBuilder private var picture: some View {
+        if let picture = rig.pictures[device.avd] {
+            let shape = RoundedRectangle(cornerRadius: 7), scale = min(104 / CGFloat(picture.height), 130 / CGFloat(picture.width))
+            Image(decorative: picture, scale: 1)
+                .resizable()
+                .frame(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.separator) }
+        } else {
+            RoundedRectangle(cornerRadius: 7).strokeBorder(.separator)
+                .overlay { Image(systemName: symbol).font(.title).foregroundStyle(.secondary) }
+                .frame(width: 78, height: 104)
+                .accessibilityHidden(true)
+        }
+    }
+
     private var icon: some View {
         Image(systemName: symbol)
             .font(device.state == .off ? .body : .title3)
@@ -69,16 +115,16 @@ struct DeviceRow: View {
     @ViewBuilder private var status: some View {
         switch device.state {
         case .booting:
-            let system = device.platform == .ios ? "iOS" : "Android"
+            let words = isInPanel ? "\(device.platform == .ios ? "iOS" : "Android") is booting" : "Booting"
             if let since = rig.startingSince[device.avd] {
-                Text("\(system) is booting · \(Text(since, style: .timer))").monospacedDigit()
+                Text("\(words) · \(Text(since, style: .timer))").monospacedDigit()
             } else {
-                Text("\(system) is booting")
+                Text(words)
             }
         case .stopping: Text("Stopping")
         case .running, .off:
             let memory = rig.memory(of: device.avd).map { Int64($0).formatted(.byteCount(style: .memory)) }
-            Text([device.system, memory].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
+            Text([isInPanel || memory == nil ? device.system : nil, memory].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
         }
     }
 
@@ -89,6 +135,8 @@ struct DeviceRow: View {
             if canStop { Button("Stop", action: stop).accessibilityLabel("Stop \(device.name)") }
         } else {
             HStack(spacing: 6) {
+                // At the edge the row lines up on: the right in the panel, the left under a name.
+                if !isInPanel { showOrHide }
                 if canStop {
                     // Only while the pointer is on the row; it is in the row's menu and the Device menu too.
                     Button("Stop", action: stop)
@@ -96,14 +144,18 @@ struct DeviceRow: View {
                         .accessibilityLabel("Stop \(device.name)")
                         .opacity(isPointedAt ? 1 : 0)
                 }
-                if rig.shown.contains(device.avd) {
-                    Button("Hide") { dismissWindow(id: "device", value: device.avd) }
-                        .help("Close its window. The device keeps running.")
-                        .accessibilityLabel("Hide \(device.name)")
-                } else {
-                    Button("Show", action: show).accessibilityLabel("Show \(device.name)")
-                }
+                if isInPanel { showOrHide }
             }
+        }
+    }
+
+    @ViewBuilder private var showOrHide: some View {
+        if rig.shown.contains(device.avd) {
+            Button("Hide") { dismissWindow(id: "device", value: device.avd) }
+                .help("Close its window. The device keeps running.")
+                .accessibilityLabel("Hide \(device.name)")
+        } else {
+            Button("Show", action: show).accessibilityLabel("Show \(device.name)")
         }
     }
 
@@ -129,6 +181,25 @@ struct DeviceRow: View {
     }
 }
 
+/// An app on its way to a device.
+struct InstallProgress: View {
+    let install: RigModel.Install
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("\(install.words) \(install.app)").lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                if let sent = install.sent {
+                    Text(sent, format: .percent.precision(.fractionLength(0))).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            if let sent = install.sent { DoneBar(done: sent) } else { WaitingBar() }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Blue words in the panel, a capsule in the window.
 private struct BootStyle: PrimitiveButtonStyle {
     let isLink: Bool
@@ -149,7 +220,7 @@ struct MessageCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(message.text, systemImage: message.asks ? "questionmark.circle" : "exclamationmark.triangle")
+            Label(message.text, systemImage: message.asks ? "questionmark.circle" : message.isGood ? "checkmark" : "exclamationmark.triangle")
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if message.asks {

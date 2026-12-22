@@ -49,11 +49,18 @@ struct DeviceMenu: View {
 
     /// The same as dropping the file on the window.
     private func pickApp(for model: DeviceModel) {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = (model.isIOS ? ["app", "zip"] : ["apk"]).compactMap { UTType(filenameExtension: $0) }
-        panel.message = "Choose an app to install on \(model.name)"
-        panel.prompt = "Install"
-        guard panel.runModal() == .OK, let file = panel.url else { return }
+        guard let device = model.device, let file = AppPicker.file(for: device) else { return }
         Task { await model.install([file]) }
+    }
+}
+
+enum AppPicker {
+    /// The app file the person chose for a device, or nil.
+    static func file(for device: RigDevice) -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = (device.platform == .ios ? ["app", "zip"] : ["apk"]).compactMap { UTType(filenameExtension: $0) }
+        panel.message = "Choose an app to install on \(device.name)"
+        panel.prompt = "Install"
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }
