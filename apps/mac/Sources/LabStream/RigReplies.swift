@@ -45,7 +45,11 @@ public struct RigActivity: Decodable, Sendable, Equatable {
 
     /// As Activity Monitor splits it: used is app, wired and compressed.
     public struct Memory: Decodable, Sendable, Equatable {
+        /// How hard macOS is working to find memory, which says more than how much is used.
+        public enum Pressure: String, Decodable, Sendable { case normal, warn, critical }
+
         public let totalBytes: Int
+        public let pressure: Pressure
         let appBytes, wiredBytes, compressedBytes: Int
         public var usedBytes: Int { appBytes + wiredBytes + compressedBytes }
     }

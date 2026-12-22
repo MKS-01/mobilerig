@@ -155,23 +155,51 @@ private struct MemoryBar: View {
             GeometryReader { space in
                 let whole = space.size.width / Double(max(memory.totalBytes, 1))
                 HStack(spacing: 2) {
-                    Rectangle().fill(.tint).frame(width: Double(ours) * whole)
-                    Rectangle().fill(.secondary).frame(width: Double(system) * whole)
+                    Rectangle().fill(colour).frame(width: Double(ours) * whole)
+                    Rectangle().fill(colour.opacity(0.45)).frame(width: Double(system) * whole)
                     Rectangle().fill(.quaternary)
                 }
             }
             .frame(height: 10)
             .clipShape(.rect(cornerRadius: 3))
             HStack(spacing: 14) {
-                key("Devices", .tint)
-                key("System", .secondary)
+                key("Devices", colour)
+                key("System", colour.opacity(0.45))
                 key("Free", .quaternary)
+                Spacer(minLength: 0)
+                Label("\(word) pressure", systemImage: symbol).labelStyle(.titleAndIcon).foregroundStyle(colour)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices")
+        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices, \(word) pressure")
+        .animation(.easeOut(duration: 0.2), value: memory.pressure)
+    }
+
+    /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.
+    private var colour: Legible {
+        switch memory.pressure {
+        case .normal: Legible(.teal)
+        case .warn: Legible(.yellow)
+        case .critical: Legible(.red)
+        }
+    }
+
+    private var word: String {
+        switch memory.pressure {
+        case .normal: "normal"
+        case .warn: "high"
+        case .critical: "critical"
+        }
+    }
+
+    private var symbol: String {
+        switch memory.pressure {
+        case .normal: "checkmark"
+        case .warn: "exclamationmark.triangle"
+        case .critical: "exclamationmark.octagon"
+        }
     }
 
     private func gigabytes(_ bytes: Int) -> Int { Int((Double(bytes) / 1_073_741_824).rounded()) }
