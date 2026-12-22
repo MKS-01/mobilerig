@@ -15,6 +15,7 @@ const state: Record<string, "running" | "off"> = {
   Pixel_9: "running",
 };
 const closed: string[] = [];
+let openMs = 0;
 const touched: string[] = [];
 const manager: DeviceManager = {
   list: async () =>
@@ -31,8 +32,9 @@ const manager: DeviceManager = {
     state[avd] = "off";
     return { ok: true, text: "" };
   },
-  open: async (avd) =>
-    state[avd] === "running"
+  open: async (avd) => {
+    await Bun.sleep(openMs);
+    return state[avd] === "running"
       ? {
           pictures: (async function* () {})(),
           logs: (async function* () {})(),
@@ -44,7 +46,8 @@ const manager: DeviceManager = {
           },
           close: () => void closed.push(avd),
         }
-      : null,
+      : null;
+  },
   install: async () => ({ ok: true, text: "" }),
 };
 
@@ -116,6 +119,19 @@ test("each viewer shows its own device, and a device nobody watches is closed", 
   await until(() => a.last("device")?.avd === null);
   a.ws.close();
   state.Pixel_8 = "running";
+});
+
+test("asking twice for a device that opens slowly does not close it", async () => {
+  openMs = 100;
+  closed.length = 0;
+  const a = await viewer(thunderboltPort);
+  a.select("Pixel_9");
+  a.select("Pixel_9");
+  await until(() => a.seen.filter((m) => m.avd === "Pixel_9").length === 2);
+  expect(closed).toEqual([]);
+  a.ws.close();
+  await until(() => closed.includes("Pixel_9"));
+  openMs = 0;
 });
 
 test("a Mac on Thunderbolt drives a shared device; one on the network watches", async () => {

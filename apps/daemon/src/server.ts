@@ -435,6 +435,9 @@ export function createDaemon(opts: DaemonOptions) {
       if (feed.viewers.size === 0) closeFeed(feed);
       return;
     }
+    // Two requests for one device can wait on the same open. The first one attached this viewer;
+    // detaching it again would close the feed, which has no other viewer.
+    if (feedOf(ws) === feed) return tellDevice(ws, avd);
     unwatch(ws);
     watch(ws, feed);
   }
