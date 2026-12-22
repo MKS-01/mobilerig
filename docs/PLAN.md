@@ -1,7 +1,7 @@
 # mac-mobile-lab plan
 
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
-and wireframes: https://claude.ai/artifact/RnzZK1eH5EbDKJEefmQTwa
+and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
 ## 2026-12-20 · Back, Home and Recents on the emulator
 

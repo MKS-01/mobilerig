@@ -45,4 +45,4 @@ movement.
 ## Reference
 
 The prototype screens (Pair, Devices, Builds) are on the plan canvas:
-https://claude.ai/artifact/RnzZK1eH5EbDKJEefmQTwa
+https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab

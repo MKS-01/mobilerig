@@ -4,7 +4,7 @@ Open-source (Apache-2.0) tool that turns a spare Mac (**the rig**) into an emula
 simulator and build machine, driven live from a browser on the main Mac
 (**the Mac**). Decisions and the roadmap are in `docs/PLAN.md`. The plan
 canvas (brief, architecture, wireframes) is at
-https://claude.ai/artifact/RnzZK1eH5EbDKJEefmQTwa.
+https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
 Status: **M0 in progress.** The emulator streams from the rig to Chrome and can be
 driven from it. `README.md` is the pitch and the setup steps; what is still to come (the roadmap)
