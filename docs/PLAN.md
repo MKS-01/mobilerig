@@ -154,6 +154,8 @@ The rig sends its last 20 audit entries, so the activity log shows no more than 
 Colours are checked by pixel (2026-12-23, the user saw they were off): a sidebar brightens coloured symbols, so
 green came out as `#00f96d` instead of `#30d158`. Symbols now opt out of that (`exactColour`), and buttons, links
 and bars use system blue like the icons, not the accent and link blues.
+The side list's icons are plain outlines, smaller than the system's own (too big, the user said), all in one
+width, and white on the selected row of the active window, where a blue icon would vanish.
 
 **Stopping (2026-12-23):** a device's window closes as soon as the rig accepts the stop, or when it sees the
 device being stopped from another Mac. An emulator that has not shut down after 30 s is killed, so it cannot

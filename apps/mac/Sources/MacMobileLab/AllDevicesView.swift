@@ -155,7 +155,25 @@ private struct Sidebar: View {
 
     private func item(_ name: String, _ symbol: String, _ colour: Color, _ page: AllDevicesView.Page, count: Int = 0) -> some View {
         // The tag goes last: a badge outside it hides it from the list, and the row can't be selected.
-        Label { Text(name) } icon: { Image(systemName: symbol).foregroundStyle(colour).exactColour() }.badge(count).tag(page)
+        Label { Text(name) } icon: { SidebarIcon(symbol: symbol, colour: colour) }.badge(count).tag(page)
+    }
+}
+
+private struct SidebarIcon: View {
+    let symbol: String
+    let colour: Color
+    @Environment(\.backgroundProminence) private var prominence
+    private var wide: Bool { symbol == "macmini" || symbol == "laptopcomputer" }
+
+    var body: some View {
+        // The selected row of the active window is filled with blue: white there, as in Apple's own sidebars.
+        Image(systemName: symbol)
+            .symbolRenderingMode(.monochrome)
+            // Smaller than a sidebar's own, and every one in the same width: the Macs are much wider than the phones.
+            .font(.system(size: wide ? 9.5 : 11))
+            .frame(width: 16)
+            .foregroundStyle(prominence == .increased ? .white : colour)
+            .exactColour()
     }
 }
 
@@ -283,6 +301,7 @@ private struct ActivityPage: View {
 
     /// By the device's name, not its id.
     private func target(of event: RigStatus.Event) -> String {
+        if event.action == "posture", event.target == "half" { return "half open" }
         guard let device = rig.devices.filter({ event.target.contains($0.avd) }).max(by: { $0.avd.count < $1.avd.count })
         else { return event.target }
         return event.target.replacing(device.avd, with: device.name)
@@ -294,8 +313,9 @@ private struct ActivityPage: View {
     }
 
     private static let words = [
-        "device.boot": "Boot", "device.stop": "Stop", "install": "Install app", "launch": "Open app", "stop": "Stop app",
-        "clear": "Clear app data", "uninstall": "Uninstall app", "openUrl": "Open link", "build.start": "Build",
+        "device.boot": "Boot", "device.stop": "Stop", "install": "Install app", "app.launch": "Open app",
+        "app.stop": "Stop app", "app.clear": "Clear app data", "app.uninstall": "Uninstall app", "openUrl": "Open link",
+        "rotate": "Rotate", "posture": "Fold", "build.start": "Build",
         "build.end": "Build ended", "build.cancel": "Stop build", "build.install": "Install build",
     ]
 }

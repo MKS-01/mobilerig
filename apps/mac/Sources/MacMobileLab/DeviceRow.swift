@@ -106,7 +106,8 @@ struct DeviceRow: View {
 
     private var icon: some View {
         Image(systemName: symbol)
-            .font(device.state == .off ? .body : .title3)
+            .symbolRenderingMode(.monochrome)
+            .font(device.state == .off ? .callout : .body)
             .foregroundStyle(tint)
             .exactColour()
             .frame(width: 24)
