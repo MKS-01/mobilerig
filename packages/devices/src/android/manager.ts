@@ -17,6 +17,8 @@ export interface AndroidOptions {
   box: number;
   /** How long a boot may take before it counts as failed. */
   bootTimeoutMs?: number;
+  /** How long an emulator may take to shut down before it is killed. */
+  stopTimeoutMs?: number;
 }
 
 const done = (text: string): ActionResult => ({ ok: true, text });
@@ -123,12 +125,19 @@ export function androidDevices(o: AndroidOptions): DeviceManager {
       const e = running(avd);
       if (!e || transient.get(avd) === "stopping") return fail(`${avd} is not running.`);
       transient.set(avd, "stopping");
-      const r = await adbRun(adb, serial(e), ["emu", "kill"]);
-      if (!r.ok) {
-        transient.delete(avd);
-        return r;
-      }
-      void waitFor(async () => !running(avd), 30_000).then(() => transient.delete(avd));
+      const gone = async () => running(avd)?.pid !== e.pid;
+      void (async () => {
+        const asked = await adbRun(adb, serial(e), ["emu", "kill"]).catch(() => fail(""));
+        const left = asked.ok && (await waitFor(gone, o.stopTimeoutMs ?? 30_000));
+        // One that hangs or no longer listens would keep its gigabytes until the rig restarts.
+        if (!left && e.pid && !(await gone())) {
+          console.error(`mmld: ${avd} did not shut down; killing it`);
+          process.kill(e.pid, "SIGKILL");
+          await waitFor(gone, 5000);
+        }
+      })()
+        .catch((err) => console.error(`mmld: stopping ${avd}: ${(err as Error).message}`))
+        .finally(() => transient.delete(avd));
       return done(`Stopping ${avd}.`);
     },
 

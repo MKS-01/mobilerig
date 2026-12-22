@@ -8,6 +8,7 @@ struct DeviceWindow: View {
     @State private var attempt = 0
     @State private var showsBar = false
     @State private var fitsTitle = false
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.colorSchemeContrast) private var contrast
 
     init(avd: String, rig: RigModel) {
@@ -71,7 +72,10 @@ struct DeviceWindow: View {
         .toolbar(removing: fitsTitle ? nil : .title)
         .task(id: attempt) { await model.run(on: display.sampleBufferRenderer) }
         .focusedSceneValue(model)
-        .onAppear { model.rig.windowOpened(model.avd) }
+        .onAppear {
+            let avd = model.avd
+            model.rig.windowOpened(avd) { dismissWindow(id: "device", value: avd) }
+        }
         .onDisappear { model.rig.windowClosed(model.avd) }
         // While there is no picture the rig's list says why.
         .task(id: model.isLive) { if !model.isLive { await model.rig.watch() } }

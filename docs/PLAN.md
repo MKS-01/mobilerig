@@ -120,6 +120,19 @@ Recents, then Rotate, Fold and Screenshot; what does not fit goes in the system'
 says "Boot", never "Start". All devices is a scrolling stack, not a `List`: on first launch the list cut
 every row to 24 points.
 
+**Stopping (2026-12-23):** a device's window closes as soon as the rig accepts the stop, or when it sees the
+device being stopped from another Mac. An emulator that has not shut down after 30 s is killed, so it cannot
+keep its memory, and a simulator can be stopped while it is still booting. If a device dies by itself the
+window stays and says so.
+
+**iPhone Duo folding: parked (2026-12-23).** `simctl` has no command for it. Xcode's device window sends an
+HID event (page 0xff61, usage 0x5b) holding a slider named `hinge-slider-control`, 0 to 180. We can send the
+same event to the simulator's `com.apple.coredevice.feature.remote.hid.vendordefined` service as
+`{messageType: "IndigoVendorDefinedEvent", payload: {usagePage, usage, version, data}}`. The service takes
+it, but the phone stays closed, and nothing found in iOS 27.1 names that slider: it may be meant for Apple's
+virtual machines. Next: how iOS itself gets the angle (`kIOHIDEventTypeHingeAngle`). The helper also has to
+follow the inner screen; it shows only the first one.
+
 **A3 · Builds and rig status.** Queue, live log, rebuild and install; memory, activity and linked Macs.
 *Done when* `samples/nitro-sample` builds and opens on a device without a terminal or a browser.
 

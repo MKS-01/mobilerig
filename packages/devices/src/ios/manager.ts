@@ -176,7 +176,9 @@ export function iosDevices(o: IosOptions): DeviceManager {
 
     async stop(id) {
       const s = await find(id);
-      if (!s || stateOf(s) !== "running") return fail(`${s?.name ?? id} is not running.`);
+      // One that is still booting holds its memory already, so it can be stopped too.
+      if (!s || !["running", "booting"].includes(stateOf(s)))
+        return fail(`${s?.name ?? id} is not running.`);
       transient.set(id, "stopping");
       settle(id, sim(["shutdown", s.udid]));
       return done(`Stopping ${s.name}.`);

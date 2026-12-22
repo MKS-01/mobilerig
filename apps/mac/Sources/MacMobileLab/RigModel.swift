@@ -44,6 +44,8 @@ final class RigModel {
     @ObservationIgnored private var link: RigLink?
     @ObservationIgnored private var logOf = (build: 0, next: 0)
     @ObservationIgnored private var watchers = 0
+    /// How to close each open device window.
+    @ObservationIgnored private var close: [String: () -> Void] = [:]
     @ObservationIgnored private var polling: Task<Void, Never>?
 
     init() { poll() }
@@ -108,6 +110,8 @@ final class RigModel {
             self.activity = now
             self.reach = reach
             isAnswering = true
+            // Stopped from another Mac or the browser.
+            for device in devices where device.state == .stopping { close[device.avd]?() }
             postures = postures.filter { device($0.key)?.state == .running }
             let starting = Set(devices.filter { $0.state == .booting }.map(\.avd))
             startingSince = startingSince.filter { starting.contains($0.key) }
@@ -126,7 +130,14 @@ final class RigModel {
         await act(on: avd) { try await $0.start(avd, confirmed: confirmed) }
     }
 
-    func stop(_ avd: String) async { await act(on: avd) { try await $0.stop(avd) } }
+    /// Its window goes as soon as the rig agrees; the rig shuts the device down on its own.
+    func stop(_ avd: String) async {
+        await act(on: avd) {
+            let reply = try await $0.stop(avd)
+            if reply.ok { close[avd]?() }
+            return reply
+        }
+    }
 
     private func act(on avd: String, _ action: (RigLink) async throws -> ActionReply) async {
         guard busy.insert(avd).inserted else { return }
@@ -179,12 +190,16 @@ final class RigModel {
 
     // MARK: Windows
 
-    func windowOpened(_ avd: String) {
+    func windowOpened(_ avd: String, close: @escaping () -> Void) {
         shown.insert(avd)
+        self.close[avd] = close
         remember(avd)
     }
 
-    func windowClosed(_ avd: String) { shown.remove(avd) }
+    func windowClosed(_ avd: String) {
+        shown.remove(avd)
+        close[avd] = nil
+    }
 
     private func remember(_ avd: String) {
         recent = Array(([avd] + recent.filter { $0 != avd }).prefix(8))

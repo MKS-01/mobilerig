@@ -193,7 +193,7 @@ No body, except `install`. Every answer is `{ "ok": boolean, "text": string ≤ 
 | Action | Does | Audited |
 |---|---|---|
 | `boot` | Starts the emulator or simulator headless, as `_mml`; answers at once, `state` shows `booting` until it is up | `device.boot` |
-| `stop` | Stops it; if it was on the stream, the stream shows nothing | `device.stop` |
+| `stop` | Stops it, also while it boots; if it was on the stream, the stream shows nothing. An emulator still up after 30 s is killed | `device.stop` |
 | `select` | The older way: shows a running device on every connected viewer, each getting a `device` message and a key frame. A viewer now chooses for itself with the stream's `select` message | no |
 | `install` | Body: one APK, or for iOS a zip holding one simulator `.app`. `Content-Length` required, at most 512 MiB, streamed to a private file, checked for the zip signature, installed with `adb install -r -t` or `simctl install`, then deleted | `install` |
 

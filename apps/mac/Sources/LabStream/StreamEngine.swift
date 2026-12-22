@@ -133,6 +133,10 @@ public actor StreamEngine {
         defer {
             ticker.cancel()
             publishTo.finish()
+            // SwiftUI can keep a closed window's state; its decoder and last picture go now.
+            dropDecoder()
+            shown = nil
+            renderer.flush(removingDisplayedImage: true) {}
         }
         while !Task.isCancelled {
             await connection()
