@@ -137,7 +137,15 @@ struct RigTab: View {
         .task { await rig.watchStatus() }
     }
 
-    private func row(_ name: String, _ value: String) -> some View {
+    private func row(_ name: String, _ value: String) -> some View { FactRow(name: name, value: value) }
+}
+
+/// A name, and what it is now.
+struct FactRow: View {
+    let name: String
+    let value: String
+
+    var body: some View {
         HStack {
             Text(name)
             Spacer()
@@ -164,7 +172,7 @@ struct MacRow: View {
     }
 }
 
-private struct MemoryBar: View {
+struct MemoryBar: View {
     let memory: RigActivity.Memory
     let devices: Int
     @Environment(\.colorScheme) private var scheme

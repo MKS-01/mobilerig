@@ -61,10 +61,15 @@ public struct RigDoor: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
+    /// As `packages/protocol` reads it back.
+    static func auditLine(_ action: String, _ target: String, ok: Bool) -> String {
+        let time = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true))
+        return "{\"t\":\"\(time)Z\",\"action\":\"\(action)\",\"target\":\"\(target)\",\"ok\":\(ok)}".replacing("ZZ", with: "Z")
+    }
+
     /// One line in the rig's audit log. Until _mml exists it waits in the owner's home; `RigTrust.pin` moves it.
     func audit(_ target: String, ok: Bool) async throws {
-        let time = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true))
-        let line = "{\"t\":\"\(time)Z\",\"action\":\"pair\",\"target\":\"\(target)\",\"ok\":\(ok)}\n".replacing("ZZ", with: "Z")
+        let line = Self.auditLine("pair", target, ok: ok) + "\n"
         let log = "\(RigTrust.asMml) sh -c 'umask 077; cat >> \(RigTrust.rigHome)/audit.log'"
         if home == .homeDirectory, try await Shell.script(log, input: line).ok { return }
         let folder = home.appending(path: ".mml"), file = folder.appending(path: "pair-audit.log")

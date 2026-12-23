@@ -102,6 +102,46 @@ final class SetupTests {
         #expect(RigSetup.servesNetwork(certificate: "", commands: byHand + " --lan"))
     }
 
+    @Test func `a reset removes only the named Mac and only the keys that pairing added`() async throws {
+        let rigHome = home.appending(path: "rig home"), peers = rigHome.appending(path: "peers")
+        try FileManager.default.createDirectory(at: peers, withIntermediateDirectories: true)
+        for name in ["mac-bravo", "mac-delta"] { try "cert".write(to: peers.appending(path: "\(name).crt"), atomically: true, encoding: .utf8) }
+        #expect(try await Shell.script(Reset.unpairScript(rigHome.path, names: ["mac-bravo"])).ok)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: peers.path) == ["mac-delta.crt"])
+        let log = try read("rig home/audit.log")
+        #expect(log.contains(#""action":"unpair","target":"mac-bravo","ok":true"#))
+
+        let mine = "ssh-ed25519 \(String(repeating: "A", count: 68))", other = "ssh-ed25519 \(String(repeating: "B+/", count: 23))"
+        let keys = "\(mine) mml-mac-bravo\n\(other) mml-mac-delta\n\(mine) added by hand\n"
+        for (only, left) in [(mine, "\(other) mml-mac-delta\n\(mine) added by hand\n"), (nil, "\(mine) added by hand\n")] {
+            try keys.write(to: file(".ssh/authorized_keys"), atomically: true, encoding: .utf8)
+            #expect(try await Shell.script(Reset.dropKeys(only, from: Shell.quoted(file(".ssh/authorized_keys").path))).ok)
+            #expect(try read(".ssh/authorized_keys") == left)
+        }
+    }
+
+    @Test func `the rig's own numbers are read as the server reads them`() throws {
+        let vmStat = """
+            Mach Virtual Memory Statistics: (page size of 16384 bytes)
+            Pages wired down:                          100.
+            Pages purgeable:                            10.
+            "Translation faults":                   123456.
+            Anonymous pages:                           210.
+            Pages occupied by compressor:               50.
+            """
+        let memory = try #require(HostStats.memory(vmStat: vmStat, pressure: "2\n", total: 1 << 36))
+        #expect(memory.usedBytes == (200 + 100 + 50) * 16384 && memory.pressure == .warn)
+        let processes = "4194304 /sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless -avd Pixel_8 -no-window\n  900 launchd_sim /x/launchd_bootstrap.plist\n  10 grep qemu-system -avd fake"
+        #expect(HostStats.devices(processes) == [.init(name: "Pixel 8", bytes: 4_294_967_296), .init(name: "1 iOS simulator", bytes: nil)])
+        let netstat = """
+            tcp4  0  0  10.0.0.1.7412   10.0.0.2.51000  ESTABLISHED
+            tcp4  0  0  10.0.0.1.7412   10.0.0.2.51001  ESTABLISHED
+            tcp4  0  0  10.0.0.1.7412   *.*             LISTEN
+            tcp4  0  0  10.0.0.1.52000  10.0.0.2.7412   ESTABLISHED
+            """
+        #expect(HostStats.connected(netstat, port: 7412) == 1)
+    }
+
     @Test func `a complaint shown on screen names no account, address or home folder`() {
         #expect(Shell.lastLine("alpha@10.0.0.1: Permission denied (publickey).") == "<address>: Permission denied (publickey).")
         #expect(Shell.lastLine("Warning\nalpha@rig-alpha: Permission denied for /Users\("/")alpha/key") == "rig-alpha: Permission denied for ~/key")

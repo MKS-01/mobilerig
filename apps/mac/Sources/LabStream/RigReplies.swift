@@ -51,6 +51,10 @@ public struct RigActivity: Decodable, Sendable, Equatable {
         public let totalBytes: Int
         public let pressure: Pressure
         let appBytes, wiredBytes, compressedBytes: Int
+        public init(totalBytes: Int, pressure: Pressure, appBytes: Int, wiredBytes: Int, compressedBytes: Int) {
+            (self.totalBytes, self.pressure) = (totalBytes, pressure)
+            (self.appBytes, self.wiredBytes, self.compressedBytes) = (appBytes, wiredBytes, compressedBytes)
+        }
         public var usedBytes: Int { appBytes + wiredBytes + compressedBytes }
     }
 

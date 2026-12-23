@@ -32,11 +32,22 @@ struct AllDevicesView: View {
                 switch page ?? .devices(.all) {
                 case .devices(let group): DevicesPage(rig: rig, group: group)
                 case .project(let name): ProjectPage(rig: rig, project: name, problem: $problem).id(name)
-                case .status: InfoPage { RigTab(rig: rig, showsMacs: false) }
+                case .status:
+                    InfoPage {
+                        RigTab(rig: rig, showsMacs: false)
+                        Divider()
+                        HStack {
+                            Text("Start again from the first page, on this Mac.").foregroundStyle(.secondary)
+                            Spacer()
+                            ResetButton(isRig: false)
+                        }
+                    }
                 case .activity: ActivityPage(rig: rig)
                 case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: $0.name, isThis: $0.name == rig.callsign) } }
                 }
             }
+            // An empty page is only as wide as its scroll bar, and the message over it would be cut off.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { RigTrouble(rig: rig) }
         }
         .navigationTitle((page ?? .devices(.all)).title)
@@ -193,10 +204,15 @@ private struct RigTrouble: View {
             }
             .background(.background)
         } else if rig.isAnswering == false {
-            ContentUnavailableView(
-                "\(rig.name) is not answering", systemImage: "network.slash",
-                description: Text("Check that it is awake and connected. This window keeps trying."))
-                .background(.background)
+            ContentUnavailableView {
+                Label("\(rig.name) is not answering", systemImage: "network.slash")
+            } description: {
+                Text("Check that it is awake and connected. This window keeps trying.")
+            } actions: {
+                Button("Set up…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).controlSize(.large)
+                ResetButton(isRig: false).controlSize(.large)
+            }
+            .background(.background)
         } else if rig.isAnswering == nil {
             ProgressView("Reaching \(rig.name)")
         }

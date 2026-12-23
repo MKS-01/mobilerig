@@ -208,7 +208,7 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
   passphrase is passed over; a full rig ends setup with Back, and a taken name is swapped for a free one;
   reconnect exhaustion is audited; SSH errors lose `user@`; stopping while a Mac is being let in says paired;
   any pinned rig is found; and the server lives in `/Library/Application Support/mac-mobile-lab/server`, where
-  only root can create it. Nothing has run on the rig yet.
+  only root can create it.
   **S1 to S5 are fixed too** (2026-12-23): a first run quit halfway is gone back to, with "Start over" as the
   way out; a rig that was set up opens on its own page and says when the cable is out; the rig's password row
   says when setup will end a server's network listening (the app's server is Thunderbolt only); FileVault and
@@ -219,6 +219,20 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
 - Next, in order: the root script on the rig, twice, with the user there for the password; a
   new pairing from the app; a restart of the rig; a simulator under launchd. The app installed on the Mac is older than these
   fixes.
+
+**First run on the real rig (2026-12-23):** the user set it up from the app. All six steps finished, launchd runs
+`mmld` as `_mml`, the Mac paired under its old name and an Android emulator booted. Not checked yet: the server
+after a restart of the rig, and an iOS simulator under launchd.
+
+**Reset and the rig's numbers (2026-12-23, asked for by the user after that run):**
+
+- **Reset… on both Macs** goes back to "Which Mac is this?". On the Mac it first takes itself off the rig (its
+  certificate and SSH key, audited); on the rig it removes every paired Mac. The tools, devices, build user and
+  accepted terms stay, so setting up again needs no password. Uninstalling is a different thing, not built.
+- **The rig's window and menu bar panel** show memory with macOS's pressure, processor load, what is running and
+  whether the Mac is linked (board 44). The rig holds no key to ask its own server, so the app reads `vm_stat`,
+  `ps` and `netstat` itself, splitting memory as `packages/devices/src/host.ts` does. "Pause the rig" is not built.
+- All devices no longer shows a blank page when the rig is silent, and no old window opens over a first run.
 
 **A6 · Remove the CLI and the viewer.** Decided (the user, 2026-12-23): both go completely, later, when the user says
 so. No new work goes into either until then. Settle first what agents and scripts use instead.

@@ -35,6 +35,7 @@ final class RigFirstRun {
     var isFinished = false
     var servesNetwork = false
     var isFileVaultOn = false
+    var stats: HostStats?
     /// Nil before it has been looked at.
     var xcode: RigSetup.Xcode?
 
@@ -83,6 +84,7 @@ final class RigFirstRun {
         // Not before the password: every refused sudo goes into the system's log.
         (done, macs, isServerUp) = (now, system || isFinished ? await RigSetup.pairedMacs() : [], await up)
         isCabled = await Bridge.state().isConnected
+        stats = await HostStats.now()
     }
 
     /// Where a cancelled pairing goes back to.
@@ -383,18 +385,20 @@ struct RigHome: View {
 
     var body: some View {
         SetupPage(title: RigFirstRun.name, words: "This Mac is the rig. It runs the devices and builds for your other Mac.", isCentred: false) {
-            VStack(alignment: .leading, spacing: 8) {
-                RigFacts(model: model)
-                if !model.isCabled {
-                    Label("The Thunderbolt cable is not connected.", systemImage: "cable.connector").padding(.top, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    RigFacts(model: model)
+                    if !model.isCabled {
+                        Label("The Thunderbolt cable is not connected.", systemImage: "cable.connector").padding(.top, 8)
+                    }
+                    if model.isFileVaultOn { FileVaultNote().padding(.top, 8) }
                 }
-                if model.isFileVaultOn { FileVaultNote().padding(.top, 8) }
+                .padding(.vertical, 18)
             }
-            .padding(.top, 20)
-            .frame(maxHeight: .infinity, alignment: .top)
         } buttons: {
             Button("Check every step again") { model.start(mayAsk: true) }.help("Also puts this app's copy of the rig server in place")
             Spacer()
+            ResetButton(isRig: true)
         }
     }
 }
@@ -466,7 +470,18 @@ struct RigFacts: View {
             }
             ForEach(model.macs, id: \.self) { mac in
                 Divider()
-                MacRow(name: mac, isThis: false).frame(minHeight: 44)
+                HStack(spacing: 12) {
+                    MacRow(name: mac, isThis: false)
+                    // With two, a connection can't be put to a name.
+                    if model.macs.count == 1, let connected = model.stats?.connected {
+                        if connected > 0 {
+                            Verdict(word: "linked", symbol: "checkmark", colour: .green).font(.subheadline)
+                        } else {
+                            Text("not connected").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(minHeight: 44)
             }
             if model.macs.count < RigTrust.maxMacs {
                 Divider()
@@ -486,7 +501,27 @@ struct RigFacts: View {
                 }
                 .frame(minHeight: 52)
             }
+            if let stats = model.stats { numbers(stats) }
         }
+    }
+
+    /// Memory, how busy it is and what is running, read on this Mac.
+    private func numbers(_ stats: HostStats) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            if let memory = stats.memory { MemoryBar(memory: memory, devices: stats.devices.compactMap(\.bytes).reduce(0, +)) }
+            FactRow(name: "Processor", value: stats.load.formatted(.percent.precision(.fractionLength(0))))
+            if model.macs.count > 1 { FactRow(name: "Macs connected now", value: "\(stats.connected) of \(model.macs.count)") }
+            if stats.devices.isEmpty {
+                FactRow(name: "Running", value: "no devices")
+            } else {
+                ForEach(stats.devices) { device in
+                    FactRow(name: device.name, value: device.bytes.map { $0.formatted(.byteCount(style: .memory)) } ?? "booted")
+                }
+            }
+        }
+        .monospacedDigit()
+        .padding(.top, 4)
     }
 }
 

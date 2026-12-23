@@ -19,6 +19,8 @@ struct MacMobileLabApp: App {
             .defaultSize(width: 1160, height: 760)
             .commands { DeviceCommands() }
             .defaultLaunchBehavior(role == .mac ? .presented : .suppressed)
+            // Before the first run is over, a window from last time would open over it.
+            .restorationBehavior(role == .mac ? .automatic : .disabled)
 
         Window("Set up", id: "setup") { SetupWindow(rig: rig, thisRig: thisRig, thisMac: thisMac, role: role == .rig ? .rig : thisMac.page == .finishing || thisMac.turnedAway != nil ? .mac : nil) }
             .windowStyle(.hiddenTitleBar)
@@ -63,6 +65,7 @@ struct MacMobileLabApp: App {
             Form {
                 Toggle("Show in the menu bar", isOn: $showsMenuBarIcon)
                 SetupButton()
+                ResetButton(isRig: savedRole == Role.rig.rawValue)
             }
                 .padding(20)
                 .frame(width: 320)
