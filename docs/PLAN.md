@@ -46,7 +46,7 @@ from a script, so the app's window during a boot is still to be seen.
 
 ## 2026-12-23 · Where it stands, and what is next
 
-The app sets up both Macs from nothing and both run it (branch `native-mac-app`, no pull request).
+The app sets up both Macs from nothing and both run it (merged to `main`, 2026-12-23).
 On the rig, launchd runs the app's copy of `mmld` as `_mml`. The app is the only client: `mml` and the
 browser viewer are removed (A6).
 

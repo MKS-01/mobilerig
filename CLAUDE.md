@@ -6,7 +6,7 @@ simulator and build machine, driven live from a native app on the main Mac
 canvas (brief, architecture, wireframes) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **pre-alpha, on branch `native-mac-app`, not merged:** `main` still has the CLI and its README.
+Status: **pre-alpha.**
 The Mac app sets up both Macs and is the only client: the `mml` CLI and the browser viewer were removed
 on 2026-12-23. `README.md` is the pitch and the setup steps; what is next is at the top of `docs/PLAN.md`.
 
