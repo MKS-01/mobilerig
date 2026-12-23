@@ -32,7 +32,7 @@ This session runs on the **Mac**. A command run here did not run on the rig.
   network and announces itself. A name another Mac holds is refused; the rig's certificate
   only gains addresses, and a pin that changes it says to re-pin the others. The Mac on the
   Thunderbolt drives a shared device; the rest watch.
-- SSH is for provisioning, deploys and `mml build`'s source copy (rsync as `_mml` into
+- SSH is for provisioning, deploys and the source copy `mml build` and the Mac app make (rsync as `_mml` into
   `/var/mml/projects`). Runtime traffic goes through `mmld`'s mutual TLS, never over SSH tunnels.
 
 ## A rig the Mac app set up

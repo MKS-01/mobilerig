@@ -23,15 +23,27 @@ struct ProjectPage: View {
                     HStack {
                         TabHeading("Builds").accessibilityAddTraits(.isHeader)
                         Spacer()
+                        if rig.sending == project {
+                            ProgressView().controlSize(.small)
+                            Text("Sending your changes").foregroundStyle(.secondary)
+                        } else if !rig.hasFolder(project) {
+                            Button("Choose Folder…") {
+                                guard let folder = AppPicker.projectFolder() else { return }
+                                Task { problem = await rig.add(folder, as: project) }
+                            }
+                            .buttonBorderShape(.capsule)
+                            .help("With the folder on this Mac, Build sends your latest changes first")
+                        }
                         Button("Build") {
                             chosen = nil
                             Task { problem = await rig.build(project) }
                         }
                         .buttonBorderShape(.capsule)
-                        .disabled(builds.contains(where: \.isGoing))
-                        .help("Build the copy \(rig.name) has. mml build sends your latest changes first.")
+                        .disabled(builds.contains(where: \.isGoing) || rig.sending != nil)
+                        .help(rig.folders[project] == nil ? "Build the copy \(rig.name) has" : "Send your latest changes to \(rig.name), then build them")
                     }
                     if let note { Text(note).foregroundStyle(.secondary) }
+                    if let left = rig.leftOut[project] { Text(left).foregroundStyle(.secondary) }
                     VStack(spacing: 0) {
                         ForEach(builds) { build in
                             Divider()

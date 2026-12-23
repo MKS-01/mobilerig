@@ -37,6 +37,12 @@ final class RigModel {
     private(set) var builds: [RigBuilds.Build] = []
     /// What the rig has the source of.
     private(set) var projects: [String] = []
+    /// Where each project is on this Mac, for those added here.
+    private(set) var folders = UserDefaults.standard.dictionary(forKey: "projectFolders") as? [String: String] ?? [:]
+    /// The project whose source is on its way to the rig.
+    private(set) var sending: String?
+    /// What the last send of a project left behind.
+    private(set) var leftOut: [String: String] = [:]
     /// The last lines of the build that is going.
     private(set) var log: [String] = []
     /// Small pictures of the devices with a window open, by device.
@@ -210,8 +216,52 @@ final class RigModel {
 
     func cancel(_ build: RigBuilds.Build) async { _ = try? await paired().cancel(build: build.id) }
 
-    /// Nil when it is queued, else why not.
+    func hasFolder(_ project: String) -> Bool {
+        folders[project].map { FileManager.default.fileExists(atPath: "\($0)/mml.toml") } ?? false
+    }
+
+    /// Sends a folder's source to the rig and remembers it. Nil when it is there, else why not.
+    /// `expected` is the project whose page asked: another's folder would overwrite that one.
+    func add(_ folder: URL, as expected: String? = nil) async -> String? {
+        do {
+            let project = try Project(folder: folder)
+            guard expected == nil || project.name == expected else {
+                return "That folder is \(project.name), not \(expected!). Nothing was sent."
+            }
+            try await send(project)
+            folders[project.name] = folder.path
+            UserDefaults.standard.set(folders, forKey: "projectFolders")
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    private func send(_ project: Project) async throws {
+        guard sending == nil else { throw Shell.Failure("\(sending!) is still being sent.") }
+        sending = project.name
+        defer { sending = nil }
+        // A copy under a running build would change the files it is reading.
+        let now = try await paired().builds()
+        guard !now.builds.contains(where: { $0.project == project.name && $0.isGoing }) else {
+            throw Shell.Failure("\(project.name) is being built. Wait for it, or stop it.")
+        }
+        let submodules = try await project.send(to: name)
+        leftOut[project.name] = submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", "))."
+        if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
+    }
+
+    /// Nil when it is queued, else why not. A project added here sends its latest changes first.
     func build(_ project: String) async -> String? {
+        if let folder = folders[project] {
+            do {
+                let found = try Project(folder: URL(filePath: folder))
+                guard found.name == project else { throw Shell.Failure("That folder now holds \(found.name). Add \(project)'s folder again.") }
+                try await send(found)
+            } catch {
+                return error.localizedDescription
+            }
+        }
         guard let reply = try? await paired().build(project) else { return "\(name) is not answering." }
         if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
         return reply.ok ? nil : reply.text

@@ -17,13 +17,13 @@ public enum Shell {
     }
 
     /// The most that is kept of what a tool prints.
-    private static let maxBytes = 1024 * 1024
+    public static let maxBytes = 1024 * 1024
 
     /// `heard` gets each piece of output as it comes. Cancelling the task ends the tool.
     @concurrent
     public static func run(
         _ tool: String, _ arguments: [String], input: String? = nil, in folder: String = "/tmp",
-        heard: (@Sendable (String) -> Void)? = nil
+        keep: Int = maxBytes, heard: (@Sendable (String) -> Void)? = nil
     ) async throws -> Result {
         let process = Process()
         process.executableURL = URL(filePath: tool)
@@ -41,12 +41,18 @@ public enum Shell {
         }
         try process.run()
         if let input {
-            try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
-            try? stdin.fileHandleForWriting.close()
+            let pipe = stdin.fileHandleForWriting
+            // A tool that stops early must fail this write, not end the app.
+            _ = fcntl(pipe.fileDescriptor, F_SETNOSIGPIPE, 1)
+            // Off this task: a long input would block here while the tool's own output fills up.
+            DispatchQueue.global().async {
+                try? pipe.write(contentsOf: Data(input.utf8))
+                try? pipe.close()
+            }
         }
         return await withTaskCancellationHandler {
-            async let printed = collect(out.fileHandleForReading, heard)
-            async let complained = collect(err.fileHandleForReading, heard)
+            async let printed = collect(out.fileHandleForReading, keep, heard)
+            async let complained = collect(err.fileHandleForReading, keep, heard)
             let (o, e) = await (printed, complained)
             var code: Int32 = -1
             for await status in ended { code = status }
@@ -56,7 +62,7 @@ public enum Shell {
         }
     }
 
-    private static func collect(_ pipe: FileHandle, _ heard: (@Sendable (String) -> Void)?) async -> String {
+    private static func collect(_ pipe: FileHandle, _ keep: Int, _ heard: (@Sendable (String) -> Void)?) async -> String {
         let pieces = AsyncStream<Data> { pieces in
             pipe.readabilityHandler = { pipe in
                 let data = pipe.availableData
@@ -71,7 +77,7 @@ public enum Shell {
         var all = Data()
         for await piece in pieces {
             heard?(String(decoding: piece, as: UTF8.self))
-            if all.count < maxBytes { all.append(piece) }
+            if all.count < keep { all.append(piece) }
         }
         return String(decoding: all, as: UTF8.self)
     }

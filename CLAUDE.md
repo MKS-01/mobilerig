@@ -47,7 +47,7 @@ apps/daemon/           mmld: Bun.serve, mTLS-only (rig)
 apps/mac/              the native Mac app (stage A1 in docs/PLAN.md): Swift package, macOS 26 or later, no TypeScript
   Sources/LabStream/   the pinned link to mmld, stream client, VideoToolbox decode, input mapping
   Sources/LabSetup/    the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup steps,
-                       reset, the kill switch and the rig's own numbers
+                       reset, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh        what the app runs as root on a rig, once; build-app.sh adds it, mmld and mml-helper to the .app
   Sources/MacMobileLab/ the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                        from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo

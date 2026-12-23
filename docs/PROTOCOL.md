@@ -212,7 +212,7 @@ real iPhone.
 ### Builds
 
 A build runs a project's own recipe (`mml.toml`) on the rig, as `_mml`. The source gets there
-outside this contract: `mml build` copies it with rsync over SSH to `/var/mml/projects/<name>`,
+outside this contract: `mml build` or the Mac app copies it with rsync over SSH to `/var/mml/projects/<name>`,
 and `mmld` neither checks nor audits that copy. Over the wire goes only the project's name, never
 a command or a path. Android debug builds only.
 

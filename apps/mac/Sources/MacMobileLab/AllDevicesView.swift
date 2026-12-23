@@ -1,3 +1,4 @@
+import LabSetup
 import LabStream
 import SwiftUI
 
@@ -55,6 +56,16 @@ struct AllDevicesView: View {
         .toolbar {
             // The subtitle says how it is linked; this only speaks up when it isn't.
             if rig.isAnswering != true { ToolbarItem { RigState(rig: rig).labelStyle(.titleAndIcon).padding(.horizontal, 8) } }
+            // The first send of a project has no page of its own yet.
+            if let sending = rig.sending {
+                ToolbarItem {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Sending \(sending)")
+                    }
+                    .padding(.horizontal, 8)
+                }
+            }
             ToolbarItemGroup {
                 Menu("Install an app", systemImage: "square.and.arrow.down") {
                     Section("Install an app file on") {
@@ -68,13 +79,14 @@ struct AllDevicesView: View {
                     Section("Build on \(rig.name)") {
                         ForEach(rig.projects, id: \.self) { project in Button(project) { build(project) } }
                     }
+                    Button("Add a Project…", systemImage: "folder.badge.plus") { addProject() }
                 }
                 .menuIndicator(.hidden)
-                .help("Build a project on the rig")
-                .disabled(rig.projects.isEmpty)
+                .help("Build a project on the rig, or add one")
+                .disabled(rig.isAnswering != true || rig.sending != nil)
             }
         }
-        .alert("The build did not start", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+        .alert("That did not work", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
         } message: {
             Text(problem ?? "")
         }
@@ -93,6 +105,14 @@ struct AllDevicesView: View {
         Task {
             let outcome = await rig.install([file], on: device.avd)
             rig.say(outcome.ok ? "\(outcome.text) on \(device.name)" : outcome.text, about: device.avd, isGood: outcome.ok)
+        }
+    }
+
+    private func addProject() {
+        guard let folder = AppPicker.projectFolder() else { return }
+        Task {
+            problem = await rig.add(folder)
+            if problem == nil, let added = try? Project(folder: folder).name { page = .project(added) }
         }
     }
 

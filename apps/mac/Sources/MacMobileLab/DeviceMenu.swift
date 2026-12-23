@@ -55,6 +55,15 @@ struct DeviceMenu: View {
 }
 
 enum AppPicker {
+    /// The project folder the person chose, or nil.
+    static func projectFolder() -> URL? {
+        let panel = NSOpenPanel()
+        (panel.canChooseDirectories, panel.canChooseFiles) = (true, false)
+        panel.message = "Choose a project's folder. It needs a mml.toml and a git repository."
+        panel.prompt = "Add"
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     /// The app file the person chose for a device, or nil.
     static func file(for device: RigDevice) -> URL? {
         let panel = NSOpenPanel()

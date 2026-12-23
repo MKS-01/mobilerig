@@ -35,7 +35,7 @@ These are known, so no need to report them. A way to get further than described 
 - A build runs your project's own scripts as the same user as `mmld`. They can read the rig's key
   and edit the audit log. Build only code you trust.
 - Every paired Mac can do everything: there are no per-Mac permissions yet.
-- `mml build` copies source to the rig over SSH, which `mmld` does not check or audit.
+- `mml build` or the Mac app copies source to the rig over SSH, which `mmld` does not check or audit.
 
 The reasoning is in the [decision log](docs/PLAN.md) and the wire contract in
 [PROTOCOL.md](docs/PROTOCOL.md).

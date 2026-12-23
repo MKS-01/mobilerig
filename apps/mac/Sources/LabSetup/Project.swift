@@ -1,0 +1,134 @@
+import Foundation
+
+/// A folder on this Mac that the rig builds. Sending it copies the source over pairing's SSH link.
+public struct Project: Sendable {
+    public let name: String
+    public let folder: URL
+
+    static let rigRoot = "/var/mml/projects"
+    /// Far past any real project's file list: a cut list would remove files on the rig.
+    private static let listLimit = 32 * 1024 * 1024
+
+    /// Only the name is read here: the rig checks the whole recipe before it runs anything.
+    public init(folder: URL) throws {
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            throw Shell.Failure("\(folder.lastPathComponent) is no longer where it was. Choose the folder again.")
+        }
+        guard let recipe = try? String(contentsOf: folder.appending(path: "mml.toml"), encoding: .utf8) else {
+            throw Shell.Failure("No mml.toml in \(folder.lastPathComponent). Add one to the project's root.")
+        }
+        guard let name = Self.name(inRecipe: recipe) else {
+            throw Shell.Failure("mml.toml needs a [project] name of letters, digits, - and _.")
+        }
+        (self.name, self.folder) = (name, folder)
+    }
+
+    /// The rig reads the file as TOML, so what is not really `[project] name` must not be taken for it.
+    static func name(inRecipe toml: String) -> String? {
+        var table = ""
+        var quote: String?
+        for raw in toml.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            // Inside a string over several lines, nothing is a header or a key.
+            if let open = quote {
+                if line.components(separatedBy: open).count % 2 == 0 { quote = nil }
+                continue
+            }
+            if let header = line.wholeMatch(of: /\[\s*([^\]]*?)\s*\]\s*(#.*)?/) {
+                table = String(header.1)
+                continue
+            }
+            if let found = line.wholeMatch(of: /(project\s*\.\s*)?name\s*=\s*["']([A-Za-z0-9][A-Za-z0-9_\-]{0,47})["']\s*(#.*)?/),
+                found.1 == nil ? table == "project" : table.isEmpty
+            {
+                return String(found.2)
+            }
+            quote = ["\"\"\"", "'''"].first { line.components(separatedBy: $0).count % 2 == 0 }
+        }
+        return nil
+    }
+
+    /// Signing keys never leave this Mac. Android's debug keystore is not a secret, and
+    /// local.properties names this Mac's SDK, which the rig does not have.
+    static func mayLeaveThisMac(_ path: String) -> Bool {
+        let name = String(path.split(separator: "/").last ?? Substring(path))
+        if name == "debug.keystore" { return true }
+        let secret = /.*\.(jks|keystore|bks|p12|pfx|p8|pk8|pem|key|mobileprovision)|\.env(\..*)?|(keystore|key|signing)\.properties/
+        return name.wholeMatch(of: secret.ignoresCase().dotMatchesNewlines()) == nil && name != "local.properties"
+    }
+
+    /// Tracked and untracked files git does not ignore, minus what must not be copied.
+    func files() async throws -> (sent: [String], submodules: [String]) {
+        // Projects usually ignore debug.keystore, yet a debug build signs with it.
+        let keys = try await git(["--others", "--ignored", "--", ":(glob)**/debug.keystore"])
+            .filter { !$0.contains(/(^|\/)(node_modules|build)\//) }
+        var seen: Set<String> = []
+        var sent: [String] = [], submodules: [String] = []
+        for path in try await git(["--cached", "--others"]) + keys where seen.insert(path).inserted {
+            // A deleted but still tracked file has nothing to send; a submodule shows as a folder.
+            let there = folder.appending(path: path).path
+            guard let item = try? FileManager.default.attributesOfItem(atPath: there) else { continue }
+            let type = item[.type] as? FileAttributeType
+            if type == .typeDirectory {
+                submodules.append(path.hasSuffix("/") ? String(path.dropLast()) : path)
+            } else if type == .typeSymbolicLink, !FileManager.default.fileExists(atPath: there) {
+                // openrsync gives up on a link to nothing, after the rig's old files are already gone.
+                continue
+            } else if Self.mayLeaveThisMac(path) {
+                sent.append(path)
+            }
+        }
+        return (sent, submodules)
+    }
+
+    private func git(_ arguments: [String]) async throws -> [String] {
+        let all = ["ls-files", "-z", "--exclude-standard"] + arguments
+        let result = try await Shell.run("/usr/bin/git", all, in: folder.path, keep: Self.listLimit)
+        guard result.ok else {
+            throw Shell.Failure("\(name) has to be a git repository: what is sent follows .gitignore. \(Shell.lastLine(result.err))")
+        }
+        guard result.out.utf8.count < Self.listLimit else { throw Shell.Failure("\(name) has too many files to send.") }
+        return result.out.split(separator: "\0").map(String.init)
+    }
+
+    /// Removes what the last send put there and this one does not, then records this one. It runs
+    /// before the copy: a file may have become a folder, or changed only the case of its name.
+    /// Only files we sent are removed, so node_modules and build folders on the rig stay, and
+    /// nothing is removed through a link. $1 is the project, $2 its list; the new list is stdin.
+    static let prune = #"""
+        cd "$1" && new=$(mktemp) && tr "\0" "\n" | LC_ALL=C sort > "$new" &&
+        if [ -f "$2" ]; then LC_ALL=C comm -23 "$2" "$new" | while IFS= read -r f; do
+          case "$f" in /*|..|../*|*/..|*/../*) continue;; esac
+          d=$f; while case $d in */*) true;; *) false;; esac; do d=${d%/*}; [ -L "$d" ] && continue 2; done
+          if [ -d "$f" ] && [ ! -L "$f" ]; then continue; fi
+          rm -f -- "$f"
+          d=$f; while case $d in */*) true;; *) false;; esac; do d=${d%/*}; rmdir -- "$d" 2>/dev/null || break; done
+        done; fi && mv "$new" "$2"
+        """#
+
+    /// Sends the source to the rig, into the build user's folder.
+    /// - Returns: the submodules, which are not sent.
+    @discardableResult
+    public func send(to rig: String) async throws -> [String] {
+        let found = try await files()
+        let list = found.sent.map { "\($0)\0" }.joined()
+        guard !list.isEmpty else { throw Shell.Failure("\(name) has no files to send.") }
+        let there = "\(Self.rigRoot)/\(name)"
+        // The build user can't read the owner's home, where an SSH command starts.
+        let asMml = "cd /tmp && \(RigTrust.asMml)"
+        let pruned = try await Shell.ssh(
+            rig, "\(asMml) mkdir -p \(Shell.quoted(there)) && \(RigTrust.asMml) sh -c \(Shell.quoted(Self.prune)) sh \(Shell.quoted(there)) \(Shell.quoted("\(there).files"))",
+            input: list)
+        guard pruned.ok else { throw Shell.Failure("\(rig) did not take \(name). \(Shell.lastLine(pruned.err))") }
+        let copied = try await Shell.run("/usr/bin/rsync", [
+            "-a",
+            // A folder that became a file or a link is replaced, whatever the rig left in it.
+            "--force", "--from0", "--files-from=-",
+            "--rsh=/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=5",
+            "--rsync-path=\(asMml) /opt/homebrew/bin/rsync",
+            "./", "\(rig):\(there)/",
+        ], input: list, in: folder.path)
+        guard copied.ok else { throw Shell.Failure("\(name) was not copied to \(rig). \(Shell.lastLine(copied.err))") }
+        return found.submodules
+    }
+}

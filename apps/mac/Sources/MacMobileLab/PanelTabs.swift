@@ -19,7 +19,7 @@ struct BuildsTab: View {
         let earlier = rig.builds.filter { !$0.isGoing }.prefix(4)
         VStack(alignment: .leading, spacing: 14) {
             if rig.builds.isEmpty {
-                Text("No builds yet. Run mml build in a project's folder.").foregroundStyle(.secondary)
+                Text("No builds yet. Add a project with the Build menu in All devices.").foregroundStyle(.secondary)
             }
             ForEach(going) { build in
                 VStack(spacing: 8) {

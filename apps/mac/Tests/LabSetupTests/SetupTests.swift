@@ -104,6 +104,40 @@ final class SetupTests {
         #expect(RigSetup.servesNetwork(certificate: "", commands: byHand + " --lan"))
     }
 
+    @Test func `sending a project keeps signing keys here, and removes only what an earlier send put there`() async throws {
+        let folder = home.appending(path: "app"), there = home.appending(path: "rig copy")
+        for (path, text) in [
+            ("mml.toml", "[project]\nname = \"field-notes\"\n"), (".gitignore", "ignored.txt\ndebug.keystore\n"), ("src/a b.kt", "a"),
+            (".env", "s"), ("app/Release.KEYSTORE", "s"), ("src/nl\nkey.pem", "s"), ("app/debug.keystore", "public"), ("local.properties", "s"), ("ignored.txt", "s"),
+        ] {
+            let file = folder.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+        let project = try Project(folder: folder)
+        #expect(project.name == "field-notes")
+        // Not a git repository yet: nothing may be sent without its ignore rules.
+        await #expect(throws: (any Error).self) { try await project.files() }
+        #expect(try await Shell.run("/usr/bin/git", ["init", "-q"], in: folder.path).ok)
+        try FileManager.default.createSymbolicLink(atPath: folder.appending(path: "dangling").path, withDestinationPath: "nowhere")
+        #expect(try await project.files().sent.sorted() == [".gitignore", "app/debug.keystore", "mml.toml", "src/a b.kt"])
+        #expect(Project.name(inRecipe: "x = \"\"\"\n[project]\nname = \"other\"\n\"\"\"\n[ project ]\nname = \"mine\"") == "mine")
+        #expect(Project.name(inRecipe: "[project]\nname = \"../x\"") == nil)
+
+        for path in ["src/old.kt", "node_modules/kept.js", "src/a.kt"] {
+            let file = there.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "x".write(to: file, atomically: true, encoding: .utf8)
+        }
+        let sent = home.appending(path: "rig copy.files")
+        try "src/a.kt\nsrc/old.kt\n".write(to: sent, atomically: true, encoding: .utf8)
+        let pruned = try await Shell.run("/bin/sh", ["-c", Project.prune, "sh", there.path, sent.path], input: "src/a.kt\0")
+        #expect(pruned.ok)
+        #expect(!FileManager.default.fileExists(atPath: there.appending(path: "src/old.kt").path))
+        #expect(FileManager.default.fileExists(atPath: there.appending(path: "src/a.kt").path))
+        #expect(FileManager.default.fileExists(atPath: there.appending(path: "node_modules/kept.js").path))
+    }
+
     @Test func `a reset removes only the named Mac and its keys, and fails when it cannot`() async throws {
         let rigHome = home.appending(path: "rig home"), peers = rigHome.appending(path: "peers")
         try FileManager.default.createDirectory(at: peers, withIntermediateDirectories: true)

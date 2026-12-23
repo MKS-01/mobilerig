@@ -21,8 +21,11 @@ On the rig, launchd runs the app's copy of `mmld` as `_mml`. `mml` and the brows
 
 1. [ ] **A6: remove the older code, and `mml` from both Macs** (the user's call, 2026-12-23: this comes first).
        Not yet possible, because the app does not do all of it:
-   - [ ] send a project's source to the rig. The app builds only the copy the rig already has; `mml build` is
-         the one way to send code.
+   - [x] send a project's source to the rig (2026-12-23). **Add a Project…** takes a folder, and Build sends
+         its latest changes first, the way `mml build` does: over pairing's SSH link into `_mml`'s folder, by
+         git's ignore rules, never signing keys or `.env`. Not a new `mmld` route: an upload would widen what
+         a paired connection can write. Tried once on the rig with a throwaway project, not yet from the app's
+         own buttons.
    - [ ] to decide: pairing over the local network is `mml` only. Build it in the app, or drop the option.
    - [ ] to decide: what agents and scripts use instead (nothing yet).
    - then delete `apps/cli`, `apps/viewer`, `packages/provision`, `packages/design-tokens` and `tests/e2e`, with
