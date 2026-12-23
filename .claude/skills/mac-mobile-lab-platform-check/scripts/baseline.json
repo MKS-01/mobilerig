@@ -1,0 +1,8 @@
+{
+  "macOS": "27.3",
+  "Xcode": "27.1 (27A9275)",
+  "CoreDevice": "651.13.5",
+  "CoreSimulator": "1174.9.2",
+  "adb": "37.0.3-16887417",
+  "Android emulator": "37.3.10"
+}
