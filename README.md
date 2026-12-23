@@ -54,9 +54,11 @@ make setup && make app              # builds apps/mac/dist/mac-mobile-lab.app
 **2. Put a copy on the spare Mac**, for example with AirDrop. The app is not notarised, so the first
 time macOS blocks it: allow it under System Settings › Privacy & Security.
 
-**3. Open it on both Macs.** Pick **The spare one** there and **The one I work on** on yours. The
-spare Mac asks for your password once, Google's Android terms and Remote Login. Then yours shows 6
-digits: type them on the spare one and confirm. The rest installs by itself.
+**3. Open it on both Macs.** Pick **The spare one** there and **The one I work on** on yours.
+
+- On the spare Mac, give your password once, accept Google's Android terms and turn on Remote Login.
+- Yours then shows 6 digits. Type them on the spare Mac, then confirm on yours.
+- The rest installs by itself, including a Pixel 8 emulator. Boot it and it opens in its own window.
 
 **Using an AI coding agent?** Open the clone in Claude Code and say "set up my rig". The
 [setup skill](.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and tell you the
