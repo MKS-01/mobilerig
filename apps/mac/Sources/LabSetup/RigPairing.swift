@@ -25,6 +25,8 @@ public actor RigPairing {
         var mac: PairMac?
         /// Set once both nonces have crossed.
         var code: String?
+        /// The last wrong code typed for this one.
+        var refused: String?
         var stall: Task<Void, Never>?
     }
 
@@ -92,7 +94,11 @@ public actor RigPairing {
     /// What the person typed.
     public func type(_ typed: String) async {
         guard let now = session, let mac = now.mac, let code = now.code, !isOver, accepting == nil else { return }
-        guard Pairing.same(typed.filter { !$0.isWhitespace }, code) else {
+        let typed = typed.filter { !$0.isWhitespace }
+        guard Pairing.same(typed, code) else {
+            // Sent twice, by a second press of Return, it is still one try.
+            guard typed != now.refused else { return }
+            session?.refused = typed
             wrong += 1
             refused(mac.name)
             guard wrong >= Pairing.tries else {

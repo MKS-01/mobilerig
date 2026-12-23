@@ -170,7 +170,9 @@ public struct RigSetup: Sendable {
         // Try again after a failure, or after a restart cut it short: the root script starts it again.
         switch await Self.toolsNow() {
         case .failed, .stopped: if mayAsk { try await prepareSystem() }
-        case .done, .going: break
+        // Something the root script made is gone: it is run again, which changes only that.
+        case .done: if mayAsk, !(await isSystemReady()) { try await prepareSystem() }
+        case .going: break
         }
         waiting: while true {
             switch await Self.toolsNow() {

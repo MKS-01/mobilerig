@@ -32,6 +32,9 @@ struct PairingTests {
         await door.pairing.type(wrong(code))
         #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 2, wasWrong: true))
         #expect(door.accepted.isEmpty)
+        // Return pressed again on the refused code costs nothing.
+        await door.pairing.type(wrong(code))
+        #expect(door.refused == ["mac-alpha"])
         await door.pairing.type("\(code.prefix(3)) \(code.suffix(3))")
         #expect(await peer.next() == "paired")
         #expect(await door.next() == .ended(.paired("mac-alpha")))
@@ -43,9 +46,9 @@ struct PairingTests {
     @Test func `three wrong codes close pairing and let nobody in`() async throws {
         let door = try await Door(rig, port: 47503)
         let session = try await MacPairing.start(at: "127.0.0.1", port: 47503, as: mac)
-        for _ in 0..<Pairing.tries {
+        for turn in 1...Pairing.tries {
             _ = await door.next()
-            await door.pairing.type(wrong(session.code))
+            await door.pairing.type(wrong(session.code, turn))
         }
         #expect(try await session.result().ok == false)
         #expect(await door.next() == .ended(.tooManyTries))
@@ -131,7 +134,10 @@ struct PairingTests {
         #expect(PairMessage(json: #"{"type":"pair.result","ok":true,"text":"\u001b[2J"}"#) == nil)
     }
 
-    private func wrong(_ code: String) -> String { code == "000000" ? "000001" : "000000" }
+    /// A code that is not this one, another for each `turn`.
+    private func wrong(_ code: String, _ turn: Int = 1) -> String {
+        String(format: "%06d", (Int(code)! + turn) % 1_000_000)
+    }
 
     /// Whether the rig says anything back.
     private func answers(port: Int, to message: String, origin: String? = nil) async -> Bool {

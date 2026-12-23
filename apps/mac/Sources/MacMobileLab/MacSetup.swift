@@ -38,7 +38,7 @@ final class MacSetup {
     @ObservationIgnored private let looks: Bool
 
     /// The rig that said yes but is not ready yet, so a restart of the app goes on with it.
-    private static let unfinished = "unfinishedRig"
+    static let unfinished = "unfinishedRig"
     init(looks: Bool = true) {
         self.looks = looks
         if looks, Role.saved == nil, let rig = UserDefaults.standard.string(forKey: Self.unfinished), Pairing.isCallsign(rig) {
@@ -128,6 +128,7 @@ final class MacSetup {
         guard following == nil else { return }
         following = Task {
             let isIn = await finish()
+            guard !Task.isCancelled else { return }
             following = nil
             UserDefaults.standard.removeObject(forKey: Self.unfinished)
             guard isIn else { return }
@@ -141,7 +142,7 @@ final class MacSetup {
     /// false when the rig will not take this Mac.
     private func finish() async -> Bool {
         var isPinned = false
-        while true {
+        while !Task.isCancelled {
             do {
                 if let now = try await RigSetup.progress(on: rigName) { steps = now }
                 if !isPinned, await RigSetup.canPin(on: rigName) {
@@ -156,6 +157,15 @@ final class MacSetup {
             if isPinned, let link = try? await RigLink.paired(with: rigName), (try? await link.devices()) != nil { return true }
             try? await Task.sleep(for: .seconds(2))
         }
+        return false
+    }
+
+    /// The way out of a setup that can't go on: the next launch does not return to it.
+    func abandon() {
+        following?.cancel()
+        following = nil
+        UserDefaults.standard.removeObject(forKey: Self.unfinished)
+        (steps, problem, page) = ([], nil, .looking)
     }
 }
 
@@ -259,6 +269,12 @@ struct MacSetupPages: View {
         } buttons: {
             VStack(spacing: 8) { StayToggles() }.fixedSize()
             Spacer()
+            if hasFailed || model.problem != nil {
+                Button("Start over") {
+                    model.abandon()
+                    back()
+                }
+            }
         }
     }
 

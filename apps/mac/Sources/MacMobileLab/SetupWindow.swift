@@ -3,17 +3,11 @@ import SwiftUI
 
 typealias SetupStep = RigSetup.Step
 
-/// What this Mac is, as picked on first launch.
-enum Role: String {
-    /// The one the person works on.
-    case mac
-    /// The spare one, which runs the devices.
-    case rig
-
-    /// Nil until the first run is over. A Mac that was paired before the app asked has its answer already.
+extension Role {
     static var saved: Role? {
-        if let role = UserDefaults.standard.string(forKey: "role").flatMap(Role.init) { return role }
-        return RigTrust().isPinned(RigModel.savedName) ? .mac : nil
+        resolve(
+            saved: UserDefaults.standard.string(forKey: "role"), unfinished: UserDefaults.standard.string(forKey: MacSetup.unfinished),
+            isPinned: RigTrust().isPinned(RigModel.savedName))
     }
 
     func save() { UserDefaults.standard.set(rawValue, forKey: "role") }

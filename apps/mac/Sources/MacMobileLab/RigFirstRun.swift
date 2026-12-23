@@ -27,7 +27,18 @@ final class RigFirstRun {
     var isAsking = false
     var macs: [String] = []
     var isServerUp = false
+    var isCabled = true
     var typed = ""
+    /// Set while pairing is being opened, so a second press does nothing.
+    var isOpening = false
+    /// Set up from start to finish once: what is wrong later is the cable or the server, not the setup.
+    var isFinished = false
+    var servesNetwork = false
+    var isFileVaultOn = false
+    /// Nil before it has been looked at.
+    var xcode: RigSetup.Xcode?
+
+    private static let finished = "rigFinished"
 
     /// The rig's name on its Macs.
     static let name = "rig-alpha"
@@ -37,11 +48,20 @@ final class RigFirstRun {
 
     /// Without looking, the pages can be drawn in any state.
     @ObservationIgnored private let looks: Bool
-    init(looks: Bool = true) { self.looks = looks }
+    init(looks: Bool = true) {
+        self.looks = looks
+        isFinished = looks && UserDefaults.standard.bool(forKey: Self.finished)
+    }
 
     /// Keeps looking: Remote Login is switched on in System Settings, not here.
     func watch() async {
-        while looks, !Task.isCancelled {
+        guard looks else { return }
+        if !isFinished { servesNetwork = await RigSetup.servesNetworkNow() }
+        var round = 0
+        while !Task.isCancelled {
+            // Asking Xcode is slow, and it changes rarely.
+            if round % 15 == 0 { (isFileVaultOn, xcode) = (await RigSetup.isFileVaultOn(), await RigSetup.xcodeNow()) }
+            round += 1
             await look()
             if page == nil {
                 // Paired and confirmed, but the steps did not finish: they go on from there.
@@ -60,11 +80,12 @@ final class RigFirstRun {
         if await login { now.insert(.login) }
         if !system, problem == nil, case .failed(let why) = await RigSetup.toolsNow() { problem = "\(why). Press Allow to try again." }
         // Not before the password: every refused sudo goes into the system's log.
-        (done, macs, isServerUp) = (now, system ? await RigSetup.pairedMacs() : [], await up)
+        (done, macs, isServerUp) = (now, system || isFinished ? await RigSetup.pairedMacs() : [], await up)
+        isCabled = await Bridge.state().isConnected
     }
 
     /// Where a cancelled pairing goes back to.
-    var rest: Page { !macs.isEmpty && isServerUp ? .home : .needs }
+    var rest: Page { isFinished || (!macs.isEmpty && isServerUp) ? .home : .needs }
 
     func prepareSystem() async {
         guard !isAsking else { return }
@@ -85,17 +106,22 @@ final class RigFirstRun {
     // MARK: Pairing
 
     func openPairing() async {
+        guard !isOpening else { return }
+        isOpening = true
         await stopPairing()
         problem = nil
         typed = ""
         RigSetup.forgetConfirmation()
         do {
             let pairing = try await RigDoor().open(as: Self.name)
-            self.pairing = pairing
+            (self.pairing, isOpening) = (pairing, false)
             let until = Date.now + Double(Pairing.window.components.seconds)
             page = .open(until: until)
             for await event in pairing.events { heard(event, until) }
-        } catch { page = .closed(title: "Pairing did not open", why: error.localizedDescription) }
+        } catch {
+            isOpening = false
+            page = .closed(title: "Pairing did not open", why: error.localizedDescription)
+        }
     }
 
     private func heard(_ event: RigPairing.Event, _ until: Date) {
@@ -143,6 +169,8 @@ final class RigFirstRun {
             let ok = await setup.run(mayAsk: mayAsk) { now in Task { @MainActor in self.steps = now } }
             steering = nil
             guard ok else { return }
+            (isFinished, servesNetwork) = (true, false)
+            UserDefaults.standard.set(true, forKey: Self.finished)
             await look()
             page = .home
         }
@@ -238,7 +266,13 @@ private struct RigNeeds: View {
             title: "Three things, then you can walk away", words: "Everything that needs you is on this page. The rest runs by itself.", isCentred: false
         ) {
             VStack(alignment: .leading, spacing: 0) {
-                need(.password, "lock", "Your Mac password", "Asked once, by macOS. It adds a separate user for devices and builds, sets the Thunderbolt address and keeps this Mac awake.", "done") {
+                need(
+                    .password, "lock", "Your Mac password",
+                    model.servesNetwork
+                        ? "This rig also serves your local network. Setup limits it to the Thunderbolt cable, so a Mac on Wi-Fi loses it."
+                        : "Asked once, by macOS. It adds a separate user for devices and builds, sets the Thunderbolt address and keeps this Mac awake.",
+                    "done"
+                ) {
                     Button("What it does") { showsScript = true }
                     if model.isAsking { ProgressView().controlSize(.small) } else { Button("Allow…") { Task { await model.prepareSystem() } } }
                 }
@@ -249,14 +283,13 @@ private struct RigNeeds: View {
                     Button("Turn on…") { openURL(URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension")!) }
                 }
                 Divider()
-                HStack {
+                VStack(alignment: .leading, spacing: 8) {
                     if let problem = model.problem {
                         Label(problem, systemImage: "exclamationmark.triangle").lineLimit(2)
                     } else {
-                        Text("Want iOS simulators too? Install Xcode any time.").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Get Xcode") { openURL(URL(string: "macappstore://apps.apple.com/app/id497799835")!) }
+                        XcodeNote(xcode: model.xcode)
                     }
+                    if model.isFileVaultOn { FileVaultNote() }
                 }
                 .padding(.top, 14)
             }
@@ -267,7 +300,7 @@ private struct RigNeeds: View {
             Button("Back", action: back)
             Spacer()
             if left > 0 { Text("\(left) left").foregroundStyle(.secondary) }
-            Button("Next: pair") { Task { await model.openPairing() } }.disabled(left > 0)
+            Button("Next: pair") { Task { await model.openPairing() } }.disabled(left > 0 || model.isOpening)
         }
         .sheet(isPresented: $showsScript) { ReadSheet(title: "What runs with your password", text: model.setup.systemScript, isCode: true) }
         .sheet(isPresented: $showsTerms) { TermsSheet(model: model) }
@@ -350,11 +383,50 @@ struct RigHome: View {
 
     var body: some View {
         SetupPage(title: RigFirstRun.name, words: "This Mac is the rig. It runs the devices and builds for your other Mac.", isCentred: false) {
-            RigFacts(model: model).padding(.top, 20).frame(maxHeight: .infinity, alignment: .top)
+            VStack(alignment: .leading, spacing: 8) {
+                RigFacts(model: model)
+                if !model.isCabled {
+                    Label("The Thunderbolt cable is not connected.", systemImage: "cable.connector").padding(.top, 8)
+                }
+                if model.isFileVaultOn { FileVaultNote().padding(.top, 8) }
+            }
+            .padding(.top, 20)
+            .frame(maxHeight: .infinity, alignment: .top)
         } buttons: {
             Button("Check every step again") { model.start(mayAsk: true) }.help("Also puts this app's copy of the rig server in place")
             Spacer()
         }
+    }
+}
+
+/// What iOS simulators still need, if anything. Android works without it.
+private struct XcodeNote: View {
+    let xcode: RigSetup.Xcode?
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        switch xcode {
+        case .missing?: line("Want iOS simulators too? Install Xcode any time.", "Get Xcode", "macappstore://apps.apple.com/app/id497799835")
+        case .unopened?: line("For iOS simulators, open Xcode once and accept its licence.", "Open Xcode", "file:///Applications/Xcode.app")
+        case .noSimulator?: line("For iOS simulators, add one in Xcode › Settings › Components.", "Open Xcode", "file:///Applications/Xcode.app")
+        case .ready?: Text("Xcode is ready for iOS simulators.").foregroundStyle(.secondary)
+        case nil: EmptyView()
+        }
+    }
+
+    private func line(_ words: String, _ button: String, _ link: String) -> some View {
+        HStack {
+            Text(words).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button(button) { openURL(URL(string: link)!) }.buttonBorderShape(.capsule)
+        }
+    }
+}
+
+private struct FileVaultNote: View {
+    var body: some View {
+        Label("FileVault is on: after a restart, unlock this Mac before your other Mac can use it.", systemImage: "lock.shield")
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -208,15 +208,15 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
   passphrase is passed over; a full rig ends setup with Back, and a taken name is swapped for a free one;
   reconnect exhaustion is audited; SSH errors lose `user@`; stopping while a Mac is being let in says paired;
   any pinned rig is found; and the server lives in `/Library/Application Support/mac-mobile-lab/server`, where
-  only root can create it. Nothing has run on the rig yet. Still open, with S1 to S5:
-  - S1: after a relaunch the Mac loses the steps, since pinning already makes `Role.saved` say `.mac`.
-  - S2: a finished rig falls back to the first pages when its cable or server is down at launch.
-  - S3: setup replaces a server that also listens on the local network (`--lan`), which cuts off a Mac on Wi-Fi.
-  - S4: FileVault, and Xcode's licence, first launch and iOS runtime, are neither checked nor mentioned.
-  - S5: "Next: pair" can be pressed twice, and Return sends a code already marked wrong, which costs a try.
+  only root can create it. Nothing has run on the rig yet.
+  **S1 to S5 are fixed too** (2026-12-23): a first run quit halfway is gone back to, with "Start over" as the
+  way out; a rig that was set up opens on its own page and says when the cable is out; the rig's password row
+  says when setup will end a server's network listening (the app's server is Thunderbolt only); FileVault and
+  Xcode's state are said; and one press opens pairing once, while a refused code sent again costs no try.
+  Still open:
   - To decide: pairing a second Mac restarts `mmld`, which stops a running build. Warn first?
   - Before several rigs (M4): a Mac has one name for all its rigs, so changing a taken one affects the others.
-- Next, in order: S1 to S5; the root script on the rig, twice, with the user there for the password; a
+- Next, in order: the root script on the rig, twice, with the user there for the password; a
   new pairing from the app; a restart of the rig; a simulator under launchd. The app installed on the Mac has the
   code as reviewed.
 

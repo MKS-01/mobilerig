@@ -88,6 +88,20 @@ final class SetupTests {
         #expect(try read("Application Support/mmld.js") == "server")
     }
 
+    @Test func `a first run that was quit halfway is gone back to`() {
+        #expect(Role.resolve(saved: nil, unfinished: "rig-alpha", isPinned: true) == nil)
+        #expect(Role.resolve(saved: "mac", unfinished: "rig-alpha", isPinned: true) == nil)
+        #expect(Role.resolve(saved: nil, unfinished: nil, isPinned: true) == .mac)
+        #expect(Role.resolve(saved: "rig", unfinished: "rig-alpha", isPinned: false) == .rig)
+    }
+
+    @Test func `a rig that serves the local network is noticed before setup replaces its server`() {
+        let byHand = "/opt/homebrew/bin/bun apps/daemon/src/index.ts --bind 10.0.0.1"
+        #expect(!RigSetup.servesNetwork(certificate: "IP:10.0.0.1", commands: byHand))
+        #expect(RigSetup.servesNetwork(certificate: "IP:10.0.0.1,IP:192.0.2.7", commands: ""))
+        #expect(RigSetup.servesNetwork(certificate: "", commands: byHand + " --lan"))
+    }
+
     @Test func `a complaint shown on screen names no account, address or home folder`() {
         #expect(Shell.lastLine("alpha@10.0.0.1: Permission denied (publickey).") == "<address>: Permission denied (publickey).")
         #expect(Shell.lastLine("Warning\nalpha@rig-alpha: Permission denied for /Users\("/")alpha/key") == "rig-alpha: Permission denied for ~/key")
