@@ -28,9 +28,9 @@
 Emulators and simulators take a lot of memory: a single iOS simulator can hold 8 to 12 GB.
 mac-mobile-lab moves them to a second Mac and shows each one in its own window on yours.
 
-- **Frees up your Mac.** Devices use the other machine's memory and CPU.
 - **All your devices in one place.** Emulators, simulators and an Android phone on the spare Mac's
-  USB, from the menu bar. Tap, type, rotate, take screenshots and read logs.
+  USB run there, not on your Mac, and open from the menu bar. Tap, type, rotate, take screenshots and
+  read logs.
 - **Your own phone, without a cable.** Pair an Android 11+ phone by QR code, straight to your Mac.
   It needs `adb` on your Mac (`brew install android-platform-tools`). Early: tried on one phone (a
   Galaxy S22); the delay over Wi-Fi is not measured.
@@ -62,7 +62,8 @@ time macOS blocks it: allow it under System Settings › Privacy & Security.
 
 - On the spare Mac, give your password once, accept Google's Android terms and turn on Remote Login.
 - Yours then shows 6 digits. Type them on the spare Mac, then confirm on yours.
-- The rest installs by itself, including a Pixel 8 emulator. Boot it and it opens in its own window.
+- The rest installs by itself, including a Pixel 8 emulator. Your Mac tells you when it is ready
+  (early), and the menu bar offers to boot it. It opens in its own window.
 
 **Only one Mac?** Choose **Use this Mac with your phone** on the first page: an Android phone on Wi-Fi
 works without a spare Mac.
@@ -70,6 +71,9 @@ works without a spare Mac.
 **Using an AI coding agent?** Open the clone in Claude Code and say "set up my rig". The
 [setup skill](.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and tell you the
 steps that need a person.
+
+**Updating:** pull, run `make app` again and replace the app on both Macs. Then, on the spare Mac,
+press **Check every step again** so its server is updated too.
 
 ## Build on the spare Mac
 
@@ -96,9 +100,9 @@ The commands can be anything your project builds with. `artifact` is where the A
 folder.
 
 **3. Press Build.** The app sends your latest changes, builds them on the spare Mac and shows the
-output. Press **Install** on a passed build to put it on a running Android device, or on your own phone over Wi-Fi.
-Files git ignores
-stay on your Mac, and so do signing keys; Android's throwaway `debug.keystore` does go.
+output. Press **Install** on a passed build to put it on a running Android device, or on your own
+phone over Wi-Fi. Files git ignores stay on your Mac, and so do signing keys; Android's throwaway
+`debug.keystore` does go.
 
 The first build is slow, since Gradle downloads what the project needs.
 
