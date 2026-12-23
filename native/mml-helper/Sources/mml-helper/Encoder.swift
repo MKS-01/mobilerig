@@ -65,6 +65,11 @@ final class Encoder {
         }
     }
 
+    /// Waits until every picture given so far has come out.
+    func drain() {
+        if let session { VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid) }
+    }
+
     private func rebuild(_ want: Shape) {
         if let session { VTCompressionSessionInvalidate(session) }
         session = nil
@@ -189,5 +194,31 @@ final class Encoder {
         var b: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &b)
         return b
+    }
+}
+
+extension Encoder.Packet {
+    /// scrcpy's 12-byte header, flags in the top bits and then a big-endian size, so mmld reads
+    /// every source with one parser.
+    var framed: Data {
+        var head = Data(count: 12)
+        func put(_ v: Int, at: Int) {
+            withUnsafeBytes(of: UInt32(v).bigEndian) { head.replaceSubrange(at..<at + 4, with: $0) }
+        }
+        switch self {
+        case .session(let w, let h):
+            head[0] = 0x80
+            put(w, at: 4)
+            put(h, at: 8)
+            return head
+        case .config(let data):
+            head[0] = 0x40
+            put(data.count, at: 8)
+            return head + data
+        case .frame(let data, let key):
+            head[0] = key ? 0x20 : 0
+            put(data.count, at: 8)
+            return head + data
+        }
     }
 }

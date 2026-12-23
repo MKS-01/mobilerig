@@ -4,10 +4,10 @@ export {
   type EncoderOptions,
   encoderArgs,
   ffmpegFrames,
-  rawRgbInput,
   testPatternInput,
 } from "./ffmpeg.ts";
 export { concat, type EncodedFrame, FlvToAnnexB } from "./flv.ts";
+export { helperFrames, type SizedFrame } from "./helper.ts";
 export { repeatWhenIdle } from "./idle.ts";
 export {
   SCRCPY_SHA256,
@@ -16,4 +16,3 @@ export {
   type ScrcpySession,
   ScrcpyVideo,
 } from "./scrcpy.ts";
-export { type EncoderFor, encodeSized, type SizedFrame } from "./sized.ts";

@@ -49,8 +49,8 @@ apps/mac/                 the Mac app: Swift package, macOS 26 or later
                           mml-helper to the .app
   Sources/MacMobileLab/   the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                           from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
-native/mml-helper/        Swift package: simulator screen, H.264 encoder, HID input, memory use. Private
-                          Apple APIs live only in its SimBridge target
+native/mml-helper/        Swift package: the H.264 encoder for emulators and simulators, simulator screen,
+                          HID input, memory use. Private Apple APIs live only in its SimBridge target
 design/app-icon/          the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/     NitroUI sample app + its mml.toml: the test fixture, not part of the tool
 scripts/                  check-private.sh

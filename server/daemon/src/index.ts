@@ -15,9 +15,8 @@ import {
 import { DEFAULT_MAX_MACS } from "@mml/security";
 import {
   encoderArgs,
-  encodeSized,
   ffmpegFrames,
-  rawRgbInput,
+  helperFrames,
   repeatWhenIdle,
   testPatternInput,
 } from "@mml/stream";
@@ -49,8 +48,8 @@ const { values } = parseArgs({
     },
     // macmon feeds the Activity page's CPU, GPU and power; absent means those parts stay empty.
     macmon: { type: "string", default: "/opt/homebrew/bin/macmon" },
-    // iOS simulators need Xcode and the Swift helper the app puts beside the server; without Xcode
-    // the rig lists none.
+    // The Swift helper the app puts beside the server encodes emulators, and shows iOS simulators,
+    // which also need Xcode: without it the rig lists none.
     "developer-dir": { type: "string", default: "/Applications/Xcode.app/Contents/Developer" },
     helper: {
       type: "string",
@@ -80,11 +79,9 @@ const pinnedPeers = peerFiles.map((f) => readFileSync(join(peersDir, f), "utf8")
 // 1600x720 turned) at under half the pixels.
 const EMU_BOX = 1600;
 
-/** Raw device pictures to H.264, repeating a still one: fast to flush the encoder, then at 2 fps. */
+/** Raw device pictures to H.264. A still one is repeated at 2 fps, for a Mac that fell behind. */
 const encode = (pictures: AsyncIterable<RawFrame>) =>
-  encodeSized(repeatWhenIdle(pictures, 100, 500), (w, h, raw) =>
-    ffmpegFrames(encoderArgs(rawRgbInput(w, h)), values.ffmpeg, raw),
-  );
+  helperFrames(values.helper, repeatWhenIdle(pictures, 500), EMU_BOX);
 
 // "emulator" means the rig's devices: AVDs, USB phones and, with Xcode, iOS simulators.
 // None runs until a viewer boots one.

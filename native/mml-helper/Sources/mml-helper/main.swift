@@ -1,5 +1,5 @@
-// Native side of mac-mobile-lab: a simulator's screen, input and usage. mmld runs it as a
-// subprocess; nothing links against it. Messages here never name a user, path or host.
+// Native side of mac-mobile-lab: a simulator's screen, input and usage, and the video encoder for
+// emulators. mmld runs it as a subprocess; nothing links against it. Messages here never name a user, path or host.
 import Foundation
 import SimBridge
 
@@ -47,8 +47,10 @@ case "sim" where args.count >= 3:
         let e = error as NSError
         die(e.domain == "mml" ? e.localizedDescription : "\(e.domain) error \(e.code)")
     }
+case "encode":
+    RawFrames.run(box: option("--box", 1600), bitrate: option("--bitrate", 8_000_000))
 case "usage":
     usage(Array(args.dropFirst(2)))
 default:
-    die("usage: mml-helper sim <udid> [--box n] [--bitrate n] | usage <udid>…")
+    die("usage: mml-helper sim <udid> [--box n] [--bitrate n] | encode [--box n] [--bitrate n] | usage <udid>…")
 }

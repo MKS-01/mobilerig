@@ -63,7 +63,22 @@ watches a shared device can no longer trigger. Its code is still there, and whet
 The TypeScript then moved into `server/` (`apps/daemon` to `server/daemon`, `packages/` to `server/packages/`), so
 the root reads as the Swift project it mostly is. Entries below use the old paths.
 
-**Small, any time:** colours are slightly off (BT.601 not declared in the stream); no test that the idle
+**Emulator screens are encoded by `mml-helper`** (the user's call), no longer piped through `ffmpeg`. A first
+piece of Swift in the server's video path; porting the rest of `mmld` is not decided. Done means: each picture
+comes out before the next goes in, also after a turn; the protocol and the app are unchanged; a rig without Xcode
+still shows Android devices. Measured on the Mac, synthetic 720×1600 pictures, the encoding step only:
+
+| From a picture going in to its video coming out | `ffmpeg` | `mml-helper` |
+| --- | --- | --- |
+| One change on a still screen (median of 20) | 307 ms | 15 ms |
+| Continuous movement (median of 120) | 89 ms | 10 ms |
+
+Not measured: glass to glass, the rig, a real emulator. Apple's low-latency encoder mode was tried and left out:
+the encoder's usual settings already hold nothing back, and that mode drops the periodic key frames. `ffmpeg` is
+still installed, for the test pattern only.
+
+**Small, any time:** take `ffmpeg` out of setup and the test pattern; look at emulator colours on a screen
+(they were slightly off through `ffmpeg`, and the BT.709 used now reads back exact); no test that the idle
 timer ends build daemons; the rig's time picker is blank for a value its list lacks; iPhone Duo folding (parked).
 
 ## 2026-12-23 · A native Mac app replaces the CLI and the browser viewer

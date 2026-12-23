@@ -71,58 +71,14 @@ export function testPatternInput(width = 720, height = 1600, fps = 60): string[]
 }
 
 /**
- * Raw RGB frames on stdin, one per write. Wall-clock timestamps and passthrough timing:
- * frames arrive only when the screen changes, and each must be encoded the moment it does.
- */
-export function rawRgbInput(width: number, height: number): string[] {
-  return [
-    "-use_wallclock_as_timestamps",
-    "1",
-    "-f",
-    "rawvideo",
-    "-pix_fmt",
-    "rgb24",
-    "-video_size",
-    `${width}x${height}`,
-    "-i",
-    "pipe:0",
-    "-fps_mode",
-    "passthrough",
-  ];
-}
-
-/**
- * Runs ffmpeg and yields encoded frames as they are written. Stops ffmpeg on return.
- * `input` feeds stdin (raw frames); omit it for sources ffmpeg reads itself.
+ * Runs ffmpeg and yields encoded frames as they are written. Stops ffmpeg on return. Only the
+ * test pattern comes this way: devices are encoded by mml-helper or by themselves.
  */
 export async function* ffmpegFrames(
   args: string[],
   ffmpeg = "ffmpeg",
-  input?: AsyncIterable<Uint8Array>,
 ): AsyncGenerator<EncodedFrame> {
-  const proc = Bun.spawn([ffmpeg, ...args], {
-    stdout: "pipe",
-    stderr: "inherit",
-    stdin: input ? "pipe" : "ignore",
-  });
-  if (input && proc.stdin) {
-    const sink = proc.stdin;
-    void (async () => {
-      try {
-        for await (const chunk of input) {
-          sink.write(chunk);
-          await sink.flush();
-        }
-      } catch (e) {
-        // Say why, or the stream just stops: closing stdin makes ffmpeg exit cleanly.
-        console.error(`ffmpeg input failed: ${(e as Error).message}`);
-      } finally {
-        try {
-          await sink.end();
-        } catch {}
-      }
-    })();
-  }
+  const proc = Bun.spawn([ffmpeg, ...args], { stdout: "pipe", stderr: "inherit", stdin: "ignore" });
   const flv = new FlvToAnnexB();
   try {
     for await (const chunk of proc.stdout) {

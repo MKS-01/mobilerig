@@ -22,7 +22,7 @@ final class Mirror {
         writeAll(Data([0x68, 0x32, 0x36, 0x34]))  // "h264"
         encoder = Encoder(box: box, bitrate: bitrate) { [out] packet in
             // Blocks when mmld falls behind, which makes the encoder skip pictures.
-            out.sync { writeAll(Mirror.frame(packet)) }
+            out.sync { writeAll(packet.framed) }
         }
     }
 
@@ -39,8 +39,7 @@ final class Mirror {
             },
             onDamage: { [weak self] in self?.mark() })
 
-        // A still screen repeats: five times fast, so the last change of a burst is never left
-        // in the encoder, then at 2 fps to spare the rig. Same rates as Android.
+        // A still screen repeats: five times fast, then at 2 fps to spare the rig.
         let idle = DispatchSource.makeTimerSource(queue: work)
         idle.schedule(deadline: .now() + 0.1, repeating: 0.05)
         idle.setEventHandler { [weak self] in
@@ -136,29 +135,6 @@ final class Mirror {
         case 2: return (1 - x, 1 - y)
         case 3: return (1 - y, x)
         default: return (x, y)
-        }
-    }
-
-    /// scrcpy's 12-byte header: flags in the top bits, then a big-endian size.
-    private static func frame(_ p: Encoder.Packet) -> Data {
-        var head = Data(count: 12)
-        func put(_ v: Int, at: Int) {
-            withUnsafeBytes(of: UInt32(v).bigEndian) { head.replaceSubrange(at..<at + 4, with: $0) }
-        }
-        switch p {
-        case .session(let w, let h):
-            head[0] = 0x80
-            put(w, at: 4)
-            put(h, at: 8)
-            return head
-        case .config(let data):
-            head[0] = 0x40
-            put(data.count, at: 8)
-            return head + data
-        case .frame(let data, let key):
-            head[0] = key ? 0x20 : 0
-            put(data.count, at: 8)
-            return head + data
         }
     }
 }
