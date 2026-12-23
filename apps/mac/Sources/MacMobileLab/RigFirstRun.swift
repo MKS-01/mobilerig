@@ -65,7 +65,8 @@ final class RigFirstRun {
             await look()
             if page == nil {
                 // Paired and confirmed, but the steps did not finish: they go on from there.
-                page = rest == .needs && RigSetup.isConfirmed() && done.count == 3 ? .working : rest
+                page = rest
+                if page == .needs, done.count == 3, RigSetup.isConfirmed() { start() }
             }
             try? await Task.sleep(for: .seconds(2))
         }
@@ -268,9 +269,8 @@ private struct RigNeeds: View {
             VStack(alignment: .leading, spacing: 0) {
                 need(
                     .password, "lock", "Your Mac password",
-                    model.servesNetwork
-                        ? "This rig also serves your local network. Setup limits it to the Thunderbolt cable, so a Mac on Wi-Fi loses it."
-                        : "Asked once, by macOS. It adds a separate user for devices and builds, sets the Thunderbolt address and keeps this Mac awake.",
+                    "Asked once, by macOS. It adds a separate user for devices and builds, sets the Thunderbolt address and keeps this Mac awake."
+                        + (model.servesNetwork ? " This rig also serves your local network: setup ends that, so a Mac on Wi-Fi loses it." : ""),
                     "done"
                 ) {
                     Button("What it does") { showsScript = true }

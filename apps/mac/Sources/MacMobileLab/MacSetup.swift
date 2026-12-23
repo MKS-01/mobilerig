@@ -144,7 +144,10 @@ final class MacSetup {
         var isPinned = false
         while !Task.isCancelled {
             do {
-                if let now = try await RigSetup.progress(on: rigName) { steps = now }
+                let now = try await RigSetup.progress(on: rigName)
+                // Given up while asking: nothing is written back.
+                if Task.isCancelled { break }
+                if let now { steps = now }
                 if !isPinned, await RigSetup.canPin(on: rigName) {
                     try await trust.pin(rigName)
                     isPinned = true
@@ -153,7 +156,7 @@ final class MacSetup {
             } catch let full as RigTrust.Full {
                 page = .turnedAway(full.localizedDescription)
                 return false
-            } catch { problem = error.localizedDescription }
+            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
             if isPinned, let link = try? await RigLink.paired(with: rigName), (try? await link.devices()) != nil { return true }
             try? await Task.sleep(for: .seconds(2))
         }
@@ -269,11 +272,10 @@ struct MacSetupPages: View {
         } buttons: {
             VStack(spacing: 8) { StayToggles() }.fixedSize()
             Spacer()
-            if hasFailed || model.problem != nil {
-                Button("Start over") {
-                    model.abandon()
-                    back()
-                }
+            // Always there: a rig that was quit or never started says nothing at all.
+            Button("Start over") {
+                model.abandon()
+                back()
             }
         }
     }

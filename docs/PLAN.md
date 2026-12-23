@@ -217,8 +217,8 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
   - To decide: pairing a second Mac restarts `mmld`, which stops a running build. Warn first?
   - Before several rigs (M4): a Mac has one name for all its rigs, so changing a taken one affects the others.
 - Next, in order: the root script on the rig, twice, with the user there for the password; a
-  new pairing from the app; a restart of the rig; a simulator under launchd. The app installed on the Mac has the
-  code as reviewed.
+  new pairing from the app; a restart of the rig; a simulator under launchd. The app installed on the Mac is older than these
+  fixes.
 
 **A6 · Remove the CLI and the viewer.** Decided (the user, 2026-12-23): both go completely, later, when the user says
 so. No new work goes into either until then. Settle first what agents and scripts use instead.

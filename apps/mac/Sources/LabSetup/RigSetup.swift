@@ -292,7 +292,9 @@ public struct RigSetup: Sendable {
     /// Whether the person has confirmed on the Mac.
     public static func isConfirmed() -> Bool { FileManager.default.fileExists(atPath: confirmedFile.path) }
     /// Before pairing opens: what an earlier pairing left says nothing about this one.
-    public static func forgetConfirmation() { try? FileManager.default.removeItem(at: confirmedFile) }
+    public static func forgetConfirmation() {
+        for file in [confirmedFile, progressFile] { try? FileManager.default.removeItem(at: file) }
+    }
 
     /// Run on the Mac: tells the rig that the person said yes.
     public static func confirm(on rig: String) async throws {
