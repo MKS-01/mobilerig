@@ -10,12 +10,15 @@ let package = Package(
         .target(name: "LabStream"),
         // The first run on both Macs: pairing, and turning a Mac into a rig. No windows in here either.
         .target(name: "LabSetup", dependencies: ["LabStream"]),
+        // An Android phone over Wi-Fi, straight to this Mac: pairing, screen and input. No windows in here.
+        .target(name: "LabPhone", dependencies: ["LabSetup", "LabStream"]),
         .executableTarget(
             name: "MacMobileLab",
-            dependencies: ["LabSetup", "LabStream"],
+            dependencies: ["LabPhone", "LabSetup", "LabStream"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "LabStreamTests", dependencies: ["LabStream"]),
         .testTarget(name: "LabSetupTests", dependencies: ["LabSetup"]),
+        .testTarget(name: "LabPhoneTests", dependencies: ["LabPhone"]),
     ]
 )

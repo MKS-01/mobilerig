@@ -29,8 +29,11 @@ Emulators and simulators take a lot of memory: a single iOS simulator can hold 8
 mac-mobile-lab moves them to a second Mac and shows each one in its own window on yours.
 
 - **Frees up your Mac.** Devices use the other machine's memory and CPU.
-- **All your devices in one place.** Emulators, simulators and an Android phone on USB, from the
-  menu bar. Tap, type, rotate, take screenshots and read logs.
+- **All your devices in one place.** Emulators, simulators and an Android phone on the spare Mac's
+  USB, from the menu bar. Tap, type, rotate, take screenshots and read logs.
+- **Your own phone, without a cable.** Pair an Android 11+ phone by QR code, straight to your Mac
+  It needs `adb` on your Mac (`brew install android-platform-tools`). Early: tried on one phone (a
+  Galaxy S22); the delay over Wi-Fi is not measured.
 - **Works with any framework.** Build as you do now and drop the `.apk` or zipped `.app` on a
   device's window, or let the spare Mac build your Android app (early).
 - **Stays local.** No cloud and no account. The two Macs talk over one Thunderbolt cable.

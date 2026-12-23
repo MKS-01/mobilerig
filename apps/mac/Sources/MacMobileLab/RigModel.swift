@@ -62,6 +62,9 @@ final class RigModel {
     /// Started or shown from this Mac, newest first.
     private(set) var recent = UserDefaults.standard.stringArray(forKey: "recentDevices") ?? []
 
+    /// This Mac's own Wi-Fi phones, which no rig is needed for.
+    let phones = PhonesModel()
+
     @ObservationIgnored private var link: RigLink?
     @ObservationIgnored private var logOf = (build: 0, next: 0)
     @ObservationIgnored private var watchers = 0
@@ -93,7 +96,7 @@ final class RigModel {
             .map(\.element)
     }
 
-    func device(_ avd: String) -> RigDevice? { devices.first { $0.avd == avd } }
+    func device(_ avd: String) -> RigDevice? { devices.first { $0.avd == avd } ?? phones.device(avd) }
 
     /// What the device's memory use is now, when the rig can tell.
     func memory(of avd: String) -> Int? { activity?.workloads.first { $0.id == avd }?.memBytes }
@@ -292,6 +295,17 @@ final class RigModel {
         guard let device = device(avd), device.state == .running else { return (false, "The device is not running") }
         let app = file.deletingPathExtension().lastPathComponent
         installs[avd] = Install(app: app)
+        if device.kind == .wifi {
+            defer { installs[avd] = nil }
+            do {
+                // An .apk is sent as it is, so nothing is made in the folder.
+                let apk = try await AppFile.ready(file, for: .android, in: .temporaryDirectory)
+                installs[avd]?.words = "Installing"
+                return await phones.install(apk, on: avd)
+            } catch {
+                return (false, error.localizedDescription)
+            }
+        }
         let folder = URL.temporaryDirectory.appending(path: "mml-install-\(UUID().uuidString)")
         defer {
             installs[avd] = nil

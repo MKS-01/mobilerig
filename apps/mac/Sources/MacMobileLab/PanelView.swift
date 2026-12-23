@@ -39,6 +39,11 @@ struct PanelView: View {
                 case .rig: RigTab(rig: rig)
                 }
             }
+            // Phones need no rig, so they are here also when it is away.
+            if rig.isAnswering != true || rig.problem != nil || tab == .devices {
+                Divider()
+                PhoneList(rig: rig, isInPanel: true)
+            }
         }
         .padding(16)
         .frame(width: 344)

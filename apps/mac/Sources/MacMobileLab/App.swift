@@ -1,3 +1,4 @@
+import LabPhone
 import LabSetup
 import LabStream
 import SwiftUI
@@ -28,6 +29,11 @@ struct MacMobileLabApp: App {
             .windowResizability(.contentSize)
             .windowBackgroundDragBehavior(.enabled)
             .defaultLaunchBehavior(role == .mac ? .suppressed : .presented)
+            .restorationBehavior(.disabled)
+
+        Window("Pair a phone", id: "phone") { PairPhoneView(rig: rig) }
+            .windowResizability(.contentSize)
+            .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
 
         WindowGroup("Device", id: "device", for: String.self) { $avd in
@@ -90,4 +96,24 @@ private struct SetupButton: View {
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// It lives on in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// A phone's `adb` processes would stay behind, so quitting ends them first, for 2 seconds at most.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard PhoneCleanup.isNeeded else { return .terminateNow }
+        var replied = false
+        let reply = {
+            guard !replied else { return }
+            replied = true
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        Task {
+            await PhoneCleanup.runAll()
+            reply()
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            reply()
+        }
+        return .terminateLater
+    }
 }

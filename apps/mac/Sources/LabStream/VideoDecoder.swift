@@ -4,13 +4,13 @@ import VideoToolbox
 
 /// One VideoToolbox session: H.264 in, pictures out in the order they went in.
 /// Used from one queue only (the engine's); a new picture size or profile needs a new one.
-final class VideoDecoder {
-    struct Failure: Error { let status: OSStatus }
+package final class VideoDecoder {
+    package struct Failure: Error { let status: OSStatus }
 
-    let format: CMVideoFormatDescription
+    package let format: CMVideoFormatDescription
     private let session: VTDecompressionSession
 
-    init(format: CMVideoFormatDescription) throws {
+    package init(format: CMVideoFormatDescription) throws {
         self.format = format
         var session: VTDecompressionSession?
         let status = VTDecompressionSessionCreate(
@@ -34,12 +34,12 @@ final class VideoDecoder {
 
     deinit { VTDecompressionSessionInvalidate(session) }
 
-    static func format(sps: Data, pps: Data) -> CMVideoFormatDescription? {
+    package static func format(sps: Data, pps: Data) -> CMVideoFormatDescription? {
         try? CMVideoFormatDescription(h264ParameterSets: [sps, pps], nalUnitHeaderLength: 4)
     }
 
     /// Returns at once; `output` runs later on VideoToolbox's thread, with nil if decoding failed.
-    func decode(_ unit: AccessUnit, output: @escaping @Sendable (CVPixelBuffer?) -> Void) throws {
+    package func decode(_ unit: AccessUnit, output: @escaping @Sendable (CVPixelBuffer?) -> Void) throws {
         let block = try CMBlockBuffer(length: unit.lengthPrefixed.count)
         try unit.lengthPrefixed.withUnsafeBytes { try block.replaceDataBytes(with: $0) }
         let sample = try CMSampleBuffer(

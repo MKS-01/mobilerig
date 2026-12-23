@@ -1,4 +1,5 @@
 import AVFoundation
+import LabPhone
 import LabStream
 import Observation
 import UniformTypeIdentifiers
@@ -10,7 +11,7 @@ final class DeviceModel {
     let rig: RigModel
     private(set) var stream = StreamSnapshot()
 
-    @ObservationIgnored private var engine: StreamEngine?
+    @ObservationIgnored private var engine: (any DeviceStream)?
 
     init(avd: String, rig: RigModel) {
         self.avd = avd
@@ -18,19 +19,27 @@ final class DeviceModel {
     }
 
     var device: RigDevice? { rig.device(avd) }
-    var name: String { device?.name ?? "Device" }
+    var name: String { device?.name ?? (isWireless ? "Phone" : "Device") }
     var isIOS: Bool { device?.platform == .ios }
+    /// A phone this Mac streams from itself. Known by its id, so it holds also while the phone is away.
+    var isWireless: Bool { avd.hasPrefix("wifi-") }
 
     var isLive: Bool { stream.status == .streaming }
     var canDrive: Bool { isLive && stream.mayDrive }
 
     /// Streams into the renderer until the task is cancelled.
     func run(on renderer: AVSampleBufferVideoRenderer) async {
-        // The rig model says why when this Mac isn't paired.
-        guard let link = try? await rig.paired() else { return }
         // Handed over: from here only the engine's queue touches it, which AVFoundation allows.
         nonisolated(unsafe) let renderer = renderer
-        let engine = StreamEngine(link: link, avd: avd, renderer: renderer)
+        let engine: any DeviceStream
+        if isWireless {
+            guard let adb = Adb.find() else { return }
+            engine = PhoneEngine(id: avd, adb: adb, renderer: renderer)
+        } else {
+            // The rig model says why when this Mac isn't paired.
+            guard let link = try? await rig.paired() else { return }
+            engine = StreamEngine(link: link, avd: avd, renderer: renderer)
+        }
         self.engine = engine
         defer { self.engine = nil }
         async let streaming: Void = engine.run()
@@ -41,7 +50,7 @@ final class DeviceModel {
     }
 
     /// A small one every few seconds, only while a list that shows them is open.
-    private func sharePictures(of engine: StreamEngine) async {
+    private func sharePictures(of engine: any DeviceStream) async {
         while !Task.isCancelled {
             if rig.showsPictures {
                 let picture = await engine.thumbnail(height: 208)
@@ -61,6 +70,7 @@ final class DeviceModel {
             switch event {
             case .restarted: log.clear()
             case .batch(let text): log.add(await LogEvent.lines(in: text))
+            case .lines(let lines): log.add(lines)
             }
         }
     }

@@ -21,7 +21,9 @@ shell on that Mac**. These are the promises to break:
   the code typed there.
 - `mmld` listens on a bridge interface (the Thunderbolt link) or loopback only, and refuses Wi-Fi and
   Ethernet addresses.
-- The Mac app connects only to the rig it was paired with, and opens no port on your Mac.
+- The Mac app connects to the rig it was paired with and, if you pair one, to your Android phone, and
+  opens no listening port itself. For a phone it runs your Mac's `adb`, which takes commands on
+  loopback only but listens for mDNS (UDP 5353) on your local network to find the phone.
 - adb and emulator ports stay on the rig's loopback.
 - Devices and builds run as a separate user, never as the owner or root.
 - Messages over the wire are checked for shape and size.
@@ -35,6 +37,11 @@ These are known, so no need to report them. A way to get further than described 
   and edit the audit log. Build only code you trust.
 - Every paired Mac can do everything: there are no per-Mac permissions yet.
 - The app copies a project's source to the rig over SSH, which `mmld` does not check or audit.
+- A phone on Wi-Fi is paired and reached by Android's own `adb`. The app lists every Wi-Fi phone that
+  `adb` is connected to, and any program on your Mac can use that connection. To end it, forget your
+  Mac under Wireless debugging on the phone. Nothing about a phone is written to the rig's audit log.
+- For a phone, the app downloads scrcpy-server from GitHub once and uses it only if its SHA-256
+  matches the one in the source.
 
 The reasoning is in the [decision log](docs/PLAN.md) and the wire contract in
 [PROTOCOL.md](docs/PROTOCOL.md).

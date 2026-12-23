@@ -16,9 +16,9 @@ public struct RigSetup: Sendable {
     /// The installer as the process list shows it.
     static let toolsCommand = "/bin/bash \(support)/tools.sh"
     /// The version and bytes that server/packages/stream/src/scrcpy.ts pins.
-    static let scrcpy = "5.1"
-    static let scrcpySum = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
-    private static let scrcpyURL = "https://github.com/Genymobile/scrcpy/releases/download/v\(scrcpy)/scrcpy-server-v\(scrcpy)"
+    package static let scrcpy = "5.1"
+    package static let scrcpySum = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
+    package static let scrcpyURL = "https://github.com/Genymobile/scrcpy/releases/download/v\(scrcpy)/scrcpy-server-v\(scrcpy)"
     static let port: UInt16 = 7412
 
     /// Where the app keeps system.sh, mmld.js and mml-helper.

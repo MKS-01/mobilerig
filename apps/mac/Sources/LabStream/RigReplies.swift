@@ -7,7 +7,7 @@ public enum Posture: String, Decodable, Sendable { case closed, half, open }
 public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public enum Platform: String, Decodable, Sendable { case android, ios }
     public enum State: String, Decodable, Sendable { case off, booting, running, stopping }
-    public enum Kind: String, Decodable, Sendable { case emulator, usb, simulator }
+    public enum Kind: String, Decodable, Sendable { case emulator, usb, simulator, wifi }
 
     public let avd: String
     public let name: String
@@ -22,8 +22,14 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public let postures: [Posture]?
 
     public var id: String { avd }
-    /// A real phone on the rig's USB: it is plugged in or not, never started.
-    public var isPhone: Bool { kind == .usb }
+    /// A real phone, on the rig's USB or this Mac's Wi-Fi: it is there or not, never started.
+    public var isPhone: Bool { kind == .usb || kind == .wifi }
+    /// A phone this Mac reaches itself; the rig knows nothing of it.
+    public init(phone id: String, name: String, api: Int?) {
+        (avd, self.name, platform, state, self.api, kind) = (id, name, .android, .running, api, .wifi)
+        (os, detail, postures) = (nil, nil, nil)
+    }
+
     /// "iOS 27.0" or "API 36".
     public var system: String { os ?? api.map { "API \($0)" } ?? "" }
 }

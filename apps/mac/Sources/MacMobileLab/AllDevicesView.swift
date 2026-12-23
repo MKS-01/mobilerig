@@ -7,7 +7,7 @@ struct AllDevicesView: View {
     enum Page: Hashable {
         case devices(DeviceGroup)
         case project(String)
-        case status, activity, macs
+        case status, activity, macs, phones
 
         var title: String {
             switch self {
@@ -17,6 +17,7 @@ struct AllDevicesView: View {
             case .status: "Status"
             case .activity: "Activity log"
             case .macs: "Macs"
+            case .phones: "Phones on Wi-Fi"
             }
         }
     }
@@ -44,12 +45,13 @@ struct AllDevicesView: View {
                         }
                     }
                 case .activity: ActivityPage(rig: rig)
+                case .phones: InfoPage { PhoneList(rig: rig) }
                 case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: $0.name, isThis: $0.name == rig.callsign) } }
                 }
             }
             // An empty page is only as wide as its scroll bar, and the message over it would be cut off.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay { RigTrouble(rig: rig) }
+            .overlay { if page != .phones { RigTrouble(rig: rig) } }
         }
         .navigationTitle((page ?? .devices(.all)).title)
         .navigationSubtitle([rig.name, rig.linkName].compactMap(\.self).joined(separator: " · "))
@@ -175,6 +177,7 @@ private struct Sidebar: View {
                 ForEach(DeviceGroup.allCases) { group in
                     item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.devices.count(where: group.holds))
                 }
+                item("Phones on Wi-Fi", "wifi", .green, .phones, count: rig.phones.phones.count)
             }
             if !rig.projects.isEmpty {
                 Section("Projects") {

@@ -10,6 +10,10 @@ public struct LogLine: Decodable, Sendable, Equatable {
         public static func < (a: Level, b: Level) -> Bool { a.rank < b.rank }
     }
 
+    package init(t: Double, level: Level, tag: String, pid: Int, msg: String) {
+        (self.t, self.level, self.tag, self.pid, self.msg) = (t, level, tag, pid, msg)
+    }
+
     /// Milliseconds since 1970, on the device's clock.
     let t: Double
     public let level: Level
@@ -25,6 +29,8 @@ public enum LogEvent: Sendable {
     /// The rig is about to send its last lines again, so what is shown would be there twice.
     case restarted
     case batch(String)
+    /// Lines this Mac read itself, from a phone on its Wi-Fi.
+    case lines([LogLine])
 
     static let maxLines = 200
     /// How mmld's messages begin; it writes the type first.

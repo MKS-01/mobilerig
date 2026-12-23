@@ -89,7 +89,7 @@ struct DeviceWindow: View {
         }
         .onDisappear { model.rig.windowClosed(model.avd) }
         // While there is no picture the rig's list says why.
-        .task(id: model.isLive) { if !model.isLive { await model.rig.watch() } }
+        .task(id: model.isLive) { if !model.isLive, !model.isWireless { await model.rig.watch() } }
         .navigationTitle(model.name)
         .navigationSubtitle(subtitle)
         .toolbar {
@@ -321,7 +321,9 @@ private struct EmptyScreen: View {
 
     var body: some View {
         Group {
-            if let problem = model.rig.problem {
+            if model.isWireless {
+                wireless
+            } else if let problem = model.rig.problem {
                 ContentUnavailableView {
                     Label("Can't connect to \(model.rig.name)", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
                 } description: {
@@ -358,6 +360,24 @@ private struct EmptyScreen: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .padding(12)
+    }
+
+    /// A phone on Wi-Fi: the rig's troubles are not its troubles.
+    @ViewBuilder private var wireless: some View {
+        switch model.stream.status {
+        case .streaming: EmptyView()
+        case .connecting: ProgressView("Reaching the phone")
+        case .waiting:
+            VStack(spacing: 12) {
+                ProgressView("Waiting for the first picture")
+                Text("Wake the phone if its screen is off.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+        case .lost(let reason):
+            ContentUnavailableView(
+                "The phone is not answering", systemImage: "wifi.slash",
+                description: Text(reason ?? "Check that Wireless debugging is on and it is on this Wi-Fi. This window keeps trying."))
+        }
     }
 
     @ViewBuilder private var notRunning: some View {

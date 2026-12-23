@@ -44,9 +44,20 @@ public struct StreamSnapshot: Sendable, Equatable {
     public init() {}
 }
 
+/// What a device's window streams from: the rig's devices, or a phone on this Mac's Wi-Fi.
+public protocol DeviceStream: Actor {
+    nonisolated var snapshots: AsyncStream<StreamSnapshot> { get }
+    nonisolated var logs: AsyncStream<LogEvent> { get }
+    /// Streams until the surrounding task is cancelled.
+    func run() async
+    nonisolated func send(_ message: ControlMessage)
+    func screenshot() -> CGImage?
+    func thumbnail(height: Int) async -> CGImage?
+}
+
 /// The stream path, off the main thread: socket, VideoToolbox, display layer. It starts at a key frame,
 /// drops when behind, never queues, and reconnects when no picture comes.
-public actor StreamEngine {
+public actor StreamEngine: DeviceStream {
     /// Frames inside the decoder past this mean we are behind: skip to the next key frame.
     private static let maxInFlight = 3
     /// On joining, the rig replays everything since its last key frame at once. That burst is
@@ -381,7 +392,7 @@ public actor StreamEngine {
         return await Self.shrink(picture, to: height)
     }
 
-    @concurrent private static func shrink(_ picture: sending CVPixelBuffer, to height: Int) async -> CGImage? {
+    @concurrent package static func shrink(_ picture: sending CVPixelBuffer, to height: Int) async -> CGImage? {
         var whole: CGImage?
         VTCreateCGImageFromCVPixelBuffer(picture, options: nil, imageOut: &whole)
         guard let whole, whole.height > 0 else { return nil }
@@ -395,7 +406,7 @@ public actor StreamEngine {
         return context.makeImage()
     }
 
-    private static func sample(showing picture: CVPixelBuffer) -> CMSampleBuffer? {
+    package static func sample(showing picture: CVPixelBuffer) -> CMSampleBuffer? {
         guard let format = try? CMVideoFormatDescription(imageBuffer: picture),
             let sample = try? CMSampleBuffer(
                 imageBuffer: picture, formatDescription: format,

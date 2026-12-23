@@ -22,12 +22,12 @@ struct VideoFrame {
 
 /// An access unit the way VideoToolbox takes it: parameter sets apart, and each NAL unit
 /// behind its length instead of a start code.
-struct AccessUnit {
-    private(set) var sps: Data?
-    private(set) var pps: Data?
-    private(set) var lengthPrefixed: [UInt8] = []
+package struct AccessUnit {
+    package private(set) var sps: Data?
+    package private(set) var pps: Data?
+    package private(set) var lengthPrefixed: [UInt8] = []
 
-    init(annexB: [UInt8]) {
+    package init(annexB: [UInt8]) {
         lengthPrefixed.reserveCapacity(annexB.count + 16)
         for nal in Self.nalUnits(in: annexB) {
             guard let header = nal.first else { continue }

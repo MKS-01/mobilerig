@@ -49,7 +49,7 @@ browser viewer are removed (A6).
    - the app should check `hello.protocol` before there is a version 2
 6. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
        native app**). The name goes first, before another rig is set up.
-7. [ ] After the native app: an Android phone by QR code, then real iPhones.
+7. [ ] Real devices, being built now (below): an Android phone by QR code, then real iPhones.
 
 **Done the same day** (the user's call): `mmld --lan`, `packages/link` and Bonjour are removed, so `mmld` takes
 only Thunderbolt and loopback addresses. So is the TypeScript pairing (`packages/security`,
@@ -82,6 +82,41 @@ still installed, for the test pattern only.
 **Small, any time:** take `ffmpeg` out of setup and the test pattern; look at emulator colours on a screen
 (they were slightly off through `ffmpeg`, and the BT.709 used now reads back exact); no test that the idle
 timer ends build daemons; the rig's time picker is blank for a value its list lacks; iPhone Duo folding (parked).
+
+## 2026-12-23 · Real devices now, Android first
+
+### Decided
+
+- **Real devices are built now**, ahead of what is left of the native app (the user's call). Supersedes "after the
+  native app" below and "simulators only until it is complete".
+- **An Android phone first, then real iPhones** (the user's call).
+- **The phone connects straight to the Mac you work on**, not through the rig (the user's call, as first proposed).
+- **`adb` may listen for mDNS on that Mac** (the user's call), the one exception to "never on a network
+  interface": QR pairing finds the phone that way, and no command is taken there. Not taken: discovery in the
+  app with `adb`'s own turned off, which is more work and does nothing when another tool started `adb`.
+
+### Steps
+
+1. [x] Pairing, no screens (`LabPhone`): the QR text, finding the phone that scanned, `adb pair` and `connect`.
+       The password goes on stdin, only an IPv4 address reaches `adb`, and a phone is called `wifi-<hash>`.
+       Tested against a stand-in `adb`. **Not tried with a phone.**
+2. [x] Mirroring and input: a scrcpy client in Swift (`PhoneEngine`) that feeds the device window, with keys,
+       rotate, screenshot, logs and `.apk` installs. Picture, touch, keys, logs, rotate and cleanup are tested
+       against a stand-in `adb` and scrcpy-server; a successful `.apk` install is not.
+3. [x] The screens: a pairing window with the QR code, and "Phones on Wi-Fi" in the panel and All devices.
+       **Built without mockups** (the user's call, "build everything first"), so their look is open to change.
+4. [ ] On a real phone: working on a Galaxy S22 with Android 16 (the user, 2026-12-23). That phone paired
+       but did not announce its connection until Wireless debugging was switched off and on. Still to check:
+       the delay over Wi-Fi, Wi-Fi dropping, the screen sleeping off the charger, and each control one by one.
+
+**Chosen while building, say if wrong:** the `adb` already on the Mac is used and none is shipped; it works
+with no rig paired; `scrcpy-server` is fetched once into Application Support and checked against the rig's
+pinned SHA-256; the list shows every Wi-Fi phone `adb` has, also one paired by another tool; phones have
+their own page and are not in the Android and Running counts.
+
+**Acceptance:** a code in the app pairs a phone on the same Wi-Fi; it is listed and opens in a device window;
+picture, touch, keys, the three buttons, rotate, screenshot and dropping an `.apk` work; its address and serial
+reach no screen or log of ours; it works with no rig paired.
 
 ## 2026-12-23 · A native Mac app replaces the CLI and the browser viewer
 

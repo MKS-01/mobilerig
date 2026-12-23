@@ -43,6 +43,8 @@ server/                   the TypeScript side, with its Bun files (package.json,
   packages/builds/        mml.toml parser, recipe runner
 apps/mac/                 the Mac app: Swift package, macOS 26 or later
   Sources/LabStream/      the pinned link to mmld, stream client, VideoToolbox decode, input mapping
+  Sources/LabPhone/       an Android phone over Wi-Fi with this Mac's adb: QR pairing, screen and input
+                          (scrcpy, the server file and version the rig pins)
   Sources/LabSetup/       the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                           steps, reset, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it, mmld and
@@ -95,17 +97,19 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     under the rules above, and only while pairing is open.
   - Builds and emulators run as the `_mml` standard user, never as the owner or root.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
-    loopback.
+    loopback. `adb` on your Mac, for a wireless phone, keeps its server on loopback: never `-a`. The one
+    exception: that `adb` listens for mDNS (UDP 5353) on the local network to find the phone, and takes no
+    commands there.
   - Every message is schema-validated with size limits; unknown types are rejected.
   - Signing keys live only in `_mml`'s keychain, are redacted from logs, and are never
     synced or committed.
   - Every privileged action (build, install, pair, unpair, secrets) is written to the
-    rig's audit log.
+    rig's audit log. A Wi-Fi phone never touches the rig, so pairing it and installing on it are not.
   - Memory is the device limit, enforced in `mmld` (warn past comfortable, refuse at the
     max), never by the viewer alone. `/v1/activity` names only mac-mobile-lab's own workloads.
 - **No personal details in logs or the repo.** Logs, the audit log, error messages and
   test output identify machines by callsign and key fingerprint (devices by AVD name or
-  `usb-<hash>`) only: never a phone serial, a username,
+  `usb-<hash>` or `wifi-<hash>`) only: never a phone serial, a username,
   real hostname, email, home-folder path or IP outside the bridge. Commits use the
   GitHub noreply address. `scripts/check-private.sh` (run by `make check` and the local
   pre-commit hook) blocks emails, home paths and keys; personal strings to block go in
@@ -115,8 +119,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - Keep tests lean: one test per behaviour or refusal, in the file that already covers
   that area. No case matrices, no tests of what the type checker or a schema already
   proves, no test per helper. Merge assertions into an existing test before adding one.
-- **Simulators only until the native app is complete.** Real iPhones (screen and input) come after it
-  (`docs/PLAN.md`, 2026-12-23). Don't propose `.ipa` or device signing.
+- **Real devices are being built** (`docs/PLAN.md`, 2026-12-23): an Android phone paired by QR code,
+  straight to the Mac you work on, then real iPhones. Don't propose `.ipa` or device signing.
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
 - Apple's system colours only, everywhere: no hue of our own (the user's call, 2026-12-23).
 - The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
