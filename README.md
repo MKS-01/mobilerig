@@ -9,7 +9,6 @@
 <p align="center">Your own Android phone and iPhone over Wi-Fi, with no USB cable. Emulators and simulators on a spare Mac, so yours keeps its memory. No cloud and no account.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-pre--alpha-0a0a0a?style=flat-square" alt="Pre-alpha">
   <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
   <img src="https://img.shields.io/badge/Swift-0a0a0a?style=flat-square&logo=swift&logoColor=white" alt="Swift">
   <img src="https://img.shields.io/badge/TypeScript-0a0a0a?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">

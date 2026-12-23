@@ -36,7 +36,7 @@ The README says why someone would use this, shows it, then gets them running (th
 2026-12-20 and 2026-12-24). Reference detail lives elsewhere. In this order:
 
 1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line, badge row, nav row. No
-   status note: the pre-alpha badge carries it.
+   status note and no pre-alpha badge (removed 2026-12-24): what is unproven says **Early** where it is described.
 2. **One picture, the poster**, and one line saying it is a simplified drawing, not a screenshot. No other
    product picture anywhere: the user found one per section ruined the page (2026-12-24).
 3. **What it does**: the problem in two or three sentences, then up to five benefits, each a few
