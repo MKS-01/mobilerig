@@ -25,6 +25,15 @@ enum DeviceGroup: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The same when only this Mac's phones can be listed.
+    var noneHere: String {
+        switch self {
+        case .all: "No phones on this Mac"
+        case .android: "No Android phone on this Mac"
+        case .ios: "No iPhone or iPad on this Mac"
+        }
+    }
+
     func holds(_ device: RigDevice) -> Bool {
         switch self {
         case .all: true
@@ -116,8 +125,8 @@ struct DevicesPage: View {
                 Divider()
                 if besideRigDevices {
                     HStack {
-                        Text("None yet. Pair one over Wi-Fi.").font(.subheadline).foregroundStyle(.secondary)
-                        Spacer()
+                        Text(NoPhones.line).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 16)
                         PairButtons()
                     }
                     .padding(.top, 10)
@@ -138,15 +147,20 @@ struct DevicesPage: View {
 
     @ViewBuilder private var none: some View {
         if !search.isEmpty {
-            EmptyState(title: "No match for “\(search)”", symbol: "magnifyingglass", line: group == .all ? "Check the spelling." : "Check the spelling, or look in All devices.") {
+            EmptyState(
+                title: "No match for “\(search)”", symbol: "magnifyingglass",
+                line: rig.isSpareAway ? "Only this Mac’s phones can be searched now." : group == .all ? "Check the spelling." : "Check the spelling, or look in All devices."
+            ) {
                 Button("Clear search") { search = "" }
             }
         } else if !rig.phones.hasLooked {
             ProgressView("Looking for phones").controlSize(.small)
         } else {
+            // While the spare Mac is away it may well have one: speak for this Mac only.
             EmptyState(
-                title: group.nothing, symbol: group.symbol,
-                line: rig.hasRig && !rig.isSpareAway ? "\(rig.title) lists none, and none is paired with this Mac." : "None is paired with this Mac."
+                title: rig.isSpareAway ? group.noneHere : group.nothing, symbol: group.symbol,
+                line: rig.isSpareAway ? "Only this Mac’s phones can be listed now."
+                    : rig.hasRig ? "\(rig.title) lists none, and none is paired with this Mac." : "None is paired with this Mac."
             ) {
                 Button("Show all devices") { show(.devices(.all)) }
             }

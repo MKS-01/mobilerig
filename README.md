@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/all-devices.png" alt="Design mockup of the All devices window: three running devices above a list of the ones that are off, each with its memory, and a meter showing room for one more.">
+  <img src="docs/media/all-devices.png" alt="Design mockup of the All devices window: three devices running on the spare Mac, then two of your own phones, then the ones that are off with their memory. The side list has All devices, Android, iOS, a project, a meter showing room for one more, Spare Mac and Settings.">
   <br><sub>Design mockup, not a screenshot.</sub>
 </p>
 

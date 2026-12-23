@@ -20,7 +20,8 @@ Code in `apps/mac/Sources/MacMobileLab/`. Build to the boards under **Now** on t
 beside the board before saying it matches.
 
 **Before you propose a design**, read the canvas's **Archive** section and the "Turned down" notes in
-`docs/PLAN.md`. Don't offer one of those again unless the user asks.
+`docs/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
+board and move the round's boards to **Archive**, titled built or turned down. Delete none.
 
 **Colour**
 
@@ -54,12 +55,20 @@ beside the board before saying it matches.
   system's linear progress bar.
 - A pane whose rows all arrive at once is a `ScrollView` with a stack, not a `List`, which cuts them to 24 points.
 - In a side list the `.tag` goes last. A `.badge` outside it hides the tag, and the row can't be selected.
+- The side list's foot (Spare Mac, Settings) is a second `List` stacked under the first. Not a `safeAreaInset`, which
+  draws no backdrop so rows show through, and not a `safeAreaBar`, which greys them. Its height follows
+  `sidebarRowSize`. A nil selection is a press on empty space: make the lists again, keep the page. Arrow keys don't
+  cross between the two; Tab does.
 
 **Empty and trouble states**
 
 - Every empty page in a window is an `EmptyState` (not the menu bar panel or the pairing window): a symbol, what is missing, one line on what to do, at most one grey button.
 - A spare Mac that is away never takes over a devices page: one banner, then this Mac's phones (`SpareAway.swift`).
   Nothing that removes the pairing is offered there.
+- While it is away, speak for this Mac only ("No iPhone on this Mac"): "none" about a list nobody can ask is
+  untrue, and nothing is installed from its old list.
+- Until it has first answered it is being reached, not away.
+- A state shown by itself is a shape and a colour (a check, a moon), never a coloured dot alone.
 
 **Windows and words**
 
@@ -70,5 +79,5 @@ beside the board before saying it matches.
 
 ## Reference
 
-The prototype screens (Pair, Devices, Builds) are on the plan canvas:
+The canvas, with the app as it is under **Now** and everything older under **Archive**:
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab

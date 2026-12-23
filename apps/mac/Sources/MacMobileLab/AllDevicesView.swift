@@ -186,7 +186,7 @@ struct AllDevicesView: View {
     }
 
     /// Everything an app file can be put on now.
-    private var takingApps: [RigDevice] { (rig.running + rig.phones.devices).filter { $0.state == .running } }
+    private var takingApps: [RigDevice] { rig.listed.filter { $0.state == .running } }
 
     private func install(on device: RigDevice) {
         guard let file = AppPicker.file(for: device) else { return }
@@ -216,42 +216,53 @@ private struct Sidebar: View {
     let rig: RigModel
     @Binding var page: AllDevicesView.Page?
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.sidebarRowSize) private var rowSize
+    /// A press on the empty part of a list clears its highlight while the page stays: the lists are made again.
+    @State private var cleared = 0
+
+    /// The two rows at the foot, by the icon size set in System Settings.
+    private var footHeight: CGFloat { (rowSize == .large ? 100 : 84) - (rig.hasRig ? 0 : 32) }
 
     var body: some View {
-        // Two lists share it. A nil is a press on the empty part of one.
-        let selection = Binding(get: { page }, set: { if let new = $0 { page = new } })
-        List(selection: selection) {
-            ForEach(DeviceGroup.allCases) { group in
-                item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.listed.count(where: group.holds))
-            }
-            if rig.hasRig, !rig.projects.isEmpty {
-                Section("Projects") {
-                    ForEach(rig.projects, id: \.self) { item($0, "shippingbox", .green, .project($0)) }
+        let selection = Binding(get: { page }, set: { if let new = $0 { page = new } else { cleared += 1 } })
+        // The foot is under the list, not over it: a safeAreaInset draws nothing behind, and rows showed through.
+        VStack(spacing: 0) {
+            List(selection: selection) {
+                ForEach(DeviceGroup.allCases) { group in
+                    item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.listed.count(where: group.holds))
+                }
+                if rig.hasRig, !rig.projects.isEmpty {
+                    Section("Projects") {
+                        ForEach(rig.projects, id: \.self) { item($0, "shippingbox", .green, .project($0)) }
+                    }
                 }
             }
+            .listStyle(.sidebar)
+            .id(cleared)
+            foot(selection)
         }
-        .listStyle(.sidebar)
         .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
-        // Not a safeAreaBar: it greys the rows in it.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 10) {
-                if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity).padding(.horizontal, 16) }
-                // The spare Mac and Settings stay at the foot, as a short list of their own.
-                List(selection: selection) {
-                    if rig.hasRig { SpareRow(rig: rig).tag(AllDevicesView.Page.spare) }
-                    item("Settings", "gearshape", .secondary, .settings)
-                }
-                .listStyle(.sidebar)
-                .scrollDisabled(true)
-                .scrollContentBackground(.hidden)
-                .frame(height: rig.hasRig ? 84 : 52)
-                if !rig.hasRig {
-                    Button("Set up a spare Mac…") { openWindow(id: "setup") }.buttonBorderShape(.capsule)
-                }
-                Text(AppVersion.short).font(.caption).foregroundStyle(.secondary).monospacedDigit().help(AppVersion.shown)
+    }
+
+    private func foot(_ selection: Binding<AllDevicesView.Page?>) -> some View {
+        VStack(spacing: 10) {
+            if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity).padding(.horizontal, 16) }
+            // The spare Mac and Settings, as a short list of their own. Arrow keys do not cross into it; Tab does.
+            List(selection: selection) {
+                if rig.hasRig { SpareRow(rig: rig).tag(AllDevicesView.Page.spare) }
+                item("Settings", "gearshape", .secondary, .settings)
             }
-            .padding(.bottom, 14)
+            .listStyle(.sidebar)
+            .scrollDisabled(true)
+            .scrollContentBackground(.hidden)
+            .frame(height: footHeight)
+            .id(cleared)
+            if !rig.hasRig {
+                Button("Set up a spare Mac…") { openWindow(id: "setup") }.buttonBorderShape(.capsule)
+            }
+            Text(AppVersion.short).font(.caption).foregroundStyle(.secondary).monospacedDigit().help(AppVersion.shown)
         }
+        .padding(.bottom, 14)
     }
 
     private func item(_ name: String, _ symbol: String, _ colour: Color, _ page: AllDevicesView.Page, count: Int = 0) -> some View {
