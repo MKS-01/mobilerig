@@ -5,8 +5,8 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 
 ## 2026-12-23 · What was missing from setup and the rig's panel
 
-The user's call: build what needs a rig first, the rest later. Built and tested in code, **not yet tried
-on a rig**.
+The user's call: build what needs a rig first, the rest later. Built, tested in code and installed on both
+Macs (2026-12-23); **none of it is tried by hand on the rig yet**.
 
 ### Decided
 
@@ -35,11 +35,14 @@ on a rig**.
 
 Not built: a name per rig, and a second Mac's own address on Thunderbolt.
 
-**"Not answering" while a simulator boots** (reported by the user, fixed, not yet tried on the rig). Measured
-on the rig booting an iPhone 17e: `/v1/hello` 1 to 6 ms and no ping lost, but `/v1/devices` and `/v1/activity`
+**"Not answering" while a simulator boots** (reported by the user, fixed, installed). Measured
+on the rig booting an iPhone 17e, before the fix: `/v1/hello` 1 to 6 ms and no ping lost, but `/v1/devices` and `/v1/activity`
 22 to 23 s, waiting on `simctl`, with the load at 93 on 10 cores. The app gave up after 4 s. Now `mmld` gives
 the last simulator list after 1 s while `simctl` is busy, and the app takes 30 s over those two requests;
-only `hello` decides that the rig is not answering.
+only `hello` decides that the rig is not answering. `mmld` itself also cut any request at 10 s (Bun's
+default), so those reads are now given 40. After, over two boots: the two requests took at most 13 s and
+then 6 s, `hello` at most 2.2 s, and the simulator was up in about 23 s. Measured with the app's requests
+from a script, so the app's window during a boot is still to be seen.
 
 ## 2026-12-23 · Where it stands, and what is next
 
