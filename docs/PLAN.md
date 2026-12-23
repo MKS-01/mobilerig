@@ -23,7 +23,8 @@ browser viewer are removed (A6).
 1. [x] **A6: the older code is gone** (2026-12-23). `apps/cli`, `apps/viewer`, `packages/provision`,
        `packages/design-tokens`, `tests/e2e`, `scripts/rig-bootstrap.sh` and the `mml build` source sync, with
        their docs and skills. `mmld` and the packages it imports stay in TypeScript. **Keep `~/.mml`** on each
-       Mac: it holds the keys the app pairs with. Settled first, both the user's call:
+       Mac: it holds the keys the app pairs with. The `mml` command and the old server copy are off both Macs.
+       Settled first, both the user's call:
    - the app sends a project's source to the rig. **Add a Project…** takes a folder, and Build sends its latest
      changes first: over pairing's SSH link into `_mml`'s folder, by git's ignore rules, never signing keys or
      `.env`. Not a new `mmld` route: an upload would widen what a paired connection can write. Tried once on the
