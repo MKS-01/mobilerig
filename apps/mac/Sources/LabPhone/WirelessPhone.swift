@@ -98,6 +98,12 @@ public enum Adb {
         return address
     }
 
+    /// Where a phone says it is now, by its id: the port changes when Wireless debugging is switched.
+    public static func address(of id: String, adb: String) async -> String? {
+        guard let services = try? await ask(adb, ["mdns", "services"]) else { return nil }
+        return PhonePairing.offers(in: services, type: "_adb-tls-connect._tcp").first { WirelessPhone.id(of: $0.name) == id }?.address
+    }
+
     public static func connect(_ address: String, adb: String) async {
         _ = try? await ask(adb, ["connect", address])
     }

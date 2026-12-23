@@ -116,6 +116,10 @@ window does. A phone's row has Disconnect (the app drops `adb`'s connection and 
 stays paired, since only the phone can forget a Mac) and then Connect. "Pair a phone" became a full button,
 also in the All devices toolbar, after the user found the grey text too small. **Not tried on a real device.**
 
+**The Mac you work on also works by itself** (the user, 2026-12-23): "Use this Mac with your phone" on the
+first page skips the rig; the panel and All devices then show only Wi-Fi phones, and a spare Mac can be set up
+later. Emulators, simulators and builds still need the rig.
+
 **Chosen while building, say if wrong:** the `adb` already on the Mac is used and none is shipped; it works
 with no rig paired; `scrcpy-server` is fetched once into Application Support and checked against the rig's
 pinned SHA-256; the list shows every Wi-Fi phone `adb` has, also one paired by another tool; phones have

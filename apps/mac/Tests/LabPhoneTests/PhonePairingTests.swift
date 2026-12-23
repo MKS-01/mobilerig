@@ -18,7 +18,7 @@ struct PhonePairingTests {
             adb-SERIAL-x\t_adb-tls-connect._tcp\t192.0.2.7:41000
             """, pair: "Successfully paired to 192.0.2.7:37000 [guid=adb-SERIAL-x]")
         // Told before it starts looking for the connection.
-        let phone = try await pairing.pair(adb: adb.path, every: .milliseconds(10)) {
+        let phone = try await pairing.pair(adb: adb.path, every: .milliseconds(10)) { _ in
             #expect(adb.arguments.last == "pair 192.0.2.7:37000")
         }
         #expect(phone.id.wholeMatch(of: /wifi-[0-9a-f]{8}/) != nil && !phone.id.contains("SERIAL"))

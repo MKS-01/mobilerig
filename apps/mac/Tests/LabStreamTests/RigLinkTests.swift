@@ -31,6 +31,11 @@ final class RigLinkTests {
 
     @Test func `only the pinned rig and a paired Mac get through, on TLS 1_3`() async throws {
         let port = 47412
+        let stored = home.appending(path: "builds/1")
+        try FileManager.default.createDirectory(at: stored, withIntermediateDirectories: true)
+        try Data(#"{"id":1,"project":"sample","status":"passed","queuedAt":1,"artifact":{"name":"app.apk","bytes":2}}"#.utf8)
+            .write(to: stored.appending(path: "build.json"))
+        try Data("PK".utf8).write(to: stored.appending(path: "app.apk"))
         let daemon = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../../../server/daemon/src/index.ts").standardizedFileURL.path
         try start("/usr/bin/env", "bun", daemon, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--ffmpeg", "/usr/bin/true")
@@ -38,14 +43,17 @@ final class RigLinkTests {
         let paired = try link(as: "alpha", pinning: "rig-alpha", port: port)
         try await untilUp { _ = try await paired.devices() }
         #expect(try await paired.status().peers.map(\.name) == ["alpha"])
-        #expect(try await paired.builds().builds.isEmpty)
+        #expect(try await paired.builds().builds.map(\.id) == [1])
         // Loopback is no Thunderbolt Bridge.
         #expect(try await !paired.reach().isThunderbolt)
         // An upload goes over the same pinned link, and the rig's refusal comes back in words.
         let apk = home.appending(path: "a.apk")
         try Data(repeating: 1, count: 300_000).write(to: apk)
         #expect(try await paired.install(apk, on: "none") { _ in }.ok == false)
-        await #expect(throws: URLError.self) { try await paired.download(build: 1, to: home.appending(path: "b.apk")) }
+        let fetched = home.appending(path: "b.apk")
+        try await paired.download(build: 1, to: fetched)
+        #expect(try Data(contentsOf: fetched) == Data("PK".utf8))
+        await #expect(throws: URLError.self) { try await paired.download(build: 2, to: home.appending(path: "c.apk")) }
         let socket = paired.streamSocket()
         socket.resume()
         try await socket.send(.string(ControlMessage.ping(id: 7).json))

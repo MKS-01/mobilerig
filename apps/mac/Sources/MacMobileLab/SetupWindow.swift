@@ -22,6 +22,8 @@ struct SetupWindow: View {
     let thisMac: MacSetup
     @State var role: Role?
     @State private var cable = Bridge.State()
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         Group {
@@ -42,11 +44,15 @@ struct SetupWindow: View {
             }
             .frame(height: 226)
         } buttons: {
-            Group {
+            VStack(spacing: 12) {
                 if cable.isConnected {
                     Verdict(word: "Another Mac is connected over Thunderbolt", symbol: "checkmark", colour: .green)
                 } else {
                     Label("Connect the two Macs with a Thunderbolt 4 cable", systemImage: "cable.connector").foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    Text("No spare Mac?").foregroundStyle(.secondary)
+                    Button("Use this Mac with your phone", action: useAlone).buttonBorderShape(.capsule)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -57,6 +63,15 @@ struct SetupWindow: View {
                 try? await Task.sleep(for: .seconds(2))
             }
         }
+    }
+
+    /// An Android phone on Wi-Fi needs no rig. One can still be set up later, from Settings or the panel.
+    private func useAlone() {
+        UserDefaults.standard.removeObject(forKey: MacSetup.unfinished)
+        Role.mac.save()
+        openWindow(id: "all")
+        openWindow(id: "phone")
+        dismissWindow(id: "setup")
     }
 }
 

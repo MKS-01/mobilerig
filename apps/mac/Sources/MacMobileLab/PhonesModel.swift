@@ -18,30 +18,35 @@ final class PhonesModel {
         case failed(String)
     }
 
+    /// A phone switched off here: still paired, and left alone until Connect. No serial or address in it.
+    struct Off: Codable, Equatable {
+        let id: String
+        let name: String
+        let api: Int?
+    }
+
     private(set) var phones: [WirelessPhone] = []
-    /// Switched off here: still paired, and left alone until Connect is pressed.
-    private(set) var disconnected: [WirelessPhone] = []
+    private(set) var disconnected: [Off] = UserDefaults.standard.data(forKey: "phonesOff")
+        .flatMap { try? JSONDecoder().decode([Off].self, from: $0) } ?? []
+    {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(disconnected), forKey: "phonesOff") }
+    }
     private(set) var pairing = Pairing.idle
 
     /// Nothing runs adb on a Mac whose owner never asked for a phone.
     @ObservationIgnored private var isWanted = UserDefaults.standard.bool(forKey: "usesPhones")
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var watchers = 0
-    /// Their ids, which hold no serial, so this can be kept.
-    @ObservationIgnored private var off = Set(UserDefaults.standard.stringArray(forKey: "disconnectedPhones") ?? []) {
-        didSet { UserDefaults.standard.set(off.sorted(), forKey: "disconnectedPhones") }
-    }
+    /// All that adb has, so none is asked for its name twice.
+    @ObservationIgnored private var seen: [WirelessPhone] = []
     /// Addresses to come back by, in memory only.
     @ObservationIgnored private var addresses: [String: String] = [:]
 
     var devices: [RigDevice] {
-        phones.map { Self.device($0) } + disconnected.map { Self.device($0, isConnected: false) }
+        phones.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api) }
+            + disconnected.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api, isConnected: false) }
     }
     func device(_ id: String) -> RigDevice? { devices.first { $0.avd == id } }
-
-    private static func device(_ phone: WirelessPhone, isConnected: Bool = true) -> RigDevice {
-        RigDevice(phone: phone.id, name: phone.name, api: phone.api, isConnected: isConnected)
-    }
 
     init() { if isWanted { poll() } }
 
@@ -72,33 +77,36 @@ final class PhonesModel {
     }
 
     private func refresh() async {
-        guard let adb = Adb.find(), let found = try? await Adb.phones(adb, known: phones + disconnected), !Task.isCancelled
-        else { return }
-        let on = found.filter { !off.contains($0.id) }
+        guard let adb = Adb.find(), let found = try? await Adb.phones(adb, known: seen), !Task.isCancelled else { return }
+        seen = found
+        // adb may take a switched-off one back by itself; the app still leaves it alone.
+        let on = found.filter { phone in !disconnected.contains { $0.id == phone.id } }
         if on != phones { phones = on }
-        // One that was off when the app started shows once adb has it again.
-        let new = found.filter { phone in off.contains(phone.id) && !disconnected.contains { $0.id == phone.id } }
-        if !new.isEmpty { disconnected += new }
     }
 
     func disconnect(_ id: String) async {
         guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return }
-        off.insert(id)
+        disconnected.append(Off(id: id, name: phone.name, api: phone.api))
         phones.removeAll { $0.id == id }
-        disconnected.append(phone)
         addresses[id] = await Adb.disconnect(phone, adb: adb)
     }
 
-    /// Why it did not come back, or nil.
+    /// Why it did not come back, or nil. Until it does, its row stays to try again.
     func connect(_ id: String) async -> String? {
-        off.remove(id)
-        let phone = disconnected.first { $0.id == id }
-        disconnected.removeAll { $0.id == id }
-        if let adb = Adb.find(), let address = addresses[id] { await Adb.connect(address, adb: adb) }
+        guard let adb = Adb.find(), let row = disconnected.first(where: { $0.id == id }) else { return nil }
+        func isThere() async -> Bool { (try? await Adb.phones(adb, known: seen))?.contains { $0.id == id } == true }
+        var back = await isThere()
+        // Where it says it is now first, then where it was.
+        for address in [await Adb.address(of: id, adb: adb), addresses[id]] where !back {
+            guard let address else { continue }
+            await Adb.connect(address, adb: adb)
+            back = await isThere()
+        }
+        guard back else { return "\(row.name) did not come back. Turn Wireless debugging off and on again on it." }
+        (disconnected, addresses[id]) = (disconnected.filter { $0.id != id }, nil)
         await refresh()
         poll()
-        if phones.contains(where: { $0.id == id }) { return nil }
-        return "\(phone?.name ?? "The phone") did not come back. Turn Wireless debugging off and on again on it."
+        return nil
     }
 
     /// Shows a code and waits for a phone to scan it. Cancelling the task gives up.
@@ -107,11 +115,8 @@ final class PhonesModel {
         let offer = PhonePairing()
         pairing = .waiting(offer.code)
         do {
-            let paired = try await offer.pair(adb: adb) { [weak self] in await self?.tookTheCode() }
+            let paired = try await offer.pair(adb: adb) { [weak self] id in await self?.tookTheCode(id) }
             want()
-            // Scanning a code is asking for it back.
-            off.remove(paired.id)
-            disconnected.removeAll { $0.id == paired.id }
             await refresh()
             pairing = .done(paired.id)
         } catch {
@@ -122,7 +127,11 @@ final class PhonesModel {
         }
     }
 
-    private func tookTheCode() { pairing = .connecting }
+    /// Scanning a code is asking for it back, also when its connection then fails.
+    private func tookTheCode(_ id: String) {
+        disconnected.removeAll { $0.id == id }
+        pairing = .connecting
+    }
 
     func install(_ apk: URL, on id: String) async -> (ok: Bool, text: String) {
         guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }),
@@ -234,6 +243,11 @@ private struct QRCode: View {
         guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 16, y: 16)) else { return nil }
         return CIContext().createCGImage(output, from: output.extent)
     }
+}
+
+extension RigDevice {
+    /// In a list of names alone, a phone of this Mac's is told from the rig's of the same model.
+    var menuName: String { kind == .wifi ? "\(name) · Wi-Fi" : name }
 }
 
 /// Opens the pairing window: a grey button, large enough to be found.

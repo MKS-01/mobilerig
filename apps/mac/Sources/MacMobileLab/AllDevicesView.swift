@@ -27,12 +27,15 @@ struct AllDevicesView: View {
     @State private var problem: String?
     @Environment(\.openWindow) private var openWindow
 
+    /// Without a rig there is only the one page.
+    private var current: Page { rig.hasRig ? page ?? .devices(.all) : .phones }
+
     var body: some View {
         NavigationSplitView {
             Sidebar(rig: rig, page: $page)
         } detail: {
             Group {
-                switch page ?? .devices(.all) {
+                switch current {
                 case .devices(let group): DevicesPage(rig: rig, group: group)
                 case .project(let name): ProjectPage(rig: rig, project: name, problem: $problem).id(name)
                 case .status:
@@ -56,13 +59,13 @@ struct AllDevicesView: View {
             }
             // An empty page is only as wide as its scroll bar, and the message over it would be cut off.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay { if page != .phones { RigTrouble(rig: rig) } }
+            .overlay { if current != .phones { RigTrouble(rig: rig) } }
         }
-        .navigationTitle((page ?? .devices(.all)).title)
-        .navigationSubtitle([rig.name, rig.linkName].compactMap(\.self).joined(separator: " · "))
+        .navigationTitle(current.title)
+        .navigationSubtitle(rig.hasRig ? [rig.name, rig.linkName].compactMap(\.self).joined(separator: " · ") : "This Mac")
         .toolbar {
             // The subtitle says how it is linked; this only speaks up when it isn't.
-            if rig.isAnswering != true { ToolbarItem { RigState(rig: rig).labelStyle(.titleAndIcon).padding(.horizontal, 8) } }
+            if rig.hasRig, rig.isAnswering != true { ToolbarItem { RigState(rig: rig).labelStyle(.titleAndIcon).padding(.horizontal, 8) } }
             // The first send of a project has no page of its own yet.
             if let sending = rig.sending {
                 ToolbarItem {
@@ -78,21 +81,23 @@ struct AllDevicesView: View {
                     .help("Pair an Android phone over Wi-Fi")
                 Menu("Install an app", systemImage: "square.and.arrow.down") {
                     Section("Install an app file on") {
-                        ForEach(takingApps) { device in Button(device.name) { install(on: device) } }
+                        ForEach(takingApps) { device in Button(device.menuName) { install(on: device) } }
                     }
                 }
                 .menuIndicator(.hidden)
                 .help("Install an app file on a running device")
                 .disabled(takingApps.isEmpty)
-                Menu("Build", systemImage: "shippingbox") {
-                    Section("Build on \(rig.name)") {
-                        ForEach(rig.projects, id: \.self) { project in Button(project) { build(project) } }
+                if rig.hasRig {
+                    Menu("Build", systemImage: "shippingbox") {
+                        Section("Build on \(rig.name)") {
+                            ForEach(rig.projects, id: \.self) { project in Button(project) { build(project) } }
+                        }
+                        Button("Add a Project…", systemImage: "folder.badge.plus") { addProject() }
                     }
-                    Button("Add a Project…", systemImage: "folder.badge.plus") { addProject() }
+                    .menuIndicator(.hidden)
+                    .help("Build a project on the rig, or add one")
+                    .disabled(rig.isAnswering != true || rig.sending != nil)
                 }
-                .menuIndicator(.hidden)
-                .help("Build a project on the rig, or add one")
-                .disabled(rig.isAnswering != true || rig.sending != nil)
             }
         }
         .alert("That did not work", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
@@ -180,29 +185,43 @@ enum DeviceGroup: String, CaseIterable, Identifiable {
 private struct Sidebar: View {
     let rig: RigModel
     @Binding var page: AllDevicesView.Page?
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         List(selection: $page) {
-            Section("Devices") {
-                ForEach(DeviceGroup.allCases) { group in
-                    item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.devices.count(where: group.holds))
-                }
+            if rig.hasRig { rigDevices }
+            Section(rig.hasRig ? "This Mac" : "Devices") {
                 item("Phones on Wi-Fi", "wifi", .green, .phones, count: rig.phones.phones.count)
             }
-            if !rig.projects.isEmpty {
-                Section("Projects") {
-                    ForEach(rig.projects, id: \.self) { item($0, "shippingbox", .green, .project($0)) }
-                }
-            }
-            Section("Rig") {
-                item("Status", "macmini", .blue, .status)
-                item("Activity log", "clock", .orange, .activity)
-                item("Macs", "laptopcomputer", .secondary, .macs, count: rig.status?.peers.count ?? 0)
-            }
+            if rig.hasRig { rigPages }
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
         .safeAreaBar(edge: .bottom) {
             if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity).padding(16) }
+            if !rig.hasRig {
+                Button("Set up a spare Mac…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).padding(16)
+            }
+        }
+    }
+
+    @ViewBuilder private var rigDevices: some View {
+        Section("Devices") {
+            ForEach(DeviceGroup.allCases) { group in
+                item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.devices.count(where: group.holds))
+            }
+        }
+    }
+
+    @ViewBuilder private var rigPages: some View {
+        if !rig.projects.isEmpty {
+            Section("Projects") {
+                ForEach(rig.projects, id: \.self) { item($0, "shippingbox", .green, .project($0)) }
+            }
+        }
+        Section("Rig") {
+            item("Status", "macmini", .blue, .status)
+            item("Activity log", "clock", .orange, .activity)
+            item("Macs", "laptopcomputer", .secondary, .macs, count: rig.status?.peers.count ?? 0)
         }
     }
 

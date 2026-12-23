@@ -14,40 +14,72 @@ struct PanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            header
-            if let problem = rig.problem {
-                Text(problem).foregroundStyle(.secondary)
-                Button("Set up…") {
-                    openWindow(id: "setup")
-                    NSApp.activate()
-                }
-                .buttonBorderShape(.capsule)
-            } else if rig.isAnswering == false {
-                Text("Check that \(rig.name) is awake and connected. This keeps trying.").foregroundStyle(.secondary)
-                AllDevicesLink(rig: rig)
-            } else if rig.isAnswering == true {
-                Picker("Show", selection: $tab) {
-                    ForEach(Tab.allCases) { Text($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.large)
-                .buttonSizing(.flexible)
-                switch tab {
-                case .devices: DevicesTab(rig: rig)
-                case .builds: BuildsTab(rig: rig)
-                case .rig: RigTab(rig: rig)
-                }
-            }
-            // Phones need no rig, so they are here also when it is away.
-            if rig.isAnswering != true || rig.problem != nil || tab == .devices {
-                Divider()
-                PhoneList(rig: rig, isInPanel: true)
-            }
+            if rig.hasRig { withRig } else { alone }
         }
         .padding(16)
         .frame(width: 344)
         .task { await rig.watch() }
+    }
+
+    /// A Mac used on its own: its phones, and the way to add a spare Mac later.
+    @ViewBuilder private var alone: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "laptopcomputer").font(.title3).frame(width: 24).accessibilityHidden(true)
+            Text("This Mac").font(.headline)
+        }
+        if let message = rig.message { MessageCard(rig: rig, message: message) }
+        PhoneList(rig: rig, isInPanel: true)
+        Divider()
+        HStack {
+            Button {
+                openWindow(id: "setup")
+                NSApp.activate()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Set up a spare Mac")
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                }
+                .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 24).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            AllDevicesLink(rig: rig)
+        }
+    }
+
+    @ViewBuilder private var withRig: some View {
+        header
+        if let problem = rig.problem {
+            Text(problem).foregroundStyle(.secondary)
+            Button("Set up…") {
+                openWindow(id: "setup")
+                NSApp.activate()
+            }
+            .buttonBorderShape(.capsule)
+        } else if rig.isAnswering == false {
+            Text("Check that \(rig.name) is awake and connected. This keeps trying.").foregroundStyle(.secondary)
+            AllDevicesLink(rig: rig)
+        } else if rig.isAnswering == true {
+            Picker("Show", selection: $tab) {
+                ForEach(Tab.allCases) { Text($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.large)
+            .buttonSizing(.flexible)
+            switch tab {
+            case .devices: DevicesTab(rig: rig)
+            case .builds: BuildsTab(rig: rig)
+            case .rig: RigTab(rig: rig)
+            }
+        }
+        // Phones need no rig, so they are here also when it is away.
+        if rig.isAnswering != true || rig.problem != nil || tab == .devices {
+            Divider()
+            // The Devices tab has it when the rig answers; without one a phone's news is said here.
+            if rig.isAnswering != true || rig.problem != nil, let message = rig.message { MessageCard(rig: rig, message: message) }
+            PhoneList(rig: rig, isInPanel: true)
+        }
     }
 
     private var header: some View {

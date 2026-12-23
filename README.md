@@ -63,6 +63,9 @@ time macOS blocks it: allow it under System Settings › Privacy & Security.
 - Yours then shows 6 digits. Type them on the spare Mac, then confirm on yours.
 - The rest installs by itself, including a Pixel 8 emulator. Boot it and it opens in its own window.
 
+**Only one Mac?** Choose **Use this Mac with your phone** on the first page: an Android phone on Wi-Fi
+works without a spare Mac.
+
 **Using an AI coding agent?** Open the clone in Claude Code and say "set up my rig". The
 [setup skill](.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and tell you the
 steps that need a person.

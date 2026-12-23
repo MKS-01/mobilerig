@@ -116,20 +116,18 @@ struct InstallBuildMenu: View {
     @Binding var note: String?
     /// The symbol alone, where the panel has no room for the word.
     var isCompact = false
-    @State private var isInstalling = false
 
     var body: some View {
         let devices = (rig.devices + rig.phones.devices).filter { $0.platform == .android && $0.state == .running }
-        if isInstalling {
+        if rig.installingBuild == build.id {
             ProgressView().controlSize(.small)
         } else {
             Menu {
                 ForEach(devices) { device in
-                    Button(device.name) {
+                    Button(device.menuName) {
                         Task {
-                            (isInstalling, note) = (true, nil)
+                            note = nil
                             note = await rig.install(build, on: device.avd)
-                            isInstalling = false
                         }
                     }
                 }
@@ -139,7 +137,8 @@ struct InstallBuildMenu: View {
             .menuIndicator(isCompact ? .hidden : .automatic)
             .fixedSize()
             .accessibilityLabel("Install build \(build.id)")
-            .disabled(devices.isEmpty)
+            .disabled(devices.isEmpty || rig.installingBuild != nil)
+            .task { await rig.phones.watch() }
             .help(devices.isEmpty ? "Boot an Android device or pair a phone first" : "Install on a running device and open it")
         }
     }

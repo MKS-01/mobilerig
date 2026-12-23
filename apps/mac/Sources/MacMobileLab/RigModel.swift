@@ -24,6 +24,13 @@ final class RigModel {
         return RigTrust().rig(preferred: saved) ?? saved ?? "rig-alpha"
     }
 
+    /// False on a Mac used on its own: nothing is asked of a rig it never had.
+    private(set) var hasRig = RigModel.isPaired
+    private static var isPaired: Bool {
+        UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] != nil
+            || RigTrust().rig(preferred: UserDefaults.standard.string(forKey: "rig")) != nil
+    }
+
     /// Why this Mac can't even try the rig (not paired, for one), or nil.
     private(set) var problem: String?
     /// Nil until the first answer.
@@ -80,7 +87,7 @@ final class RigModel {
     /// After pairing: the rig this Mac now belongs to.
     func use(_ rig: String) {
         UserDefaults.standard.set(rig, forKey: "rig")
-        (name, link, problem, isAnswering) = (rig, nil, nil, nil)
+        (name, link, problem, isAnswering, hasRig) = (rig, nil, nil, nil, true)
         poll()
     }
 
@@ -113,6 +120,7 @@ final class RigModel {
 
     /// Often while someone is looking, seldom otherwise: listing devices is real work for the rig.
     private func poll() {
+        guard hasRig else { return }
         polling?.cancel()
         polling = Task { [weak self] in
             while !Task.isCancelled {
@@ -270,7 +278,13 @@ final class RigModel {
         return reply.ok ? nil : reply.text
     }
 
+    /// One build at a time goes onto a device, whichever page asked.
+    private(set) var installingBuild: Int?
+
     func install(_ build: RigBuilds.Build, on avd: String) async -> String {
+        guard installingBuild == nil else { return "One app at a time" }
+        installingBuild = build.id
+        defer { installingBuild = nil }
         if device(avd)?.kind == .wifi { return await installOnPhone(build, on: avd) }
         return (try? await paired().install(build: build.id, on: avd))?.text ?? "\(name) is not answering."
     }
@@ -376,12 +390,14 @@ final class RigModel {
 
     /// Its window goes first: nothing should be reading a phone that is being let go.
     func disconnect(_ avd: String) async {
+        guard busy.insert(avd).inserted else { return }
+        defer { busy.remove(avd) }
         close[avd]?()
         await phones.disconnect(avd)
     }
 
     func connect(_ avd: String) async {
-        busy.insert(avd)
+        guard busy.insert(avd).inserted else { return }
         defer { busy.remove(avd) }
         message = nil
         if let why = await phones.connect(avd) { message = Message(avd: avd, text: why, asks: false) }
