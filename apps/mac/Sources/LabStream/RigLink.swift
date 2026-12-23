@@ -92,11 +92,19 @@ public struct RigLink: Sendable {
     }
 
     public func devices() async throws -> [RigDevice] {
-        try await answer(to: request("https", "/v1/devices"), as: RigDeviceList.self).devices
+        try await answer(to: patient("/v1/devices"), as: RigDeviceList.self).devices
     }
 
     public func activity() async throws -> RigActivity {
-        try await answer(to: request("https", "/v1/activity"), as: RigActivity.self)
+        try await answer(to: patient("/v1/activity"), as: RigActivity.self)
+    }
+
+    /// For what the rig can be slow at while a simulator boots. Whether it is there at all is
+    /// `reach()`'s to say, which keeps the short time.
+    private func patient(_ path: String) -> URLRequest {
+        var request = request("https", path)
+        request.timeoutInterval = 30
+        return request
     }
 
     public func status() async throws -> RigStatus {

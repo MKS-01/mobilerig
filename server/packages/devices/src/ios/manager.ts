@@ -36,23 +36,39 @@ interface Usage {
 const done = (text: string): ActionResult => ({ ok: true, text });
 const fail = (text: string): ActionResult => ({ ok: false, text });
 
-/** Shares one call between callers for `ms`: three pages may poll at once. */
-function shared<T>(ms: number, fn: () => Promise<T>) {
-  let at = 0;
-  let last: Promise<T> | null = null;
+/**
+ * One call shared by its callers, at most one at a time. `simctl` takes 20 s and more while a
+ * simulator boots, so once there is an answer a slow read does not hold anyone up: they get it.
+ */
+export function shared<T>(ms: number, fn: () => Promise<T>, patienceMs = 1000) {
+  let pending: Promise<T> | null = null;
+  let last: { is: T; at: number } | null = null;
+  const read = () => {
+    pending ??= fn()
+      .then((is) => {
+        last = { is, at: Date.now() };
+        return is;
+      })
+      .finally(() => {
+        pending = null;
+      });
+    return pending;
+  };
   return {
     get(): Promise<T> {
-      if (!last || Date.now() - at > ms) {
-        at = Date.now();
-        last = fn();
-        last.catch(() => {
-          last = null;
-        });
-      }
-      return last;
+      if (last && Date.now() - last.at <= ms) return Promise.resolve(last.is);
+      const next = read();
+      if (!last) return next;
+      const { is } = last;
+      return Promise.race([next.catch(() => is), Bun.sleep(patienceMs).then(() => is)]);
+    },
+    /** A read begun from now on, for a caller that has just changed something. */
+    async fresh(): Promise<T> {
+      await pending?.catch(() => {});
+      return read();
     },
     drop() {
-      last = null;
+      if (last) last.at = 0;
     },
   };
 }
@@ -66,8 +82,10 @@ export function iosDevices(o: IosOptions): DeviceManager {
 
   const listed = shared(1000, async (): Promise<Simulator[]> => {
     if (!existsSync(simctl)) return [];
-    const r = await sim(["list", "devices", "-j"], 15_000);
-    return r.ok ? parseSimulators(r.text) : [];
+    const r = await sim(["list", "devices", "-j"], 30_000);
+    // Failing keeps the last list: a slow rig must not look like one with no simulators.
+    if (!r.ok) throw new Error("simctl could not list the simulators");
+    return parseSimulators(r.text);
   });
   const stateOf = (s: Simulator) => transient.get(s.id) ?? s.state;
   const find = async (id: string) => (await listed.get()).find((s) => s.id === id);
@@ -98,10 +116,10 @@ export function iosDevices(o: IosOptions): DeviceManager {
   function settle(id: string, work: Promise<unknown>) {
     void work
       .catch(() => {})
-      .finally(() => {
-        transient.delete(id);
-        listed.drop();
-      });
+      // Only a list read after it ended may take over, or a booted one would show as off.
+      .then(() => listed.fresh())
+      .catch(() => {})
+      .finally(() => transient.delete(id));
   }
 
   return {

@@ -169,6 +169,10 @@ refused.
 }
 ```
 
+`simctl` takes 20 s and more while a simulator boots, so the simulators here can be a read old: `mmld`
+waits 1 s and then gives the last list, with `booting` and `stopping` still current. A Mac should give
+this request and `/v1/activity` longer than `hello`, which stays quick.
+
 The rig's devices. `avd` is a device's id, an AVD name for an emulator, and matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`;
 `state` is `off`, `booting`, `running` or `stopping`. Nothing boots on its own: every
 device is `off` until a `boot`. `active` is the device most recently shown, where a new

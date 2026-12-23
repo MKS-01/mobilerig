@@ -35,6 +35,12 @@ on a rig**.
 
 Not built: a name per rig, and a second Mac's own address on Thunderbolt.
 
+**"Not answering" while a simulator boots** (reported by the user, fixed, not yet tried on the rig). Measured
+on the rig booting an iPhone 17e: `/v1/hello` 1 to 6 ms and no ping lost, but `/v1/devices` and `/v1/activity`
+22 to 23 s, waiting on `simctl`, with the load at 93 on 10 cores. The app gave up after 4 s. Now `mmld` gives
+the last simulator list after 1 s while `simctl` is busy, and the app takes 30 s over those two requests;
+only `hello` decides that the rig is not answering.
+
 ## 2026-12-23 · Where it stands, and what is next
 
 The app sets up both Macs from nothing and both run it (branch `native-mac-app`, no pull request).

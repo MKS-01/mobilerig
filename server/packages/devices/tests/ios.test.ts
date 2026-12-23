@@ -13,6 +13,7 @@ import {
   simUrlArgs,
   unpackApp,
 } from "../src/index.ts";
+import { shared } from "../src/ios/manager.ts";
 
 const UDID = "00000000-AAAA-4BBB-8CCC-000000000001";
 const device = (n: number, name: string, over = {}) => ({
@@ -168,4 +169,27 @@ test("combined managers route by prefix, and one failing hides no other", async 
   expect(await all.list()).toEqual([one]);
   expect((await all.boot("ios-iphone-17e-27.0")).text).toBe("simulator");
   expect((await all.boot("Pixel_8")).text).toBe("emulator");
+});
+
+test("a slow simctl holds nobody up: they get the last answer until it has a new one", async () => {
+  let answer = (_: string) => {};
+  let calls = 0;
+  const list = shared(
+    0,
+    () => {
+      calls++;
+      return new Promise<string>((r) => {
+        answer = r;
+      });
+    },
+    10,
+  );
+  const first = list.get();
+  answer("before");
+  expect(await first).toBe("before");
+  await Bun.sleep(2);
+  expect([await list.get(), await list.get(), calls]).toEqual(["before", "before", 2]);
+  answer("after");
+  await Bun.sleep(2);
+  expect(await list.get()).toBe("after");
 });
