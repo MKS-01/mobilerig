@@ -3,6 +3,41 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-23 · Where it stands, and what is next
+
+The app sets up both Macs from nothing and both run it (branch `native-mac-app`, pushed, no pull request).
+On the rig, launchd runs the app's copy of `mmld` as `_mml`. `mml` and the browser viewer still work.
+
+**First, on the rig.** Built and tested in code, never run on real devices:
+
+- [ ] **Kill all devices** in the rig's menu bar: the devices go, and the server is back in about 10 s.
+- [ ] The idle timer: pick 15 min and leave a device window open. A warning near 13 min, shut down near 15,
+      and the Mac says why.
+- [ ] **Reset…** with a device running leaves nothing of `_mml`'s running.
+- [ ] The rig server after a restart of the rig.
+- [ ] An iOS simulator under launchd: it boots and stops (audit log); its picture is not confirmed.
+
+**Then, in this order (proposed):**
+
+1. [ ] A1's latency readings, app against Chrome (criterion 6 below). Never measured.
+2. [ ] A2: a look with Reduce Transparency and Increase Contrast.
+3. [ ] A3: done when `samples/nitro-sample` builds and opens on a device from the app alone.
+4. [ ] Missing from setup and the rig's panel:
+   - pairing over the local network
+   - the "rig is ready" notification
+   - pause the rig
+   - which of two Macs is linked now
+   - "Boot your first device" as a card in the panel, and "Add a project…"
+   - to decide: warn before pairing a second Mac, which restarts `mmld` and stops a running build
+   - before several rigs: a Mac has one name for all of them
+5. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
+       native app**). The name goes first, before another rig is set up.
+6. [ ] A6: remove the CLI and the viewer, when the user says so. Decide first what agents and scripts use.
+7. [ ] After the native app: an Android phone by QR code, then real iPhones.
+
+**Small, any time:** colours are slightly off (BT.601 not declared in the stream); no test that the idle
+timer ends build daemons; the rig's time picker is blank for a value its list lacks; iPhone Duo folding (parked).
+
 ## 2026-12-23 · A native Mac app replaces the CLI and the browser viewer
 
 ### Decided
@@ -200,11 +235,8 @@ from the app to a booted emulator with one password prompt, and `mmld` is back a
 **A4 and A5 so far (2026-12-23):** written, and checked on one Mac only. The Swift and TypeScript sides of pairing
 pair with each other, the refusals have Swift tests, and the bundled `mmld` answers a paired Mac on loopback.
 
-- Not run yet: the root script, a rig set up from start to finish, the server after a restart of the rig, and
-  simulators with `mmld` under launchd. The *done when* lines above are open until then.
-- Not built: pairing over the local network, the notification when the rig is ready, and on the rig's panel its
-  memory, which Macs are linked right now, and pausing the rig (boards 42, 44 and 45). "Boot your first device" is
-  the last page of the setup window, not a card in the panel, and the panel has no "Add a project…" yet.
+- The root script and a rig set up from start to finish have since run (below). What is still not run or not
+  built is listed at the top of this file.
 - Found on the way: `mmld` needs `ffmpeg`, which `mml rig setup` never installs. The app installs it.
 - The design review's findings are handled. The code and security review failed it at `1b9e2f5` (M1 to M8).
   **M1 to M8 are fixed** (2026-12-23), each refusal with a Swift test except M3's page, which was not rendered:
@@ -220,9 +252,6 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
   Still open:
   - To decide: pairing a second Mac restarts `mmld`, which stops a running build. Warn first?
   - Before several rigs (M4): a Mac has one name for all its rigs, so changing a taken one affects the others.
-- Next, in order: the root script on the rig, twice, with the user there for the password; a
-  new pairing from the app; a restart of the rig; a simulator under launchd. The app installed on the Mac is older than these
-  fixes.
 
 **First run on the real rig (2026-12-23):** the user set it up from the app. All six steps finished, launchd runs
 `mmld` as `_mml`, the Mac paired under its old name and an Android emulator booted. Not checked yet: the server

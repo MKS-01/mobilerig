@@ -35,6 +35,18 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 - SSH is for provisioning, deploys and `mml build`'s source copy (rsync as `_mml` into
   `/var/mml/projects`). Runtime traffic goes through `mmld`'s mutual TLS, never over SSH tunnels.
 
+## A rig the Mac app set up
+
+The app's setup is its own install; the sections after this one are about `mml`'s. Don't `mml rig deploy` to
+such a rig: the two have not been tried together.
+
+- Service `io.github.mks-01.mac-mobile-lab.mmld` under launchd, as `_mml`. The server is `mmld.js` and
+  `mml-helper` in `/Library/Application Support/mac-mobile-lab/server`; `mac-mobile-lab-app-update` replaces them.
+- Home `/var/mml`. Logs: `ssh rig-alpha 'cd /tmp && sudo -n -u _mml tail /var/mml/mmld.log'`; the audit log is
+  `/var/mml/.mml/audit.log`, read the same way.
+- With no Mac paired the server exits with "no pinned peers" and launchd retries every 10 s. That is expected.
+- Emulators and simulators outlive the server. To stop them all, use **Kill all devices** in the rig's menu bar.
+
 ## Setup: automated vs manual
 
 `mml rig setup` (`packages/provision`) runs over SSH and must be idempotent. Each step

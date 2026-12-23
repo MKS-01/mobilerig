@@ -35,7 +35,7 @@ mac-mobile-lab moves them to a second Mac and shows their screens in a browser t
   page, or let the spare Mac build your Android app (early).
 - **Stays local.** No cloud and no account. The two Macs talk over Thunderbolt, about 1 ms apart.
 - **Watches its memory.** It shows how many devices fit, refuses to start one too many, and shuts
-  down one left untouched for 30 minutes.
+  down one left untouched for 30 minutes (early: not yet tried on a real rig).
 
 ## Get started
 

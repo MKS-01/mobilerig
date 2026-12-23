@@ -6,9 +6,10 @@ simulator and build machine, driven live from a browser on the main Mac
 canvas (brief, architecture, wireframes) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **M0 in progress.** The emulator streams from the rig to Chrome and can be
-driven from it. `README.md` is the pitch and the setup steps; what is still to come (the roadmap)
-and the full stack table are in `docs/PLAN.md`.
+Status: **M0 in progress, and a native Mac app being built to replace `mml` and the viewer**
+(branch `native-mac-app`). The emulator streams from the rig to Chrome and can be driven from it, and the
+app sets up both Macs. `README.md` is the pitch and the setup steps; what is next is at the top of
+`docs/PLAN.md`, with the full stack table further down.
 
 ## Machines
 
@@ -45,7 +46,8 @@ apps/daemon/           mmld: Bun.serve, mTLS-only (rig)
   src/audit/           append-only audit log of privileged actions
 apps/mac/              the native Mac app (stage A1 in docs/PLAN.md): Swift package, macOS 26 or later, no TypeScript
   Sources/LabStream/   the pinned link to mmld, stream client, VideoToolbox decode, input mapping
-  Sources/LabSetup/    the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup steps
+  Sources/LabSetup/    the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup steps,
+                       reset, the kill switch and the rig's own numbers
   Rig/system.sh        what the app runs as root on a rig, once; build-app.sh adds it, mmld and mml-helper to the .app
   Sources/MacMobileLab/ the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                        from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
