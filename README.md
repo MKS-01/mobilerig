@@ -119,7 +119,7 @@ The app is Swift (SwiftUI). The rig's server, `mmld`, is TypeScript on Bun, with
 that encodes the screens and drives the simulators.
 
 <p align="center">
-  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the app and holds its own key. Over one Thunderbolt cable it talks to mmld on the rig by mutual TLS with pinned keys. The rig runs Android emulators, a phone on USB, iOS simulators and builds as a separate user. An Android phone on Wi-Fi connects straight to your Mac.">
+  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the mac-mobile-lab app. It shows a QR code that your Android phone scans once; the phone then connects straight to your Mac over Wi-Fi, with no spare Mac needed. Over one Thunderbolt cable the app also talks to mmld on the spare Mac, the rig, by mutual TLS with pinned keys. The rig runs Android emulators, a phone on USB, iOS simulators and builds as a separate user.">
 </p>
 
 ## Security
