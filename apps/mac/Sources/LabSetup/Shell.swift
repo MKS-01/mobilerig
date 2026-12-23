@@ -110,10 +110,13 @@ public enum Shell {
         "\"\(text.replacing("\\", with: "\\\\").replacing("\"", with: "\\\""))\""
     }
 
-    /// The end of a complaint, without addresses or the home folder: they stay out of what the app shows.
+    /// The end of a complaint, without addresses, account names or the home folder: they stay out of what
+    /// the app shows.
     static func lastLine(_ text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).last.map(String.init) ?? "It gave no reason."
         return String(
-            line.replacing(/\d{1,3}(\.\d{1,3}){3}/, with: "<address>").replacing(/\/Users\/[^\/\s]+/, with: "~").prefix(300))
+            line.replacing(/\d{1,3}(\.\d{1,3}){3}/, with: "<address>").replacing(/\/Users\/[^\/\s]+/, with: "~")
+                // SSH's user@host. A version after the @ is a Homebrew formula, and stays.
+                .replacing(/[^\s@'"(]+@(?!\d+(?:\.\d+)*(?![A-Za-z\d]))/, with: "").prefix(300))
     }
 }

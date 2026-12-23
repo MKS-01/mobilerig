@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LabSetup
 import LabStream
 import Observation
 
@@ -16,7 +17,12 @@ final class RigModel {
 
     /// `open mac-mobile-lab.app --args -rig rig-bravo` picks another rig.
     private(set) var name = savedName
-    static var savedName: String { UserDefaults.standard.string(forKey: "rig") ?? "rig-alpha" }
+    static var savedName: String {
+        // One named at launch is meant, pinned or not.
+        if let named = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] as? String { return named }
+        let saved = UserDefaults.standard.string(forKey: "rig")
+        return RigTrust().rig(preferred: saved) ?? saved ?? "rig-alpha"
+    }
 
     /// Why this Mac can't even try the rig (not paired, for one), or nil.
     private(set) var problem: String?

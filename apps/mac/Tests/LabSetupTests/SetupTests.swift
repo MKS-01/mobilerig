@@ -31,6 +31,69 @@ final class SetupTests {
         let other = PairRig(name: "rig-alpha", account: "alpha", hostKey: "ssh-ed25519 \(String(repeating: "C", count: 68))")!
         try trust.save(other, at: "10.0.0.1", key: key, as: "mac-bravo")
         #expect(!trust.isPinned("rig-alpha"))
+
+        // A pinned rig is found whatever its name is.
+        #expect(trust.rig(preferred: "rig-alpha") == nil)
+        try "pinned".write(to: file(".mml/rigs/rig-zulu.crt"), atomically: true, encoding: .utf8)
+        #expect(trust.rig(preferred: nil) == "rig-zulu" && trust.rig(preferred: "rig-alpha") == "rig-zulu")
+    }
+
+    @Test func `a key locked with a passphrase is passed over`() async throws {
+        for (name, type, passphrase) in [("id_ed25519", "ed25519", "locked"), ("id_rsa", "rsa", "")] {
+            let made = try await Shell.run("/usr/bin/ssh-keygen", ["-q", "-t", type, "-N", passphrase, "-C", "", "-f", file(".ssh/\(name)").path])
+            #expect(made.ok)
+        }
+        // A rig with no entry of its own, so SSH offers its usual files.
+        let key = try await RigTrust(home: home).key(for: "rig-nobody")
+        #expect(key.line == RigTrust.withoutComment(try read(".ssh/id_rsa.pub")))
+    }
+
+    @Test func `a taken name is swapped for a free one, and a full rig turns the Mac away`() throws {
+        #expect(try RigTrust.place("mac-bravo", isTaken: false, held: ["mac-bravo", "mac-delta"], on: "rig-alpha") == "mac-bravo")
+        let other = try RigTrust.place("mac-bravo", isTaken: true, held: ["mac-bravo"], on: "rig-alpha")
+        #expect(other != "mac-bravo" && Pairing.isCallsign(other))
+        for isTaken in [false, true] {
+            #expect(throws: RigTrust.Full.self) {
+                try RigTrust.place("mac-bravo", isTaken: isTaken, held: isTaken ? ["mac-bravo", "mac-delta"] : ["mac-delta", "mac-echo"], on: "rig-alpha")
+            }
+        }
+    }
+
+    @Test func `a download that failed or was cut short is not taken for ready`() {
+        let running = "/usr/sbin/cron\n\(RigSetup.toolsCommand)\n"
+        #expect(RigSetup.tools(status: "done\n", commands: "") == .done)
+        #expect(RigSetup.tools(status: "installing Homebrew\n", commands: running) == .going("installing Homebrew"))
+        #expect(RigSetup.tools(status: "failed: no network\n", commands: running) == .failed("no network"))
+        // The rig restarted halfway, and a command that only names the script is not the installer.
+        #expect(RigSetup.tools(status: "installing Homebrew", commands: "grep \(RigSetup.toolsCommand)") == .stopped)
+        #expect(RigSetup.tools(status: nil, commands: "") == .stopped)
+    }
+
+    @Test func `the root script keeps the server where only root and the owner can write, and starts one installer`() async throws {
+        let script = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../Rig/system.sh").standardizedFileURL, encoding: .utf8)
+        #expect(RigSetup.shared.hasPrefix("/Library/Application Support/"))
+        #expect(script.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && script.contains("SERVER=\"$SUPPORT/server\""))
+        #expect(script.contains("chown \"$OWNER\" \"$SERVER\""))
+        let guardLine = "if ps -axww -o command= | grep -xF \"/bin/bash $SUPPORT/tools.sh\" >/dev/null; then exit 0; fi"
+        let stop = try #require(script.range(of: guardLine)), write = try #require(script.range(of: "cat >\"$SUPPORT/tools.sh\""))
+        #expect(stop.upperBound < write.lowerBound)
+
+        // The folder has a space in its name, and a file that can't be copied stops the rest.
+        let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
+        for folder in [from, to] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try "helper".write(to: from.appending(path: "mml-helper"), atomically: true, encoding: .utf8)
+        #expect(try await !Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+        try "server".write(to: from.appending(path: "mmld.js"), atomically: true, encoding: .utf8)
+        #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+        #expect(try read("Application Support/mmld.js") == "server")
+    }
+
+    @Test func `a complaint shown on screen names no account, address or home folder`() {
+        #expect(Shell.lastLine("alpha@10.0.0.1: Permission denied (publickey).") == "<address>: Permission denied (publickey).")
+        #expect(Shell.lastLine("Warning\nalpha@rig-alpha: Permission denied for /Users\("/")alpha/key") == "rig-alpha: Permission denied for ~/key")
+        for brew in ["Error: openjdk@21: no bottle for openjdk@17", "/opt/homebrew/opt/openjdk@21/libexec is missing", "Cellar/python@3.12/3.12.1, openjdk@21_1"] {
+            #expect(Shell.lastLine(brew) == brew)
+        }
     }
 
     @Test func `a Mac is let in once, and the other keys stay`() throws {

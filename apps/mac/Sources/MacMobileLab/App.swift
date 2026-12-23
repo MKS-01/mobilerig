@@ -19,7 +19,7 @@ struct MacMobileLabApp: App {
             .commands { DeviceCommands() }
             .defaultLaunchBehavior(role == .mac ? .presented : .suppressed)
 
-        Window("Set up", id: "setup") { SetupWindow(rig: rig, thisRig: thisRig, thisMac: thisMac, role: role == .rig ? .rig : thisMac.page == .finishing ? .mac : nil) }
+        Window("Set up", id: "setup") { SetupWindow(rig: rig, thisRig: thisRig, thisMac: thisMac, role: role == .rig ? .rig : thisMac.page == .finishing || thisMac.turnedAway != nil ? .mac : nil) }
             .windowStyle(.hiddenTitleBar)
             .windowResizability(.contentSize)
             .windowBackgroundDragBehavior(.enabled)
@@ -43,7 +43,7 @@ struct MacMobileLabApp: App {
         MenuBarExtra(isInserted: $showsMenuBarIcon) {
             if savedRole == Role.rig.rawValue {
                 RigPanel(model: thisRig)
-            } else if thisMac.page == .finishing {
+            } else if thisMac.page == .finishing || thisMac.turnedAway != nil {
                 SettingUpPanel(model: thisMac)
             } else {
                 PanelView(rig: rig)

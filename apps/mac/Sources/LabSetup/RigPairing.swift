@@ -38,13 +38,15 @@ public actor RigPairing {
     private var handedOut = 0
     private var wrong = 0
     private var isOver = false
-    private var isAccepting = false
+    /// Set while the right code's Mac is being let in.
+    private var accepting: Task<Void, Never>?
+    private var ending: Ending?
     private let queue = DispatchQueue(label: "pairing")
 
     /// - Parameters:
     ///   - identity: made for this window and thrown away after it.
     ///   - accept: lets the Mac in. Called only after the right code, and once at most.
-    ///   - refused: called with the Mac's name for every wrong code.
+    ///   - refused: called with the Mac's name for every wrong code, and once if reconnects close pairing.
     public init(
         rig: PairRig, identity: SecIdentity,
         accept: @escaping @Sendable (PairMac) async throws -> Void, refused: @escaping @Sendable (String) -> Void
@@ -79,11 +81,17 @@ public actor RigPairing {
         }
     }
 
-    public func stop() async { await finish(.stopped) }
+    /// How it ended. A Mac that is already being let in can't be taken back, so this waits and says so.
+    @discardableResult
+    public func stop() async -> Ending {
+        await accepting?.value
+        await finish(.stopped)
+        return ending ?? .stopped
+    }
 
     /// What the person typed.
     public func type(_ typed: String) async {
-        guard let now = session, let mac = now.mac, let code = now.code, !isOver, !isAccepting else { return }
+        guard let now = session, let mac = now.mac, let code = now.code, !isOver, accepting == nil else { return }
         guard Pairing.same(typed.filter { !$0.isWhitespace }, code) else {
             wrong += 1
             refused(mac.name)
@@ -95,14 +103,19 @@ public actor RigPairing {
             return await finish(.tooManyTries)
         }
         // The window must not close halfway through letting the Mac in.
-        isAccepting = true
         timer?.cancel()
+        let task = Task { await letIn(mac, on: now.connection) }
+        accepting = task
+        await task.value
+    }
+
+    private func letIn(_ mac: PairMac, on connection: NWConnection) async {
         do {
             try await accept(mac)
-            send(.result(ok: true, text: "Paired."), on: now.connection)
+            send(.result(ok: true, text: "Paired."), on: connection)
             await finish(.paired(mac.name))
         } catch {
-            send(.result(ok: false, text: "The rig could not finish pairing."), on: now.connection)
+            send(.result(ok: false, text: "The rig could not finish pairing."), on: connection)
             await finish(.failed(error.localizedDescription))
         }
     }
@@ -209,14 +222,18 @@ public actor RigPairing {
         now.stall?.cancel()
         connection.cancel()
         session = nil
-        guard !isOver, !isAccepting else { return }
+        guard !isOver, accepting == nil else { return }
         // Coming back buys another guess at the code, so codes handed out are counted too.
-        if handedOut >= Pairing.tries { return await finish(.tooManyTries) }
+        if handedOut >= Pairing.tries {
+            // Closed by reconnects rather than wrong codes: that is what an attack looks like.
+            refused("too many reconnects")
+            return await finish(.tooManyTries)
+        }
         if now.code != nil { tell.yield(.waiting) }
     }
 
     private func expire() async {
-        guard !isAccepting, !isOver else { return }
+        guard accepting == nil, !isOver else { return }
         if let session { send(.result(ok: false, text: "The two minutes are up."), on: session.connection) }
         await finish(.expired)
     }
@@ -224,6 +241,7 @@ public actor RigPairing {
     private func finish(_ ending: Ending) async {
         guard !isOver else { return }
         isOver = true
+        self.ending = ending
         timer?.cancel()
         listeners.forEach { $0.cancel() }
         // Long enough for the last message to leave.

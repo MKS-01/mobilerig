@@ -26,12 +26,20 @@ public struct RigTrust: Sendable {
     }
 
     /// A name for a Mac that has none. Two Macs on one rig need different ones.
-    public static func newCallsign() -> String {
-        "mac-" + ["bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "juliett", "kilo", "lima", "mike",
-            "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "zulu"].randomElement()!
+    public static func newCallsign(besides taken: [String] = []) -> String {
+        ["bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "juliett", "kilo", "lima", "mike",
+            "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "zulu"]
+            .map { "mac-" + $0 }.filter { !taken.contains($0) }.randomElement()!
     }
 
     public func isPinned(_ rig: String) -> Bool { read(folder.appending(path: "rigs/\(rig).crt")) != nil }
+
+    /// The rig to open: the one asked for if it is pinned, or else any that is, whatever its name.
+    public func rig(preferred: String?) -> String? {
+        if let preferred, isPinned(preferred) { return preferred }
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "rigs").path)) ?? []
+        return files.filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }.filter(Pairing.isCallsign).sorted().first
+    }
 
     // MARK: Before pairing
 
@@ -43,8 +51,12 @@ public struct RigTrust: Sendable {
         for file in files.filter({ $0.hasSuffix("ed25519") }) + files.filter({ !$0.hasSuffix("ed25519") }) {
             let path = file.hasPrefix("~") ? home.path + file.dropFirst() : file
             guard let line = read(URL(filePath: path + ".pub")).flatMap(Self.withoutComment) else { continue }
-            // The public half alone is no use, unless ssh-agent holds the other.
-            if FileManager.default.fileExists(atPath: path) || agent.contains(line) { return Key(line: line, file: nil, secret: nil) }
+            if agent.contains(line) { return Key(line: line, file: nil, secret: nil) }
+            // The public half alone is no use, unless ssh-agent holds the other. Nor is a key locked with a
+            // passphrase: the app connects with nobody there to type it.
+            if FileManager.default.fileExists(atPath: path), try await Shell.run("/usr/bin/ssh-keygen", ["-y", "-P", "", "-f", path]).ok {
+                return Key(line: line, file: nil, secret: nil)
+            }
         }
         if let line = read(ownKey.appendingPathExtension("pub")).flatMap(Self.withoutComment), read(ownKey) != nil {
             return Key(line: line, file: Self.ownKeyName, secret: nil)
@@ -116,6 +128,22 @@ public struct RigTrust: Sendable {
     /// One rig and two Macs, as mmld's own limit.
     public static let maxMacs = 2
 
+    /// A rig that will not take this Mac however often it is asked.
+    public struct Full: LocalizedError, Equatable {
+        let rig: String
+        let macs: Int
+        public var errorDescription: String? { "\(rig) already serves \(macs) Macs, the most it is set to." }
+    }
+
+    /// The name to be let in under, given the names the rig holds certificates by. Another Mac's certificate
+    /// is never replaced: if this name is its, this Mac takes another.
+    static func place(_ name: String, isTaken: Bool, held: [String], on rig: String) throws -> String {
+        let name = isTaken ? newCallsign(besides: held + [name]) : name
+        let others = held.filter { $0 != name }
+        guard others.count < maxMacs else { throw Full(rig: rig, macs: others.count) }
+        return name
+    }
+
     /// Swaps certificates over SSH. Each side makes its key where it stays, and only certificates cross.
     /// `mmld` reads the Macs it knows when it starts, so it is started again.
     public func pin(_ rig: String) async throws {
@@ -137,24 +165,23 @@ public struct RigTrust: Sendable {
         let made = try await Shell.run("/bin/sh", ["-c", Self.identityScript(folder.path, name: name)])
         guard made.ok, let own = read(folder.appending(path: "identity.crt")) else { throw Shell.Failure("This Mac could not make its certificate.") }
 
-        // One certificate for each name: another Mac's must never be replaced.
         let held = try await asMml("cat \(Self.rigHome)/peers/\(name).crt 2>/dev/null || true").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard held.isEmpty || held == own.trimmingCharacters(in: .whitespacesAndNewlines) else {
-            throw Shell.Failure("Another Mac is already called \(name) on \(rig).")
-        }
-        let others = try await asMml("ls \(Self.rigHome)/peers 2>/dev/null || true").split(separator: "\n").filter { $0.hasSuffix(".crt") && $0 != "\(name).crt" }
-        guard others.count < Self.maxMacs else { throw Shell.Failure("\(rig) already serves \(others.count) Macs, the most it is set to.") }
+        let names = try await asMml("ls \(Self.rigHome)/peers 2>/dev/null || true").split(separator: "\n")
+            .filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }
+        let place = try Self.place(name, isTaken: !held.isEmpty && held != own.trimmingCharacters(in: .whitespacesAndNewlines), held: names, on: rig)
+        // The rig knows a Mac by the file its certificate is in, so a new name needs no new certificate.
+        if place != name { try write(place + "\n", to: folder.appending(path: "callsign")) }
 
         _ = try await asMml(Self.identityScript(Self.rigHome, name: rig, addresses: addresses))
         let theirs = try await asMml("cat \(Self.rigHome)/identity.crt")
         guard RigLink.certificate(pem: theirs) != nil else { throw Shell.Failure("\(rig) sent no certificate.") }
-        _ = try await asMml("umask 077; cat > \(Self.rigHome)/peers/\(name).crt", input: own)
+        _ = try await asMml("umask 077; cat > \(Self.rigHome)/peers/\(place).crt", input: own)
         try write(theirs, to: folder.appending(path: "rigs/\(rig).crt"))
         // Pairing before _mml existed left its audit lines in the owner's home.
         _ = try await onRig(
             "f=$HOME/.mml/pair-audit.log; if [ -s \"$f\" ]; then \(Self.asMml) sh -c 'umask 077; cat >> \(Self.rigHome)/audit.log' < \"$f\" && rm \"$f\"; fi")
         // launchd starts it again at once.
-        _ = try? await onRig("launchctl print system/\(RigSetup.service) >/dev/null 2>&1 && \(Self.asMml) pkill -f \(RigSetup.server) || true")
+        _ = try? await onRig("launchctl print system/\(RigSetup.service) >/dev/null 2>&1 && \(Self.asMml) pkill -f \(Shell.quoted(RigSetup.server)) || true")
     }
 
     /// A P-256 key and its own certificate for 10 years, unless they are there. A new list of addresses

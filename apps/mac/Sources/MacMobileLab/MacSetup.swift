@@ -16,6 +16,8 @@ final class MacSetup {
         case finishing
         case ready
         case stopped(String)
+        /// Paired, but the rig will not take this Mac, so nothing is left to wait for.
+        case turnedAway(String)
     }
 
     var page = Page.looking
@@ -25,6 +27,7 @@ final class MacSetup {
     /// Why the last thing the person asked for did not work.
     var problem: String?
     private(set) var isWorking = false
+    var turnedAway: String? { if case .turnedAway(let why) = page { why } else { nil } }
 
     @ObservationIgnored private let trust = RigTrust()
     @ObservationIgnored private var session: MacPairing?
@@ -47,7 +50,7 @@ final class MacSetup {
     func begin(for rig: RigModel) async {
         guard looks else { return }
         switch page {
-        case .confirm, .ready: break
+        case .confirm, .ready, .turnedAway: break
         case .finishing: follow(for: rig)
         default:
             page = .looking
@@ -124,17 +127,19 @@ final class MacSetup {
     private func follow(for rig: RigModel) {
         guard following == nil else { return }
         following = Task {
-            await finish()
+            let isIn = await finish()
             following = nil
             UserDefaults.standard.removeObject(forKey: Self.unfinished)
+            guard isIn else { return }
             Role.mac.save()
             rig.use(rigName)
             page = .ready
         }
     }
 
-    /// Swaps certificates as soon as the rig can hold them, and ends when its server answers.
-    private func finish() async {
+    /// Swaps certificates as soon as the rig can hold them, and ends when its server answers, or with
+    /// false when the rig will not take this Mac.
+    private func finish() async -> Bool {
         var isPinned = false
         while true {
             do {
@@ -144,8 +149,11 @@ final class MacSetup {
                     isPinned = true
                 }
                 problem = nil
+            } catch let full as RigTrust.Full {
+                page = .turnedAway(full.localizedDescription)
+                return false
             } catch { problem = error.localizedDescription }
-            if isPinned, let link = try? await RigLink.paired(with: rigName), (try? await link.devices()) != nil { return }
+            if isPinned, let link = try? await RigLink.paired(with: rigName), (try? await link.devices()) != nil { return true }
             try? await Task.sleep(for: .seconds(2))
         }
     }
@@ -208,6 +216,14 @@ struct MacSetupPages: View {
             }
         case .finishing: finishing
         case .ready: ready
+        case .turnedAway(let why):
+            message("\(model.rigName) has no room", why, "exclamationmark.triangle", .orange) {
+                Button("Back") {
+                    model.page = .looking
+                    back()
+                }
+                Spacer()
+            }
         case .stopped(let why):
             message("Not paired", why, "exclamationmark.triangle", .orange) {
                 Button("Back", action: back)
@@ -320,15 +336,20 @@ struct SettingUpPanel: View {
                 Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.rigName).font(.headline)
-                    Text("Setting up · \(model.steps.place)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    Text(model.turnedAway == nil ? "Setting up · \(model.steps.place)" : "Has no room for this Mac")
+                        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
-            DoneBar(done: model.steps.done)
-            Text("You can close this and keep working.").foregroundStyle(.secondary)
+            if let why = model.turnedAway {
+                Text(why).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                DoneBar(done: model.steps.done)
+                Text("You can close this and keep working.").foregroundStyle(.secondary)
+            }
             Divider()
             StayToggles()
             Divider()
-            Button("Show steps") {
+            Button(model.turnedAway == nil ? "Show steps" : "Show why") {
                 openWindow(id: "setup")
                 NSApp.activate()
             }

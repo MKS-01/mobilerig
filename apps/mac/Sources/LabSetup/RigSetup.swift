@@ -4,13 +4,17 @@ import Foundation
 /// looks before it changes anything, so all of it can run again.
 public struct RigSetup: Sendable {
     public static let service = "io.github.mks-01.mac-mobile-lab.mmld"
-    static let shared = "/Users/Shared/mac-mobile-lab/server"
+    /// Only root can write here, which is why the server is not somewhere any account can create first.
+    private static let support = "/Library/Application Support/mac-mobile-lab"
+    static let shared = "\(support)/server"
     static let server = "\(shared)/mmld.js"
     static let sdk = "/opt/homebrew/share/android-commandlinetools"
     private static let java = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
     private static let java17 = "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
     private static let image = "system-images;android-36;google_apis_playstore;arm64-v8a"
-    private static let toolsStatus = "/Library/Application Support/mac-mobile-lab/tools.status"
+    private static let toolsStatus = "\(support)/tools.status"
+    /// The installer as the process list shows it.
+    static let toolsCommand = "/bin/bash \(support)/tools.sh"
     /// The version and bytes that packages/stream/src/scrcpy.ts pins.
     static let scrcpy = "5.1"
     static let scrcpySum = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
@@ -28,8 +32,37 @@ public struct RigSetup: Sendable {
     public var systemScript: String { (try? String(contentsOf: parts.appending(path: "system.sh"), encoding: .utf8)) ?? "" }
 
     public func isSystemReady() async -> Bool {
-        guard await Bridge.state().address != nil, (try? String(contentsOfFile: Self.toolsStatus, encoding: .utf8)) != nil else { return false }
-        return (try? await Shell.script("sudo -n -u _mml /usr/bin/true && test -f /Library/LaunchDaemons/\(Self.service).plist").ok) ?? false
+        guard await Bridge.state().address != nil else { return false }
+        // Failed or cut short: the person is asked again, and the script starts the download again.
+        switch await Self.toolsNow() {
+        case .failed, .stopped: return false
+        case .done, .going: break
+        }
+        let folder = Shell.quoted(Self.shared)
+        let line = "sudo -n -u _mml /usr/bin/true && test -f /Library/LaunchDaemons/\(Self.service).plist && test -d \(folder) && test -O \(folder)"
+        return (try? await Shell.script(line).ok) ?? false
+    }
+
+    // MARK: The big downloads
+
+    /// Where the installer that the root script leaves behind has got to.
+    public enum Tools: Sendable, Equatable {
+        case done, going(String), failed(String)
+        /// Never started, or gone without saying how it ended.
+        case stopped
+    }
+
+    static func tools(status: String?, commands: String) -> Tools {
+        let status = status?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if status == "done" { return .done }
+        if status.hasPrefix("failed: ") { return .failed(String(status.dropFirst(8))) }
+        return commands.split(separator: "\n").contains { $0 == toolsCommand } ? .going(status) : .stopped
+    }
+
+    public static func toolsNow() async -> Tools {
+        // The processes first: an installer writes how it ended before it exits.
+        let commands = (try? await Shell.run("/bin/ps", ["-axww", "-o", "command="]).out) ?? ""
+        return tools(status: try? String(contentsOfFile: toolsStatus, encoding: .utf8), commands: commands)
     }
 
     /// Throws `CancellationError` when the person closes macOS's password window.
@@ -70,12 +103,12 @@ public struct RigSetup: Sendable {
 
     /// Runs the steps in order and stops at the first that fails. Each change is also written to a file
     /// that the paired Mac reads over SSH.
-    public func run(changed: @escaping @Sendable ([Step]) -> Void) async -> Bool {
+    public func run(mayAsk: Bool, changed: @escaping @Sendable ([Step]) -> Void) async -> Bool {
         let board = Board(steps: Self.steps, file: Self.progressFile, changed: changed)
         for step in Self.steps {
             await board.set(step.id) { $0.state = .going }
             do {
-                try await perform(step.id) { part, detail in
+                try await perform(step.id, mayAsk) { part, detail in
                     Task { await board.set(step.id) { if $0.state == .going { ($0.part, $0.detail) = (part, detail) } } }
                 }
                 try Task.checkCancellation()
@@ -111,9 +144,9 @@ public struct RigSetup: Sendable {
         }
     }
 
-    private func perform(_ id: String, _ tell: @escaping Tell) async throws {
+    private func perform(_ id: String, _ mayAsk: Bool, _ tell: @escaping Tell) async throws {
         switch id {
-        case "tools": try await tools(tell)
+        case "tools": try await tools(mayAsk, tell)
         case "android": try await android(tell)
         case "emulator": try await emulator(tell)
         case "mirroring": try await mirroring()
@@ -133,12 +166,19 @@ public struct RigSetup: Sendable {
     private func holds(_ line: String) async -> Bool { (try? await Shell.script(line).ok) ?? false }
 
     /// The command line tools and Homebrew come from the root script, which goes on after it has returned.
-    private func tools(_ tell: @escaping Tell) async throws {
-        while true {
-            let status = (try? String(contentsOfFile: Self.toolsStatus, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if status == "done" { break }
-            if status.hasPrefix("failed: ") { throw Shell.Failure(String(status.dropFirst(8))) }
-            tell(nil, status)
+    private func tools(_ mayAsk: Bool, _ tell: @escaping Tell) async throws {
+        // Try again after a failure, or after a restart cut it short: the root script starts it again.
+        switch await Self.toolsNow() {
+        case .failed, .stopped: if mayAsk { try await prepareSystem() }
+        case .done, .going: break
+        }
+        waiting: while true {
+            switch await Self.toolsNow() {
+            case .done: break waiting
+            case .failed(let why): throw Shell.Failure(why)
+            case .stopped: throw Shell.Failure("The download stopped before it finished.")
+            case .going(let what): tell(nil, what)
+            }
             try await Task.sleep(for: .seconds(2))
         }
         let wanted = [("bun", "oven-sh/bun/bun"), ("rsync", "rsync"), ("openjdk@17", "openjdk@17"), ("openjdk@21", "openjdk@21"),
@@ -208,13 +248,18 @@ public struct RigSetup: Sendable {
         for name in ["mmld.js", "mml-helper"] where !FileManager.default.fileExists(atPath: parts.appending(path: name).path) {
             throw Shell.Failure("This copy of the app has no \(name). Build it again with make app.")
         }
-        let from = Shell.quoted(parts.path)
+        let (from, to) = (Shell.quoted(parts.path), Shell.quoted(Self.shared))
         // The same copy again, as when a second Mac pairs, must not cut off the first one's stream.
-        guard !(await holds("cmp -s \(from)/mmld.js \(Self.server) && cmp -s \(from)/mml-helper \(Self.shared)/mml-helper")) else { return }
-        try await must(
-            "mkdir -p \(Self.shared) && for f in mmld.js mml-helper; do cp \(from)/$f \(Self.shared)/.$f && chmod 755 \(Self.shared)/.$f && mv \(Self.shared)/.$f \(Self.shared)/$f; done")
+        guard !(await holds("cmp -s \(from)/mmld.js \(to)/mmld.js && cmp -s \(from)/mml-helper \(to)/mml-helper")) else { return }
+        try await must(Self.copyLine(from: parts.path, to: Self.shared))
         // launchd starts it again with the new copy. It may not be running yet.
-        _ = try? await Shell.script("\(RigTrust.asMml) pkill -f \(Self.server)")
+        _ = try? await Shell.script("\(RigTrust.asMml) pkill -f \(Shell.quoted(Self.server))")
+    }
+
+    /// Each file is written beside its place and moved in, so the server never starts from half of one.
+    static func copyLine(from: String, to: String) -> String {
+        let (from, to) = (Shell.quoted(from), Shell.quoted(to))
+        return "for f in mmld.js mml-helper; do cp \(from)/$f \(to)/.$f && chmod 755 \(to)/.$f && mv \(to)/.$f \(to)/$f || exit 1; done"
     }
 
     /// The server starts once a Mac's certificate is there, which that Mac brings when it hears this far.

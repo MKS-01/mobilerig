@@ -63,7 +63,23 @@ struct PairingTests {
             session.close()
             #expect(await door.next() == (turn < Pairing.tries ? .waiting : .ended(.tooManyTries)))
         }
+        // It goes into the audit log, as with mml.
+        #expect(door.accepted.isEmpty && door.refused == ["too many reconnects"])
+    }
+
+    @Test func `stopping while a Mac is being let in says paired, not stopped`() async throws {
+        let door = try await Door(rig, port: 47511, takes: .milliseconds(500))
+        let session = try await MacPairing.start(at: "127.0.0.1", port: 47511, as: mac)
+        _ = await door.next()
+        let pairing = door.pairing
+        let typing = Task { await pairing.type(session.code) }
+        try await Task.sleep(for: .milliseconds(100))
         #expect(door.accepted.isEmpty)
+        #expect(await pairing.stop() == .paired(mac.name))
+        #expect(door.accepted == [mac])
+        #expect(await door.next() == .ended(.paired(mac.name)))
+        await typing.value
+        session.close()
     }
 
     @Test func `the window closes on time, also with a code on the screen`() async throws {
@@ -151,10 +167,12 @@ private final class Door {
 
     private final class Seen: Sendable { let all = Mutex((accepted: [PairMac](), refused: [String]())) }
 
-    init(_ rig: PairRig, port: UInt16, address: String = "127.0.0.1", window: Duration = Pairing.window) async throws {
+    /// - Parameter takes: how long letting a Mac in takes.
+    init(_ rig: PairRig, port: UInt16, address: String = "127.0.0.1", window: Duration = Pairing.window, takes: Duration = .zero) async throws {
         let seen = Seen()
         self.seen = seen
         pairing = RigPairing(rig: rig, identity: try await RigDoor.throwaway(rig.name)) { mac in
+            try await Task.sleep(for: takes)
             seen.all.withLock { $0.accepted.append(mac) }
         } refused: { name in
             seen.all.withLock { $0.refused.append(name) }

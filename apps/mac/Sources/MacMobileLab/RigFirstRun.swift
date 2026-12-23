@@ -58,6 +58,7 @@ final class RigFirstRun {
         var now: Set<Need> = AndroidTerms.areAccepted() ? [.terms] : []
         if system { now.insert(.password) }
         if await login { now.insert(.login) }
+        if !system, problem == nil, case .failed(let why) = await RigSetup.toolsNow() { problem = "\(why). Press Allow to try again." }
         // Not before the password: every refused sudo goes into the system's log.
         (done, macs, isServerUp) = (now, system ? await RigSetup.pairedMacs() : [], await up)
     }
@@ -72,6 +73,8 @@ final class RigFirstRun {
         problem = nil
         do { try await setup.prepareSystem() } catch is CancellationError {} catch { problem = error.localizedDescription }
         await look()
+        // Paired and confirmed before the download failed: on with the steps, with no second pairing.
+        if page == .needs, done.count == 3, RigSetup.isConfirmed() { start() }
     }
 
     func accept(_ terms: [AndroidTerms]) {
@@ -115,20 +118,29 @@ final class RigFirstRun {
         await pairing?.type(typed)
     }
 
-    func stopPairing() async {
-        await pairing?.stop()
+    /// The Mac that got in, if it was already being let in when this was asked.
+    @discardableResult
+    func stopPairing() async -> String? {
+        let ending = await pairing?.stop()
         pairing = nil
+        guard case .paired(let mac) = ending else { return nil }
+        return mac
+    }
+
+    func cancelPairing() async {
+        if let mac = await stopPairing() { page = .paired(mac) } else { page = rest }
     }
 
     // MARK: The steps
 
-    func start() {
+    /// - Parameter mayAsk: the person pressed a button, so macOS may ask for the password again.
+    func start(mayAsk: Bool = false) {
         guard steering == nil else { return }
         page = .working
         steps = RigSetup.steps
         Role.rig.save()
         steering = Task {
-            let ok = await setup.run { now in Task { @MainActor in self.steps = now } }
+            let ok = await setup.run(mayAsk: mayAsk) { now in Task { @MainActor in self.steps = now } }
             steering = nil
             guard ok else { return }
             await look()
@@ -191,12 +203,7 @@ struct RigSetupPages: View {
     }
 
     private var cancel: some View {
-        Button("Cancel") {
-            Task {
-                await model.stopPairing()
-                model.page = model.rest
-            }
-        }
+        Button("Cancel") { Task { await model.cancelPairing() } }
     }
 
     private var working: some View {
@@ -210,7 +217,7 @@ struct RigSetupPages: View {
             if model.isGoing { Button("Pause") { model.pause() } }
             if !model.isGoing { hide }
             Spacer()
-            if model.isGoing { hide } else { Button(hasFailed ? "Try again" : "Go on") { model.start() } }
+            if model.isGoing { hide } else { Button(hasFailed ? "Try again" : "Go on") { model.start(mayAsk: true) } }
         }
     }
 
@@ -345,7 +352,7 @@ struct RigHome: View {
         SetupPage(title: RigFirstRun.name, words: "This Mac is the rig. It runs the devices and builds for your other Mac.", isCentred: false) {
             RigFacts(model: model).padding(.top, 20).frame(maxHeight: .infinity, alignment: .top)
         } buttons: {
-            Button("Check every step again") { model.start() }.help("Also puts this app's copy of the rig server in place")
+            Button("Check every step again") { model.start(mayAsk: true) }.help("Also puts this app's copy of the rig server in place")
             Spacer()
         }
     }

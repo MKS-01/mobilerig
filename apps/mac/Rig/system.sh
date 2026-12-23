@@ -13,8 +13,8 @@ OWNER="$1" ADDRESS="$2" RIG="$3"
 [[ "$ADDRESS" =~ ^[0-9.]+$ && "$RIG" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "Not an address or a name" >&2; exit 1; }
 HOME_OF_MML=/var/mml
 SERVICE=io.github.mks-01.mac-mobile-lab.mmld
-SERVER=/Users/Shared/mac-mobile-lab/server
 SUPPORT="/Library/Application Support/mac-mobile-lab"
+SERVER="$SUPPORT/server"
 
 # 1. The _mml user: an id below 500, no password, no login shell.
 if ! dscl . -read /Users/_mml >/dev/null 2>&1; then
@@ -68,6 +68,14 @@ if ! has_address; then
   fi
 fi
 
+# The server's folder is inside one that only root can write to, so no other account can put a file there
+# first and have it run as _mml. The owner puts the server in it.
+mkdir -p "$SERVER"
+chown root:wheel "$SUPPORT"
+chmod 755 "$SUPPORT"
+chown "$OWNER" "$SERVER"
+chmod 755 "$SERVER"
+
 # 5. The rig server. It has nothing to run until setup copies it into place, and it won't start before a
 # Mac is paired; launchd tries again every 10 seconds.
 plist=/Library/LaunchDaemons/$SERVICE.plist
@@ -118,9 +126,9 @@ fi
 rm -f "$new"
 
 # 6. The big downloads go on after this script has returned. How they ended is in tools.status.
-mkdir -p "$SUPPORT"
-chown root:wheel "$SUPPORT"
-chmod 755 "$SUPPORT"
+# One installer at a time: a running one is left alone, and its script is not written over.
+# Without -q: grep would leave early, and pipefail would read that as not running.
+if ps -axww -o command= | grep -xF "/bin/bash $SUPPORT/tools.sh" >/dev/null; then exit 0; fi
 cat >"$SUPPORT/tools.sh" <<'TOOLS'
 #!/bin/bash
 set -uo pipefail
