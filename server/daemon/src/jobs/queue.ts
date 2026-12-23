@@ -356,6 +356,9 @@ export function buildQueue(o: BuildOptions): BuildQueue {
     clear(project, by) {
       const done = [...builds.values()].filter((b) => b.project === project && isDone(b));
       if (done.length === 0) return { ok: false, text: `No finished builds of ${project}.` };
+      // A store from before this file has no number yet: keep it before the builds go.
+      last = Math.max(last, ...builds.keys());
+      writeFileSync(lastFile, String(last));
       for (const b of done) {
         builds.delete(b.id);
         logs.delete(b.id);

@@ -107,8 +107,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     rig's audit log. A Wi-Fi phone never touches the rig, so pairing it and installing on it are not.
   - Memory is the device limit, enforced in `mmld` (warn past comfortable, refuse at the
     max), never by the viewer alone. `/v1/activity` names only mac-mobile-lab's own workloads.
-- **No personal details in logs or the repo.** Logs, the audit log, error messages and
-  test output identify machines by callsign and key fingerprint (devices by AVD name or
+- **No personal details in logs or the repo.** The app's screens may show a Mac's name from
+  System Settings. Logs, the audit log and test output identify machines by callsign and key fingerprint (devices by AVD name or
   `usb-<hash>` or `wifi-<hash>`) only: never a phone serial, a username,
   real hostname, email, home-folder path or IP outside the bridge. Commits use the
   GitHub noreply address. `scripts/check-private.sh` (run by `make check` and the local

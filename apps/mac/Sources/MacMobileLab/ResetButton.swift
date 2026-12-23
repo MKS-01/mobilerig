@@ -6,8 +6,6 @@ import SwiftUI
 /// Back to the first page, on either Mac, after asking.
 struct ResetButton: View {
     let isRig: Bool
-    /// False on a Mac used on its own: there is no rig to leave.
-    var hasRig = true
     @State private var isWorking = false
 
     var body: some View {
@@ -32,21 +30,23 @@ struct ResetButton: View {
     }
 
     private func resetMac() async {
-        guard hasRig else {
+        // A pairing that stopped halfway has a login on the rig too, and leaves its files here.
+        let folder = URL.homeDirectory.appending(path: ".mml/rigs").path
+        guard (try? FileManager.default.contentsOfDirectory(atPath: folder))?.isEmpty == false else {
             let words = "The app forgets its settings and its list of phones. Your phones stay paired with this Mac."
             if ask("Reset this Mac?", words) { startAgain() }
             return
         }
-        let rig = RigModel.savedName
-        let words = "\(rig) forgets this Mac, and this Mac forgets \(rig). The SSH key pairing added is removed from it. With no other Mac paired, devices and builds running there stop."
+        let rig = RigModel.savedName, shown = RigModel.shownName(of: rig)
+        let words = "\(shown) forgets this Mac, and this Mac forgets \(shown). The SSH key pairing added is removed from it. With no other Mac paired, devices and builds running there stop."
         guard ask("Reset this Mac?", words) else { return }
         do {
             if try await !Reset.leave(rig) {
-                tell("This Mac can still log in to \(rig)", "It has a key there that pairing did not add. Remove it on \(rig) if you don't want that.")
+                tell("This Mac can still log in to \(shown)", "It has a key there that pairing did not add. Remove it on \(shown) if you don't want that.")
             }
         } catch {
             let words = "\(error.localizedDescription) Reset this Mac anyway, then use Reset on the rig to remove it there."
-            guard ask("\(rig) may still let this Mac in", words, do: "Reset anyway") else { return }
+            guard ask("\(shown) may still let this Mac in", words, do: "Reset anyway") else { return }
         }
         Reset.forget(rig)
         startAgain()

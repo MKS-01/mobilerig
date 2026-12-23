@@ -242,7 +242,8 @@ export function createDaemon(opts: DaemonOptions) {
   try {
     if (opts.namesFile) {
       for (const [peer, name] of Object.entries(JSON.parse(readFileSync(opts.namesFile, "utf8")))) {
-        if (peerNames.has(peer) && typeof name === "string") macNames.set(peer, name.slice(0, 64));
+        if (peerNames.has(peer) && typeof name === "string")
+          macNames.set(peer, name.slice(0, 64).toWellFormed());
       }
     }
   } catch {} // none yet, or half written: each Mac says it again
@@ -252,7 +253,7 @@ export function createDaemon(opts: DaemonOptions) {
     if (!peer || !said) return;
     let name: string;
     try {
-      name = decodeURIComponent(said).replace(/\p{C}/gu, "").trim().slice(0, 64);
+      name = decodeURIComponent(said).replace(/\p{C}/gu, "").trim().slice(0, 64).toWellFormed();
     } catch {
       return;
     }
@@ -850,7 +851,7 @@ export function createDaemon(opts: DaemonOptions) {
       rig: opts.rig,
       version: opts.version,
       key: await fingerprint(opts.identity.cert),
-      ...(opts.computer ? { computer: opts.computer.slice(0, 64) } : {}),
+      ...(opts.computer ? { computer: opts.computer.slice(0, 64).toWellFormed() } : {}),
       uptimeS: Math.floor((Date.now() - started) / 1000),
       source: (opts.source ?? "none").slice(0, 32),
       cpu: Math.min(1, Math.max(0, (loadavg()[0] ?? 0) / Math.max(1, cpus().length))),

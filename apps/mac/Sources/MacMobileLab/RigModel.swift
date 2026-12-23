@@ -42,7 +42,11 @@ final class RigModel {
 
     /// A Mac as the screen names it: this one by its own name, another by its callsign.
     func title(of mac: String) -> String {
-        mac == callsign ? myTitle : mac
+        mac == callsign ? myTitle : status?.peers.first { $0.name == mac }?.computer ?? mac
+    }
+    /// For words shown where no model is at hand, such as a dialog's.
+    static func shownName(of rig: String) -> String {
+        typed(UserDefaults.standard.string(forKey: "nickname.rig") ?? "") ?? UserDefaults.standard.string(forKey: "computer.\(rig)") ?? rig
     }
     func title(of peer: RigStatus.Peer) -> String {
         peer.name == callsign ? myTitle : peer.computer ?? peer.name

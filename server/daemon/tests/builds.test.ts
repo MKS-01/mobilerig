@@ -109,6 +109,8 @@ test("builds run one at a time, keep their log and APK, and can be canceled whil
   expect(audit).toContain("sample #1 passed");
 
   // Clearing takes the finished builds and their files, and their numbers are not used again.
+  // As on a rig whose builds are from before the number was kept in a file of its own.
+  rmSync(join(home, "builds", "last"));
   expect((await call("/v1/builds/clear", { project: "sample" })).status).toBe(200);
   expect(BuildList.parse(await (await call("/v1/builds")).json()).builds).toEqual([]);
   expect((await call("/v1/builds/1/artifact")).status).toBe(404);

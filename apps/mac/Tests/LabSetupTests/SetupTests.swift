@@ -183,7 +183,9 @@ final class SetupTests {
         let rigHome = home.appending(path: "rig home"), peers = rigHome.appending(path: "peers")
         try FileManager.default.createDirectory(at: peers, withIntermediateDirectories: true)
         for name in ["mac-bravo", "mac-delta"] { try "cert".write(to: peers.appending(path: "\(name).crt"), atomically: true, encoding: .utf8) }
+        try "{}".write(to: rigHome.appending(path: "names.json"), atomically: true, encoding: .utf8)
         #expect(try await Shell.script(Reset.unpairScript(rigHome.path, names: ["mac-bravo"])).ok)
+        #expect(!FileManager.default.fileExists(atPath: rigHome.appending(path: "names.json").path))
         #expect(try FileManager.default.contentsOfDirectory(atPath: peers.path) == ["mac-delta.crt"])
 
         // Devices go only with the last Mac: another one may be using them.

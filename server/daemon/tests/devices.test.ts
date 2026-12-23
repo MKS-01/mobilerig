@@ -151,7 +151,7 @@ test("install takes an APK only, onto a running device", async () => {
   expect(readdirSync(uploads)).toEqual([]); // the upload never outlives the install
 });
 
-test("rig status names machines by callsign and key only, with audited actions", async () => {
+test("rig status names machines by callsign, key and their own names, with audited actions", async () => {
   const status = RigStatus.parse(await (await fetch(`${base}/rig`, { tls: tlsOpts })).json());
   expect(status.peers.map((p) => p.name)).toEqual(["primary"]);
   expect(status.computer).toBe("Spare mini");
@@ -159,6 +159,17 @@ test("rig status names machines by callsign and key only, with audited actions",
   const headers = { "x-mml-from": "primary", "x-mml-computer": encodeURIComponent("Alpha\nBook") };
   const named = await (await fetch(`${base}/rig`, { tls: tlsOpts, headers })).json();
   expect(RigStatus.parse(named).peers[0]?.computer).toBe("AlphaBook");
+  // Cut without leaving half an emoji, and a name nobody is pinned under is ignored.
+  const say = async (from: string, name: string) => {
+    const said = { "x-mml-from": from, "x-mml-computer": encodeURIComponent(name) };
+    return RigStatus.parse(
+      await (await fetch(`${base}/rig`, { tls: tlsOpts, headers: said })).json(),
+    );
+  };
+  expect((await say("primary", `${"a".repeat(63)}\u{1F600}`)).peers[0]?.computer).toBe(
+    `${"a".repeat(63)}\uFFFD`,
+  );
+  expect((await say("mac-zulu", "Zulu")).peers.map((p) => p.computer)).not.toContain("Zulu");
   expect(status.activity.map((a) => a.action)).toContain("device.boot");
   expect(status.activity.find((a) => a.action === "install")?.target).toMatch(/^Pixel_8 \(/);
 });

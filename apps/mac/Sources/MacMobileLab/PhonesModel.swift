@@ -39,7 +39,6 @@ final class PhonesModel {
     @ObservationIgnored private var watchers = 0
     /// All that adb has, so none is asked for its name twice.
     @ObservationIgnored private var seen: [WirelessPhone] = []
-    /// Addresses to come back by, in memory only.
 
     var devices: [RigDevice] {
         phones.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api) }
@@ -116,9 +115,7 @@ final class PhonesModel {
         let offer = PhonePairing()
         pairing = .waiting(offer.code)
         do {
-            let paired = try await offer.pair(adb: adb) { [weak self] in await self?.tookTheCode() }
-            // Scanning a code is asking for it back.
-            forget(paired.id)
+            let paired = try await offer.pair(adb: adb) { [weak self] id in await self?.tookTheCode(id) }
             want()
             await refresh()
             pairing = .done(paired.id)
@@ -130,7 +127,11 @@ final class PhonesModel {
         }
     }
 
-    private func tookTheCode() { pairing = .connecting }
+    /// Scanning a code is asking for it back, also when it connects only a little later.
+    private func tookTheCode(_ id: String) {
+        forget(id)
+        pairing = .connecting
+    }
 
     func install(_ apk: URL, on id: String) async -> (ok: Bool, text: String) {
         guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }),

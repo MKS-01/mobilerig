@@ -249,9 +249,14 @@ open. Nothing else polls it. `rig`, then:
 
 The rig's callsign, `version`, key fingerprint (`key`, SHA-256 as colon-separated hex),
 `uptimeS`, `source`, `cpu` (0–1, the 1-minute load average over all cores),
-`memUsedBytes`, `memTotalBytes`, `computer` (optional: the rig's name in System Settings, for the screen only; never logged), `peers` (`{ name, key, computer? }`; `computer` is what that Mac calls itself, sent by it in `x-mml-computer`, percent-encoded, on `GET /v1/rig`, kept on the rig for the screens and never logged: callsign and fingerprint
-only), and `activity`: up to 50 audit entries `{ t, action, target, ok, by? }` (`by` is the pinned
-the Mac's callsign, absent on older entries), newest first.
+`memUsedBytes`, `memTotalBytes`, `computer` (optional: the rig's name in System Settings), `peers`
+(`{ name, key, computer? }`: callsign, fingerprint and that Mac's own name), and `activity`: up to 50 audit
+entries `{ t, action, target, ok, by? }` (`by` is the pinned Mac's callsign, absent on older entries), newest
+first.
+
+A Mac says its own name in `x-mml-computer`, percent-encoded, on `GET /v1/rig`. The rig takes it only with a
+pinned `x-mml-from`, drops control characters, cuts it to 64, and keeps it in `names.json` for the two Macs'
+screens. Names are never logged.
 
 Added in M0 step 5, both optional (an older mmld leaves them out):
 

@@ -128,9 +128,12 @@ the record of who did what, so no paired Mac can cut it.
 typed in Settings. Callsigns stay the identity in certificates, the audit log and logs. Settings also clears the
 build history and the activity list.
 Layout A of three (one page, the Macs drawn with their names under them), on both Macs. Turned down: toolbar
-tabs (names a click away) and a page inside All devices (not where Macs keep settings). Each Mac sends the rig
-its System Settings name, so the rig's screen shows it too. On the Mac you work on it is a page in the All
+tabs (names a click away) and C's look (sizes per project). On the Mac you work on it is a page in the All
 devices window, not a window of its own (the user, 2026-12-23); the spare Mac has no such window.
+
+Each Mac sends the rig its System Settings name, so the rig's screen shows it too. The rig keeps those in
+`names.json` (its build user only, removed by Reset). This supersedes "the rig's files keep the callsign" from
+the roadmap idea; logs and the audit log still do.
 
 **Chosen while building, say if wrong:** the `adb` already on the Mac is used and none is shipped; it works
 with no rig paired; `scrcpy-server` is fetched once into Application Support and checked against the rig's
@@ -423,11 +426,6 @@ Asked for by the user (2026-12-23), to build once A1 to A6 are done.
   where `adb` comes from; `adb` listens on loopback only, and `CLAUDE.md`'s "no listening port" line for the
   Mac app says so; a wireless phone's `adb` name holds its serial, so logs must mask it; the mirroring delay
   over Wi-Fi, measured; whether it works with no rig paired. Android only; iPhones are the next item.
-- **Names from the system, marked by role** (the user's idea, 2026-12-23; nice to have). Show each Mac by the
-  computer name in its system settings, with a prefix or suffix saying rig or paired Mac, in place of
-  `rig-alpha` and `mac-alpha`. A computer name often holds a person's name, so it is shown in the two apps only:
-  logs, the audit log, Bonjour and the rig's files keep the callsign. The name would cross the pinned link as an
-  added field. To settle: prefix or suffix, and its wording. Goes with the app's new name.
 - **Real iPhones, screen and input** (the user's call, 2026-12-23; supersedes "simulators only"). Possible since
   iOS 27, as checked that day. Community projects get HEVC screen video and touch from a plugged-in iPhone through
   CoreDevice (`screencaptureservice` or `displayservice`, and `hid.universalhidservice`), with Developer Mode and

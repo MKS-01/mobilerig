@@ -230,7 +230,7 @@ struct MacSetupPages: View {
         case .finishing: finishing
         case .ready: ready
         case .turnedAway(let why):
-            message("\(model.rigName) has no room", why, "exclamationmark.triangle", .orange) {
+            message("\(RigModel.shownName(of: model.rigName)) has no room", why, "exclamationmark.triangle", .orange) {
                 Button("Back") {
                     model.page = .looking
                     back()
@@ -249,7 +249,7 @@ struct MacSetupPages: View {
     private var finishing: some View {
         let hasFailed = model.steps.contains { $0.state == .failed }
         return SetupPage(
-            title: hasFailed ? "One step did not work" : "Setting up \(model.rigName)",
+            title: hasFailed ? "One step did not work" : "Setting up \(RigModel.shownName(of: model.rigName))",
             words: hasFailed ? "Go to the rig and press Try again there." : "Nothing here needs you. You can close this window and keep working.",
             isCentred: false
         ) {
@@ -353,7 +353,7 @@ struct SettingUpPanel: View {
             HStack(spacing: 12) {
                 Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.rigName).font(.headline)
+                    Text(RigModel.shownName(of: model.rigName)).font(.headline)
                     Text(model.turnedAway == nil ? "Setting up · \(model.steps.place)" : "Has no room for this Mac")
                         .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                 }

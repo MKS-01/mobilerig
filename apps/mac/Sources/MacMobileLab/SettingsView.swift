@@ -8,10 +8,11 @@ struct SettingsView: View {
     @Bindable var rig: RigModel
     @Bindable var thisRig: RigFirstRun
     let isRig: Bool
-    @AppStorage("menuBarIcon") private var showsMenuBarIcon = true
+    @AppStorage("showsMenuBarIcon") private var showsMenuBarIcon = true
     @Environment(\.openWindow) private var openWindow
     @State private var isAskingToClear = false
-    @State private var note: String?
+    @State private var buildNote: String?
+    @State private var activityNote: String?
 
     private var finished: [RigBuilds.Build] { rig.builds.filter { !$0.isGoing } }
 
@@ -28,7 +29,7 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .task { if isRig { await thisRig.watch() } else if rig.hasRig { await rig.watchBuilds(every: .seconds(5)) } }
         .confirmationDialog("Clear every project's builds?", isPresented: $isAskingToClear) {
-            Button("Clear", role: .destructive) { Task { note = await rig.clearAllBuilds() ?? "Build history cleared." } }
+            Button("Clear", role: .destructive) { Task { buildNote = await rig.clearAllBuilds() ?? "Build history cleared." } }
         } message: {
             Text("The finished builds, their output and their .apk files are deleted from \(rig.title).")
         }
@@ -63,12 +64,12 @@ struct SettingsView: View {
 
     @ViewBuilder private var historyRows: some View {
         SettingHeading("On \(rig.title)")
-        SettingRow(symbol: "shippingbox", colour: .green, title: "Build history", detail: builds) {
+        SettingRow(symbol: "shippingbox", colour: .green, title: "Build history", detail: buildNote ?? builds) {
             Button("Clear…") { isAskingToClear = true }.disabled(finished.isEmpty)
         }
         Divider()
-        SettingRow(symbol: "clock", colour: .orange, title: "Activity list", detail: note ?? "Hides old entries here. The record stays.") {
-            Button("Clear") { Task { note = await rig.clearActivity() ?? "Activity list cleared." } }
+        SettingRow(symbol: "clock", colour: .orange, title: "Activity list", detail: activityNote ?? "Hides old entries here. The record stays.") {
+            Button("Clear") { Task { activityNote = await rig.clearActivity() ?? "Activity list cleared." } }
         }
     }
 
@@ -97,6 +98,8 @@ struct SettingsView: View {
                 openWindow(id: "setup")
                 thisRig.start(mayAsk: true)
             }
+            // Before pairing there is nothing to check, and it would run every step.
+            .disabled(!thisRig.isFinished)
         }
         Divider()
         SettingRow(symbol: "xmark.octagon", colour: .red, title: "Kill all devices", detail: thisRig.killProblem ?? "Force quits emulators, simulators and builds") {
@@ -117,7 +120,7 @@ struct SettingsView: View {
         }
         Divider()
         SettingRow(symbol: "arrow.counterclockwise", colour: .secondary, title: "Start over", detail: isRig || rig.hasRig ? "Removes the pairing" : nil) {
-            ResetButton(isRig: isRig, hasRig: rig.hasRig)
+            ResetButton(isRig: isRig)
         }
     }
 }
