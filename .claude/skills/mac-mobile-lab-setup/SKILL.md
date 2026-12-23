@@ -53,7 +53,7 @@ The app is open on both, with the Thunderbolt cable between them.
 Never press these buttons for them, or read the code off one screen and type it on the other. A
 person doing that is what proves both Macs are theirs.
 
-The rig then installs the tools, the Android emulator and the server by itself. It takes a while the
+The rig then installs the tools, the Android emulator with one Pixel 8 device and the server by itself. It takes a while the
 first time; the window can be hidden.
 
 ## 5. Check and hand over

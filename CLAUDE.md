@@ -6,9 +6,9 @@ simulator and build machine, driven live from a native app on the main Mac
 canvas (brief, architecture, wireframes) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **pre-alpha, on branch `native-mac-app`.** The Mac app sets up both Macs and is the only client:
-the `mml` CLI and the browser viewer were removed on 2026-12-23. `README.md` is the pitch and the setup
-steps; what is next is at the top of `docs/PLAN.md`.
+Status: **pre-alpha, on branch `native-mac-app`, not merged:** `main` still has the CLI and its README.
+The Mac app sets up both Macs and is the only client: the `mml` CLI and the browser viewer were removed
+on 2026-12-23. `README.md` is the pitch and the setup steps; what is next is at the top of `docs/PLAN.md`.
 
 ## Machines
 
@@ -46,16 +46,17 @@ packages/link/         Bonjour announcement (_mml._tcp), used by mmld with --lan
 packages/devices/      DeviceAdapter port; android/ (emulator gRPC + adb, USB phones via scrcpy), ios/ (simulators: simctl + mml-helper), combine, capacity, macmon sampler
 packages/stream/       encoder bridge, H.264 Annex-B framing, scrcpy packet parser (holds the pinned scrcpy-server version and SHA-256)
 packages/builds/       mml.toml parser, recipe runner
+design/app-icon/       the app icon (Icon Composer) and the menu bar icon
 native/mml-helper/     Swift package: simulator screen, H.264 encoder, HID input, memory use. Private Apple APIs live only in its SimBridge target
 samples/nitro-sample/  NitroUI sample app + its mml.toml: the test fixture, not part of the tool
 scripts/               check-private.sh
-docs/                  PLAN.md (decision log), PROTOCOL.md (wire contract)
+docs/                  PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (the README's pictures)
 .claude/skills/        project skills (below)
 ```
 
 Dependencies point one way: `apps/*` → `packages/*` → `packages/protocol`. Packages never
 import apps; the Swift helper is called as a subprocess, never linked. Tests live next to
-their code (`<package>/tests/`); security refusal tests live in `packages/security/tests/`.
+their code (`<package>/tests/`, `apps/mac/Tests/`); security refusal tests live in `packages/security/tests/`.
 The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the rules below.
 
 ## Rules
@@ -103,8 +104,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   GitHub noreply address. `scripts/check-private.sh` (run by `make check` and the local
   pre-commit hook) blocks emails, home paths and keys; personal strings to block go in
   the gitignored `.mml/private-patterns`.
-- Every security control gets a test that proves the refusal (unpaired peer, wrong
-  Origin, oversized frame, out-of-scope action).
+- Every security control gets a test that proves the refusal (unpaired peer, an
+  `Origin` at pairing, oversized frame, out-of-scope action).
 - Keep tests lean: one test per behaviour or refusal, in the file that already covers
   that area. No case matrices, no tests of what the type checker or a schema already
   proves, no test per helper. Merge assertions into an existing test before adding one.
@@ -119,7 +120,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 
 ```bash
 make setup    # bun install
-make check    # tsc --noEmit in every workspace, then biome check
+make check    # tsc --noEmit in every workspace, biome check, then scripts/check-private.sh
 make format   # biome check --write (markdown is excluded: Biome breaks skill frontmatter)
 make test     # bun test
 make helper   # swift build in native/mml-helper

@@ -8,9 +8,9 @@ description: mac-mobile-lab's verify recipe, in tiers (static, unit + security-r
 Run the tiers in order and report each as **passed**, **failed** or **skipped** (with the
 reason). Never imply a skipped tier passed.
 
-1. **Static:** `make check` (tsc in every workspace).
+1. **Static:** `make check` (tsc in every workspace, Biome, the personal-details scan).
 2. **Unit:** `make test` (`bun test`). A change to `packages/security`, `packages/protocol` or `mmld`
-   routes must keep the **refusal tests** green: an unpaired peer, a wrong Origin, an oversized frame and
+   routes must keep the **refusal tests** green: an unpaired peer, an `Origin` at pairing, an oversized frame and
    an out-of-scope action are all rejected. A new control adds its own refusal test.
    Keep the suite lean: a change adds at most one test per new behaviour or refusal,
    extending an existing test where one fits. No case matrices or helper-by-helper tests.

@@ -11,8 +11,8 @@ One build serves both: the app on each Mac, and the rig's server copy inside it 
 1. **Checks first.** `make check`, `make test`, `make app-test`, then `make app`. A multi-file change
    has passed review (`change-evaluator`).
 2. **Commit**, so what is installed can be named.
-3. **Ask, then run.** It quits the app on both Macs and drops a live stream for a few seconds. Name
-   both in the question. A request to update counts as the answer.
+3. **Ask, then run.** It quits the app on both Macs, drops a live stream for a few seconds and, when
+   the server changed, stops a running build. Name both Macs in the question. A request to update counts as the answer.
 
    ```bash
    .claude/skills/mac-mobile-lab-app-update/scripts/update.sh rig-alpha

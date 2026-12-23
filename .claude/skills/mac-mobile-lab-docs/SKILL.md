@@ -60,13 +60,13 @@ Find the change, then update only the homes it touches:
    what it supersedes.
 5. If the architecture picture changed, update `docs/media/how-it-works.svg` and its alt text.
 6. Sweep: `grep -rn` each old name, flag or number across `README.md`, `CLAUDE.md`,
-   `docs/`, `.claude/skills/`. Nothing may say what the code no longer does.
+   `SECURITY.md`, `CONTRIBUTING.md`, `docs/`, `.claude/skills/`. Nothing may say what the code no longer does.
 
 ## Rules that apply to every doc
 
 - **Names for the two Macs and the link.** The rig is the rig. Every Mac that connects is a
-  **Mac**: say **Thunderbolt Mac** and **network Mac** when it matters. Never "primary" (it
-  once named both Macs) and never "cable" as the name of a link or a Mac: say "Thunderbolt".
+  **Mac**. Never "primary" (it once named both Macs) and never "cable" as the name of a link
+  or a Mac: say "Thunderbolt".
   "Cable" is only for the physical thing ("check the Thunderbolt cable", "a USB cable").
   The user has asked for this twice; check new text and code strings for both words.
 - Machines are named by callsign (`rig-alpha`, `mac-bravo`): never a real hostname, user

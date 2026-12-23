@@ -34,6 +34,9 @@ This session runs on the **Mac**. A command run here did not run on the rig.
   `/var/mml/.mml/audit.log`, read the same way.
 - With no Mac paired the server exits with "no pinned peers" and launchd retries every 10 s. That is expected.
 - Emulators and simulators outlive the server. To stop them all, use **Kill all devices** in the rig's menu bar.
+- `mmld` shuts down a device left idle for 30 minutes (`--idle-minutes`). The time picked in the rig's app
+  is kept in `/var/mml/.mml/idle-minutes` and wins; 0 is never.
+- **Reset…** in the app makes the two Macs forget each other. The tools, the devices and `_mml` stay.
 
 Never script around a macOS privacy prompt (TCC); tell the user which switch to flip.
 
