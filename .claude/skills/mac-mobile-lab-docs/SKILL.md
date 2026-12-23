@@ -13,7 +13,8 @@ for this repo; use that one's sweep only where this is silent.
 
 | Fact | Home | Never also in |
 | --- | --- | --- |
-| Why use it and how to get running | `README.md` | CLAUDE.md |
+| Why use it, requirements, how it works, and the short setup | `README.md` | CLAUDE.md |
+| Every pairing step, builds, agents, updating, and what is checked on phones | `docs/GUIDE.md` | README, beyond a line |
 | How to report a flaw, and the known limits | `SECURITY.md` | README |
 | How to contribute | `CONTRIBUTING.md` | README |
 | `mmld`'s flags | `server/daemon/src/index.ts` | README |
@@ -26,26 +27,24 @@ for this repo; use that one's sweep only where this is silent.
 | How to verify a change | `.claude/skills/mac-mobile-lab-verify/SKILL.md` | README |
 
 A claim about the future (a roadmap, "next", "planned") goes in `docs/PLAN.md` only. The
-README says what works now, and marks anything built but not yet tried on real hardware with
+README and the guide say what works now, and mark anything built but not yet tried on real hardware with
 the word **Early** and what is unchecked. Drop the word only
 once the user says they checked it on hardware.
 
 ## README style
 
-The README says why someone would use this, shows it, then gets them running (the user's calls,
-2026-12-20 and 2026-12-24). Reference detail lives elsewhere. In this order:
+Short sections, but all of them there (the user's calls, 2026-12-24: a row of seven links was too much, and a
+one-screen README cut too much). Long steps go in `docs/GUIDE.md`, linked from the section. In this order:
 
-1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line, badge row, nav row. No
-   status note and no pre-alpha badge (removed 2026-12-24): what is unproven says **Early** where it is described.
-2. **One picture, the poster**, and one line saying it is a simplified drawing, not a screenshot. No other
-   product picture anywhere: the user found one per section ruined the page (2026-12-24).
-3. **What it does**: the problem in two or three sentences, then up to five benefits, each a few
-   bold words and a plain line.
-4. A short section each for **your own phones** (pairing, their windows and buttons) and **the spare Mac**,
-   in words only.
-5. **Get started**: requirements, then three numbered steps. The only commands are the ones that build the app.
-6. **Build**, **agents**, then **How it works** (two sentences and the diagram).
-7. **Security** in a few bullets, **Contributing**, **License**.
+1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line, badge row, and a row of two links
+   (Get started, Guide). No status note and no pre-alpha badge.
+2. **One picture, the poster**, with no caption; its alt text says it is a drawing. No other product picture
+   anywhere: the user found one per section ruined the page.
+3. **What it does**: the problem in two or three sentences, then up to five benefits.
+4. **Your own phones** and **the spare Mac**, a few bullets each.
+5. **Get started**: requirements, the commands that build the app, then pairing and the spare Mac in two lines each.
+6. **Builds and AI agents**, one bullet each, then **How it works** with the diagram.
+7. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
 
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroC` board at twice its size, with sample data: your Mac
 (menu bar with the app's panel open, main window, one real iPhone) joined to the spare Mac (its menu bar and panel). The
@@ -70,7 +69,7 @@ Find the change, then update only the homes it touches:
 4. If a decision was made or reversed, add or amend a dated entry in `docs/PLAN.md` and mark
    what it supersedes.
 5. If the architecture picture changed, update `docs/media/how-it-works.svg` and its alt text.
-6. Sweep: `grep -rn` each old name, flag or number across `README.md`, `CLAUDE.md`,
+6. Sweep: `grep -rn` each old name, flag or number across `README.md`, `docs/GUIDE.md`, `CLAUDE.md`,
    `SECURITY.md`, `CONTRIBUTING.md`, `docs/`, `.claude/skills/`. Nothing may say what the code no longer does.
 
 ## Rules that apply to every doc

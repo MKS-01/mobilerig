@@ -8,7 +8,7 @@ https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
 Status: **pre-alpha.**
 The Mac app sets up both Macs and is the only client: the `mml` CLI and the browser viewer were removed
-on 2026-12-23. `README.md` is the pitch and the setup steps; what is next is at the top of `docs/PLAN.md`.
+on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps; what is next is at the top of `docs/PLAN.md`.
 
 ## Machines
 
@@ -60,7 +60,7 @@ native/mml-helper/        Swift package, two programs. mml-helper (the rig's): t
 design/app-icon/          the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/     NitroUI sample app + its mml.toml: the test fixture, not part of the tool
 scripts/                  check-private.sh
-docs/                     PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (the README's pictures)
+docs/                     GUIDE.md (how to use it), PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (pictures)
 .claude/skills/           project skills (below)
 ```
 

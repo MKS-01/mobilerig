@@ -66,7 +66,7 @@ ssh rig-alpha 'launchctl print system/io.github.mks-01.mac-mobile-lab.mmld | gre
 **Person:** pick a device in the menu bar, press Boot, wait for it to open, and tap the screen. Say
 it works only once they tell you it does.
 
-For builds, see "Build on the spare Mac" in the README.
+For builds, see "Build on the spare Mac" in `docs/GUIDE.md`.
 
 ## When something fails
 

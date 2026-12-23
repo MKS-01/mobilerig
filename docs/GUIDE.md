@@ -1,0 +1,93 @@
+# Guide
+
+Build the app first: the [README](../README.md#get-started) has what you need and the commands. This page has every step after that.
+
+## Pair your phone
+
+With no spare Mac, open the app and choose **Use this Mac with your phone**. If you have one,
+[add it](#add-a-spare-mac) first.
+
+For an Android phone press **Pair Android**: the app shows a QR code.
+
+- On the phone, with Developer options on, open **Wireless debugging**.
+- Tap **Pair device with QR code** and scan it. The phone is listed, and opens in its own window.
+
+For an iPhone press **Pair iPhone**, which opens Device Hub. There press **+** and **Pair Nearby
+Device**, with both on the same Wi-Fi, and turn on **Developer Mode** on the iPhone (Settings › Privacy
+& Security). It is then listed in the app.
+
+## What is checked so far
+
+- **Android** (early): tried on one phone, a Galaxy S22. Installing on it, its logs and the delay
+  over Wi-Fi are not checked.
+- **iPhone** (early): needs iOS 27 and Xcode 27. The screen and taps work on an iPhone 13 mini over
+  Wi-Fi; typing, installing a signed `.app` and the delay are not checked.
+
+## Add a spare Mac
+
+You can do this now or later. Put a copy of the app on it, for example with AirDrop. The app
+is not notarised, so the first time macOS blocks it: allow it under System Settings › Privacy &
+Security. Open it on both Macs, and pick **The spare one** there and **The one I work on** on yours.
+
+- On the spare Mac, give your password once, accept Google's Android terms and turn on Remote Login.
+- Yours then shows 6 digits. Type them on the spare Mac, then confirm on yours.
+- The rest installs by itself, including a Pixel 8 emulator. Your Mac tells you when it is ready
+  (early), and the menu bar offers to boot it.
+
+**Using an AI coding agent?** For two Macs, open the clone in Claude Code and say "set up my rig". The
+[setup skill](../.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and tell you the
+steps that need a person.
+
+## Update the app
+
+Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac, press
+**Check every step again** so its server is updated too.
+
+## Build on the spare Mac
+
+Early: it builds Android debug APKs, and so far only the [sample app](../samples/nitro-sample) has been
+built this way. iOS builds, release builds and `.aab` are not there yet.
+
+**1. Add `mml.toml`** to your project's root. The project must be a git repository.
+
+```toml
+[project]
+name = "my-app"                     # letters, digits, - and _
+
+[android]
+dir = "android"                     # where the Gradle project is; leave out if it is the root
+prepare = "bun install"             # optional, runs in the project root first
+debug = "./gradlew :app:assembleDebug"
+artifact = "app/build/outputs/apk/debug/*.apk"
+```
+
+The commands can be anything your project builds with. `artifact` is where the APK ends up, inside
+`dir`. **Ask AI** hands the work to your own agent: it opens Claude Code in your project's folder with a
+prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
+`mml.toml`, or fixes a failed build (early). The app itself runs no AI.
+
+**2. Add the project** in the app: All devices › the Build button › **Add a Project…**, and pick its
+folder.
+
+**3. Press Build.** The app sends your latest changes, builds them on the spare Mac and shows the
+output. Press **Install** on a passed build to put it on a running Android device, or on your own
+phone. Files git ignores stay on your Mac, and so do signing keys; Android's throwaway
+`debug.keystore` does go.
+
+The first build is slow, since Gradle downloads what the project needs.
+
+## Let an AI agent use your devices
+
+Early: Claude Code connects and lists devices, but no action on a device has been tried yet.
+
+1. In the app's Settings, turn on **Let agents use your devices**.
+2. Press **Copy Command** and run it once in Terminal. For Claude Code it adds the app as an MCP server.
+3. Ask, for example, "open Settings on my iPhone and switch to dark mode". The device's window shows it.
+
+| Device | The agent can |
+| --- | --- |
+| Your phone | take screenshots, tap, swipe, type, press Home, open and install apps, switch dark mode |
+| Emulators and simulators | screenshots, tap, swipe, type, install, rotate, read logs, start and shut down. Dark mode and opening an app by name are not there yet |
+
+It cannot run a build or a command. Settings lists the last 100 actions until you quit the app. What the agent sees on a screen goes
+to the service that agent runs on.

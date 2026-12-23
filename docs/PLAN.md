@@ -3,13 +3,30 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · A shorter README, and a guide
+
+The user's call: the row of seven section links was too much, and nobody reads that far. The row is now two links, and
+the pre-alpha badge, the poster's caption and the Security section are gone (`SECURITY.md` says all of it). The long steps (pairing, the spare Mac, builds, agents) moved to
+`docs/GUIDE.md` with their wording kept; the README has a short section for each.
+
+Turned down: a one-screen README with only the poster and three steps ("don't cut and remove everything").
+
+## 2026-12-24 · The How it works diagram, refreshed
+
+The user found it outdated. It keeps its three boxes and two links; the QR code is larger and opens this repo, the
+iPhone is in it, and it has icons, the poster's colours and less text.
+
+Turned down, six redrawings in two rounds (on the canvas): **A** the three in a row, **B** the picture as a QR code, **C** three
+steps, **D** the app's icon in the middle, **E** a desk, **F** seen from above with a Mac mini. "All this looks bad, update
+what we have now only".
+
 ## 2026-12-24 · One poster in the README
 
 The user found the README with a picture in every section ruined, and wanted one picture at the top. Picked board
 **C** (`LabHeroC`, `docs/media/poster.png`): your Mac (its menu bar with the app's panel open, the main window with its
 toolbar, one real iPhone) joined by a cable to the spare Mac (its own menu bar and panel). The two headings say what
-other tools don't do: every phone in one app, and the emulators' memory on another Mac. The screens are simplified,
-and the README says so. The five section pictures are deleted, and the toolbar section with them.
+other tools don't do: every phone in one app, and the emulators' memory on another Mac. The screens are simplified;
+the alt text says it is a drawing. The five section pictures are deleted, and the toolbar section with them.
 
 Turned down: **A**, the app as it is with every window open, and **B**, one landscape across every screen (C is A in
 B's look); on the way to C, overlapping windows and full device lists ("too messy", "too much stuff"), a bar naming
