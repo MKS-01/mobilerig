@@ -42,6 +42,8 @@ Building is not enough: colour, icon and selection faults have passed every test
   let blue buttons through. The selected side row still draws wrong off screen: ask for a screenshot of it.
 - **Draw each empty state** (no devices, none running, a silent rig): a scroll view with no rows is only as wide
   as its scroll bar, and a message laid over it wraps a letter at a time.
+- **Draw the side list crowded:** many projects, the smallest window and Large sidebar icons. Text has drawn through
+  its foot, and a fixed height has cut a row.
 - **Measure colours**, don't judge them by eye:
   `swift .claude/skills/mac-mobile-lab-verify/scripts/colours.swift shot.png`. It prints Apple's values, then the picture's.
   One step off is rounding.
