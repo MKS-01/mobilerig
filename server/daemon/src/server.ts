@@ -969,20 +969,23 @@ export function createDaemon(opts: DaemonOptions) {
       routes: {
         "/v1/hello": { GET: () => Response.json(hello) },
         "/v1/rig": {
-          GET: async (req: Request) => {
+          GET: async (req: Request, srv: Server<Viewer>) => {
+            srv.timeout(req, SLOW_READ_TIMEOUT_S);
             noteName(req);
             hear(req);
             return json(await rigStatus());
           },
         },
         "/v1/activity": {
-          GET: async (req: Request) => {
+          GET: async (req: Request, srv: Server<Viewer>) => {
+            srv.timeout(req, SLOW_READ_TIMEOUT_S);
             hear(req);
             return json(await activity());
           },
         },
         "/v1/devices": {
-          GET: async (req: Request) => {
+          GET: async (req: Request, srv: Server<Viewer>) => {
+            srv.timeout(req, SLOW_READ_TIMEOUT_S);
             hear(req);
             const devices = (await opts.devices?.manager.list()) ?? [];
             // A device that stopped under us is no longer shown.
@@ -1203,6 +1206,8 @@ const STATE_CHECK_MS = 2000;
 const LINKED_MS = 20_000;
 /** How long before a shutdown the Macs watching are told. */
 const IDLE_WARNING_MS = 2 * 60_000;
+/** Past the app's own 30 s: a booting simulator makes these slow, and Bun cuts them at 10. */
+const SLOW_READ_TIMEOUT_S = 40;
 /** Bun's longest idle limit, in seconds. */
 const INSTALL_TIMEOUT_S = 255;
 // Headroom under the control limit for the envelope and JSON escaping.
