@@ -3,6 +3,16 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · The app icon: MacBook, Mac mini and phone
+
+The user wanted all three in it. Picked canvas board **A4f**: a MacBook with its notch, a Mac mini under it and a phone
+cut into the MacBook's corner, white on graphite, near their real proportions. It replaces the two-device icon; the
+menu bar icon is unchanged.
+
+Turned down: the other drawings of the three (on the screen, on a shelf, joined by a line, phone first, the mini as the
+laptop's base), the other stacks, smaller phones alone (the screen was nearly square and the mini as wide as the
+MacBook: "ratio is not upto mark"), and both proportioned layouts with the phone beside.
+
 ## 2026-12-24 · A shorter README, and a guide
 
 The user's call: the row of seven section links was too much, and nobody reads that far. The row is now two links, and
@@ -430,7 +440,7 @@ reach no screen or log of ours; it works with no rig paired.
 
 ### Open
 
-- The app icon (the user's pick, canvas board 46): a phone filling a cut in the corner of the Mac's
+- The app icon, replaced 2026-12-24 (see the top of this file). Earlier pick, canvas board 46: a phone filling a cut in the corner of the Mac's
   screen, white on graphite. Source in `design/app-icon/`: `AppIcon.icon` (Icon Composer) and
   `MenuBarIcon.svg`, a one-colour template for the menu bar. `make app` puts both in the app. Turned down:
   the coloured rounds and the outline marks (not liked), and five other cut-outs (the user picked

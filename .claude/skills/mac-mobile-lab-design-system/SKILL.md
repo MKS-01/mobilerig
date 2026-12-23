@@ -10,9 +10,10 @@ guidelines, not Ghost. The decisions, and what was turned down, are in `docs/PLA
 
 ## Icon
 
-A phone filling a cut in the corner of the Mac's screen, white on graphite. Source in `design/app-icon/`:
-`AppIcon.icon` (Icon Composer) and `MenuBarIcon.svg`, the menu bar template. `docs/media/icon.png` is the
-README's copy, made from the built app with `sips`. `docs/media/how-it-works.svg` uses the same system colours.
+A MacBook with its notch, a Mac mini under it and a phone cut into the MacBook's corner, white on graphite.
+Keep the parts near their real proportions. Source in `design/app-icon/`: `AppIcon.icon` (Icon Composer) and
+`MenuBarIcon.svg`, the menu bar template, which has no mini (a phone in the corner of a screen: its ports would
+not show at 18 pt). `docs/media/icon.png` is the README's copy, made from the built app with `sips`. `docs/media/how-it-works.svg` uses the same system colours.
 
 ## The Mac app
 
