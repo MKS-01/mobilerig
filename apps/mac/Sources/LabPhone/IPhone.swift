@@ -68,6 +68,18 @@ public enum Devicectl {
         }
     }
 
+    public static func setAppearance(isDark: Bool, on phone: IPhone, tool: String) async throws -> Bool {
+        try await Shell.run(tool, [
+            "device", "settings", "appearance", "--device", phone.device, "--quiet", "--timeout", "30", "--mode", isDark ? "dark" : "light",
+        ]).ok
+    }
+
+    /// False for a name that is not a bundle id's: anything else could read as an option.
+    public static func launch(_ appId: String, on phone: IPhone, tool: String) async throws -> Bool {
+        guard appId.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9.\-]*/) != nil else { return false }
+        return try await Shell.run(tool, ["device", "process", "launch", "--device", phone.device, "--quiet", "--timeout", "30", appId]).ok
+    }
+
     /// Installs an .app already signed for the phone, and opens it. Nothing is signed here.
     public static func install(_ app: URL, on phone: IPhone, tool: String) async throws -> (ok: Bool, text: String) {
         guard app.pathExtension.lowercased() == "app", let data = try? Data(contentsOf: app.appending(path: "Info.plist")),
@@ -80,9 +92,8 @@ public enum Devicectl {
         // devicectl's own words can name the phone and this Mac's folders.
         let name = app.deletingPathExtension().lastPathComponent
         guard installed.ok else { return (false, "Install failed. Check that the app is signed for this \(phone.kind).") }
-        // Only a bundle id's own characters: anything else could read as an option.
-        guard let appId = info["CFBundleIdentifier"] as? String, appId.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9.\-]*/) != nil else { return (true, "Installed \(name)") }
-        let opened = try await Shell.run(tool, ["device", "process", "launch", "--device", phone.device, "--quiet", appId])
-        return (true, opened.ok ? "Installed and opened \(name)" : "Installed \(name)")
+        guard let appId = info["CFBundleIdentifier"] as? String, try await launch(appId, on: phone, tool: tool)
+        else { return (true, "Installed \(name)") }
+        return (true, "Installed and opened \(name)")
     }
 }

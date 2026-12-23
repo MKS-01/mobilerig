@@ -115,6 +115,9 @@ final class RigModel {
 
     /// This Mac's own Wi-Fi phones, which no rig is needed for.
     let phones = PhonesModel()
+    let agent = AgentAccess()
+    /// The device windows that are streaming, for the agent to use the one a person sees.
+    @ObservationIgnored var screens: [String: DeviceModel] = [:]
 
     @ObservationIgnored private var link: RigLink?
     @ObservationIgnored private var logOf = (build: 0, next: 0)
@@ -126,7 +129,11 @@ final class RigModel {
     @ObservationIgnored private var logsShown: Set<String> = []
 
     /// The rig itself has no rig to ask.
-    init() { if Role.saved != .rig { poll() } }
+    init() {
+        guard Role.saved != .rig else { return }
+        poll()
+        agent.start(with: self)
+    }
 
     /// After pairing: the rig this Mac now belongs to.
     func use(_ rig: String) {
@@ -185,7 +192,7 @@ final class RigModel {
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
     }
 
-    private func refresh() async {
+    func refresh() async {
         do {
             let link = try await paired()
             // First, so another version is said as such and not as a reply that can't be read.

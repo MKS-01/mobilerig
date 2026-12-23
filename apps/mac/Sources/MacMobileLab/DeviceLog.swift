@@ -47,6 +47,11 @@ final class DeviceLog {
         count = 0
     }
 
+    /// The newest lines at this level or above, oldest first, whatever the window filters.
+    func last(_ count: Int, atLeast level: LogLine.Level) -> [String] {
+        Array(all.reversed().lazy.filter { $0.line.level >= level }.prefix(count)).reversed().map { String($0.text.prefix(500)) }
+    }
+
     private func filter() { shown = all.filter(matches) }
 
     private func matches(_ entry: Entry) -> Bool {

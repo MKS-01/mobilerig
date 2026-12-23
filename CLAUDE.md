@@ -46,6 +46,7 @@ apps/mac/                 the Mac app: Swift package, macOS 26 or later
   Sources/LabPhone/       phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
                           screen and input (scrcpy, the server file and version the rig pins). A real iPhone:
                           devicectl for the list and installs, mml-iphone for the screen
+  Sources/LabAgent/       the way in for an AI agent: the MCP messages, the tools' checks and the socket
   Sources/LabSetup/       the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                           steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it, mmld and
@@ -101,6 +102,10 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   - Builds and emulators run as the `_mml` standard user, never as the owner or root.
   - For a real iPhone, `mml-iphone` takes the picture by UDP on your Mac's end of Apple's CoreDevice tunnel:
     bound only to that private address, hearing only the phone, open only while its window is.
+  - AI agents reach the app only by a Unix socket (folder 0700, socket 0600, the caller's user checked), never
+    a network port, listening only while the user has agent access on, which starts off. Tools act only on
+    devices the app lists; a real phone gets no logs, rotation, start or stop; no tool runs a build or a shell
+    command. Each action is listed in the app, never with the typed text.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
     loopback. `adb` on your Mac, for a wireless phone, keeps its server on loopback: never `-a`. The one
     exception: that `adb` listens for mDNS (UDP 5353) on the local network to find the phone, and takes no
