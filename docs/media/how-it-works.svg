@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" role="img" aria-label="Your Mac runs the mac-mobile-lab app, which holds its own key. Over one Thunderbolt cable it talks to mmld on the spare Mac, the rig, by mutual TLS with pinned keys. The rig runs as a separate user: Android emulators, a phone on USB, iOS simulators and builds. Screens come back as video, and taps and keys go the other way.">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="388" viewBox="0 0 900 388" role="img" aria-label="Your Mac runs the mac-mobile-lab app, which holds its own key. Over one Thunderbolt cable it talks to mmld on the spare Mac, the rig, by mutual TLS with pinned keys. The rig runs as a separate user: Android emulators, a phone on USB, iOS simulators and builds. Screens come back as video, and taps and keys go the other way. An Android phone on Wi-Fi connects straight to your Mac.">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 1L9 5L0 9z" fill="#0091ff"/>
     </marker>
   </defs>
   <style>text{font-family:-apple-system,"SF Pro Text",Helvetica,Arial,sans-serif;font-size:13px;fill:#f5f5f7}.d{fill:#98989d}.h{font-size:15px;font-weight:600}.m{text-anchor:middle}</style>
-  <rect width="900" height="300" rx="12" fill="#1c1c1e"/>
+  <rect width="900" height="388" rx="12" fill="#1c1c1e"/>
 
   <!-- Your Mac -->
   <rect x="32" y="56" width="260" height="188" rx="12" fill="#2c2c2e"/>
@@ -36,4 +36,11 @@
   <text x="582" y="181">Builds of your project</text>
   <text class="d" x="560" y="218">All of it runs as a separate user with no</text>
   <text class="d" x="560" y="236">admin rights, and watches the Mac's memory</text>
+
+  <!-- Phone on Wi-Fi: straight to your Mac -->
+  <line x1="162" y1="248" x2="162" y2="294" stroke="#0091ff" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="d" x="178" y="276">Wi-Fi, with adb</text>
+  <rect x="32" y="298" width="260" height="58" rx="12" fill="#2c2c2e"/>
+  <circle cx="62" cy="327" r="5" fill="#30d158"/>
+  <text x="78" y="332">Your Android phone</text>
 </svg>

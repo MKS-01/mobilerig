@@ -6,12 +6,14 @@
 
 <h3 align="center">Turn a spare Mac into your mobile device lab.</h3>
 
-<p align="center">Run Android emulators, Android phones and iOS simulators on it, and use them from an app on your Mac.</p>
+<p align="center">Run Android emulators and iOS simulators on it, and use them, and your Android phone, from one app on your Mac.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-pre--alpha-0a0a0a?style=flat-square" alt="Pre-alpha">
   <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
   <img src="https://img.shields.io/badge/Swift-0a0a0a?style=flat-square&logo=swift&logoColor=white" alt="Swift">
+  <img src="https://img.shields.io/badge/TypeScript-0a0a0a?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Bun-0a0a0a?style=flat-square&logo=bun&logoColor=white" alt="Bun">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0a0a0a?style=flat-square" alt="Apache-2.0 License"></a>
 </p>
 
@@ -26,27 +28,31 @@
 ## What it does
 
 Emulators and simulators take a lot of memory: a single iOS simulator can hold 8 to 12 GB.
-mac-mobile-lab moves them to a second Mac and shows each one in its own window on yours.
+mac-mobile-lab is a native Mac app that runs them on a spare Mac and shows them on yours. The same
+app goes on both Macs and sets them up.
 
-- **All your devices in one place.** Emulators, simulators and an Android phone on the spare Mac's
-  USB run there, not on your Mac, and open from the menu bar. Tap, type, rotate, take screenshots and
-  read logs.
-- **Your own phone, without a cable.** Pair an Android 11+ phone by QR code, straight to your Mac.
-  It needs `adb` on your Mac (`brew install android-platform-tools`). Early: tried on one phone (a
-  Galaxy S22); the delay over Wi-Fi is not measured.
-- **Works with any framework.** Build as you do now and drop the `.apk` or zipped `.app` on a
-  device's window, or let the spare Mac build your Android app (early).
+- **A window for each device.** Emulators, simulators and a phone on the spare Mac's USB, drawn with
+  the real device's body where Xcode or the Android SDK on your Mac has it. Tap, type, rotate, fold
+  Android foldables, take screenshots, and search the logs in a window of their own.
+- **Your own phone, without a cable.** Scan a QR code with an Android 11+ phone on the same Wi-Fi
+  (Wireless debugging › Pair device with QR code). It connects straight to your Mac, with or without
+  a spare one, and needs `adb` there (`brew install android-platform-tools`). Early: tried on one
+  phone (a Galaxy S22); installing on it and the delay over Wi-Fi are not checked.
+- **Install or build, with any framework.** Drop an `.apk`, a simulator `.app` or its `.zip` on a
+  device's window. Or add your project and let the spare Mac build the Android app (early).
+- **All in the menu bar.** Devices, builds and the spare Mac's memory in one panel. It shows how many
+  devices fit and won't go past the limit. Early, not tried on a real rig: idle devices shut down
+  after 30 minutes (you choose), and the spare Mac can be paused or all its devices stopped at once.
 - **Stays local.** No cloud and no account. The two Macs talk over one Thunderbolt cable.
-- **Watches its memory.** It shows how many devices fit and refuses to start one too many. It shuts
-  down a device left untouched for 30 minutes, and at the spare Mac you can pause it or stop them
-  all at once (early: none of the three has been tried on a real rig).
 
 ## Get started
 
 Emulators, simulators and builds need two Apple silicon Macs on macOS 26 or later and a Thunderbolt 4
-(or newer) cable. An Android phone on Wi-Fi needs only your Mac, with `adb`. To build
-the app you need Xcode 26 or later and [Bun](https://bun.sh). For iOS simulators, the spare Mac
-needs Xcode too.
+(or newer) cable. To build the app you need Xcode 26 or later and [Bun](https://bun.sh). For iOS
+simulators, the spare Mac needs Xcode too.
+
+**Only one Mac?** An Android phone on Wi-Fi needs no spare one. Build the app (step 1), open it and
+choose **Use this Mac with your phone**.
 
 **1. Build the app** on the Mac you work on, then move it to Applications.
 
@@ -64,9 +70,6 @@ time macOS blocks it: allow it under System Settings › Privacy & Security.
 - Yours then shows 6 digits. Type them on the spare Mac, then confirm on yours.
 - The rest installs by itself, including a Pixel 8 emulator. Your Mac tells you when it is ready
   (early), and the menu bar offers to boot it. It opens in its own window.
-
-**Only one Mac?** Choose **Use this Mac with your phone** on the first page: an Android phone on Wi-Fi
-works without a spare Mac.
 
 **Using an AI coding agent?** Open the clone in Claude Code and say "set up my rig". The
 [setup skill](.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and tell you the
@@ -109,10 +112,14 @@ The first build is slow, since Gradle downloads what the project needs.
 ## How it works
 
 The spare Mac is called **the rig**. It runs the devices and sends their screens to your Mac as
-video; your taps and keys go back the other way.
+video; your taps and keys go back the other way. A phone on Wi-Fi skips the rig: your Mac talks to
+it with `adb`.
+
+The app is Swift (SwiftUI). The rig's server, `mmld`, is TypeScript on Bun, with a small Swift helper
+that encodes the screens and drives the simulators.
 
 <p align="center">
-  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the app and holds its own key. Over one Thunderbolt cable it talks to mmld on the rig by mutual TLS with pinned keys. The rig runs Android emulators, a phone on USB, iOS simulators and builds as a separate user.">
+  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the app and holds its own key. Over one Thunderbolt cable it talks to mmld on the rig by mutual TLS with pinned keys. The rig runs Android emulators, a phone on USB, iOS simulators and builds as a separate user. An Android phone on Wi-Fi connects straight to your Mac.">
 </p>
 
 ## Security
