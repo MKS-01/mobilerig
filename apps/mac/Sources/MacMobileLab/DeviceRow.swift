@@ -325,10 +325,22 @@ struct RigState: View {
 
     var body: some View {
         switch rig.isAnswering {
+        case _ where rig.needsUpdate: Label("Update needed", systemImage: "exclamationmark.triangle")
         case _ where rig.problem != nil: Label("Not paired", systemImage: "exclamationmark.triangle")
+        case true? where rig.isPaused: Verdict(word: "paused", symbol: "pause.circle", colour: .yellow)
         case true?: Verdict(word: "linked", symbol: "checkmark", colour: .green)
         case false?: Label("Not answering", systemImage: "network.slash")
         case nil: Text("Connecting")
         }
+    }
+}
+
+/// Why the rig will take nothing now.
+struct PausedNote: View {
+    let rig: RigModel
+
+    var body: some View {
+        Label("\(rig.title) is paused. Resume it there.", systemImage: "pause.circle")
+            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

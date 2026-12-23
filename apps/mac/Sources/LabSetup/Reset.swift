@@ -29,11 +29,13 @@ public enum Reset {
 
     /// Run after the certificates are gone. With a Mac still paired, only the server starts again, to
     /// forget the other. With none, all of `_mml`'s work stops: devices and builds outlive the server.
-    static func settleScript(asMml: String = RigTrust.asMml, peers: String = "\(RigTrust.rigHome)/peers") -> String {
+    static func settleScript(asMml: String = RigTrust.asMml, home: String = RigTrust.rigHome) -> String {
         // pkill's 1 says nothing was running; a refused sudo is caught by the first command.
         let server = "\(asMml) pkill -f \(Shell.quoted(RigSetup.server)); [ $? -le 1 ] && { \(asMml) pkill -f 'daemon/src/index.ts'; [ $? -le 1 ]; }"
-        let isPaired = Shell.quoted("ls \(peers)/*.crt >/dev/null 2>&1")
-        return "\(asMml) true && if \(asMml) sh -c \(isPaired); then \(server); else \(stopAllScript(asMml: asMml)); fi"
+        let isPaired = Shell.quoted("ls \(Shell.quoted("\(home)/peers"))/*.crt >/dev/null 2>&1")
+        // With no Mac left a pause goes too: a rig set up again starts out running.
+        let alone = "\(RigSetup.pauseScript(false, asMml: asMml, folder: home)) && { \(stopAllScript(asMml: asMml)); }"
+        return "\(asMml) true && if \(asMml) sh -c \(isPaired); then \(server); else \(alone); fi"
     }
 
     /// Ends all of `_mml`'s work, and fails if a device outlives it. launchd starts the server again.

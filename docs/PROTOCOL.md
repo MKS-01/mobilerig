@@ -68,7 +68,7 @@ until the user confirms that the rig's own screen says it paired.
 What crosses the link when a Mac opens a device. The app pinned the rig's certificate at pairing.
 
 1. **Hello.** `GET /v1/hello` answers `{ "protocol": 1, "daemon": "mmld", ... }`. The app asks
-   it to see that the rig answers; it does not check `protocol` yet.
+   it once per connection, and will not go on with a `protocol` it does not speak.
 2. **List.** `GET /v1/devices` answers the devices and their `state`. Nothing runs until asked.
 3. **Boot.** `POST /v1/devices/Pixel_8/boot`. Past comfortable the rig answers `409` with
    `{ "ok": false, "confirm": true, "text": "..." }`; the app asks, then repeats with
@@ -107,6 +107,17 @@ listens on Thunderbolt and loopback only, so every Mac may drive and `drive` is 
 `false`. Where it applies, the rig decides this per connection and says so with `drive`; the viewer's VIEW ONLY tag only
 reflects it. An unpinned peer cannot connect at all: the TLS handshake fails.
 
+## Pause
+
+The rig's own app can pause it. While paused `mmld` cancels builds, shuts down emulators and
+simulators and closes every device's session, saying why in a `notice`. `boot`, both installs and
+`POST /v1/builds` answer `409` and are audited, and `select` is refused in words. `stop`, reading and
+the lists still work. No route sets or clears it.
+
+Two files in `~/.mml` on the rig pass between `mmld` and that app, which holds no key to ask it:
+`paused` (there or not, written by the app, audited as `rig.pause` and `rig.resume`) and `state.json`
+(`{ "linked": [callsigns heard from in the last 20 s], "building": bool }`, written by `mmld`).
+
 ## Compatibility
 
 - Within version 1 a change only adds: a field, a message `type`, a route, an optional query
@@ -116,8 +127,8 @@ reflects it. An unpinned peer cannot connect at all: the TLS handshake fails.
   message either of them can send.
 - A new message type is sent only to a peer that can have asked for it, or is safe to ignore.
   `drive` goes only to a connection on a shared device; `select` is sent only by the viewer.
-- A change that cannot be additive makes version 2, and `hello.protocol` says which. The app does
-  not check it yet, so it must before there is a version 2.
+- A change that cannot be additive makes version 2, and `hello.protocol` says which. The app
+  checks it, and asks for both Macs to be updated.
 - One exception, before any release: on 2026-12-20 the project's rename changed `hello.daemon`,
   the `x-mml-from` header, the Bonjour services (since removed) and the pairing labels, all from `lsim`. Nothing
   bridges the two: each side refuses the other at `hello`, so update both Macs together.
@@ -229,14 +240,15 @@ hostname and private network addresses replaced.
 
 ### `GET /v1/activity`
 
-What the rig is doing now, for the Activity page, which polls it every 1, 2 or 5 s while
-open. Nothing else polls it. `rig`, then:
+What the rig is doing now. The Mac app asks with the device list, every 2 s while something of it is
+on screen and every 15 s otherwise. `rig`, then:
 
 - `hardware`: `chip`, `gpuCores`, `p` and `e` (`pct`, `mhz`, `cores`), `gpu` (`pct`,
   `mhz`), `power` (`cpuW`, `gpuW`, `mediaW`, `totalW`), `tempC`, `fansRpm`. From macmon, which
   mmld runs only while someone polls (it stops 6 s after the last request). `null` where
   macmon is not installed.
 - `memory`: the same `HostMemory` as `/v1/rig`.
+- `paused` (optional): `true` while the rig is [paused](#pause), absent otherwise.
 - `capacity`: `running`, `comfortable`, `max` devices (emulators and simulators), and the numbers behind them
   (`footprintBytes`, `baselineBytes`, `reserveBytes`, `devicesBytes`, `totalBytes`). The sum
   is in `docs/PLAN.md`.

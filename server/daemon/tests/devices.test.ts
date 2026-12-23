@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import tls from "node:tls";
 import type { DeviceManager } from "@mml/devices";
-import { type Device, DeviceList, LIMITS, RigStatus } from "@mml/protocol";
+import { Activity, type Device, DeviceList, LIMITS, RigStatus } from "@mml/protocol";
 import { mtlsClientOptions } from "@mml/security";
 import { testIdentities } from "@mml/security/testing";
 import { fileAudit, recentAudit } from "../src/audit/log.ts";
+import type { BuildQueue } from "../src/jobs/queue.ts";
 import { createDaemon } from "../src/server.ts";
 
 const ids = testIdentities();
@@ -64,9 +65,22 @@ const manager: DeviceManager = {
 
 let clock = 0;
 let idle = 30;
+let paused = false;
+const stateFile = join(dir, "state.json");
 const daemon = createDaemon({
   computer: "Spare mini",
   idle: { minutes: () => idle, now: () => clock },
+  paused: () => paused,
+  stateFile,
+  // Just enough of a queue to have one passed build to install.
+  builds: {
+    list: () => ({ projects: [], builds: [] }),
+    rest() {},
+    artifact: () => ({
+      path: "",
+      build: { id: 1, project: "sample", status: "passed", queuedAt: 0 },
+    }),
+  } as unknown as BuildQueue,
   bind: "127.0.0.1",
   port: 0,
   identity: rig,
@@ -206,4 +220,35 @@ test("an idle device is warned about, then shut down and audited, even when the 
     action: "device.stop",
     target: "Pixel_8 (idle)",
   });
+});
+
+test("a paused rig ends what runs, refuses to start more, and says who is connected", async () => {
+  state.Pixel_8 = "running";
+  paused = true;
+  await daemon.settle();
+  expect(state.Pixel_8 as string).toBe("off");
+  expect(recentAudit(auditPath, 1)[0]).toMatchObject({ target: "Pixel_8 (paused)" });
+  const boot = await post("Pixel_8/boot");
+  expect(boot.status).toBe(409);
+  expect(await boot.json()).toMatchObject({ text: expect.stringContaining("paused") });
+  expect((await post("Pixel_8/install", new Uint8Array([0x50, 0x4b, 3, 4]))).status).toBe(409);
+  expect((await post("Pixel_8/select")).status).toBe(409);
+  const built = await fetch(`${base}/builds/1/install/Pixel_8`, { method: "POST", tls: tlsOpts });
+  expect(await built.json()).toMatchObject({ text: expect.stringContaining("paused") });
+  expect(state.Pixel_8 as string).toBe("off");
+  const activity = async () =>
+    Activity.parse(
+      await (
+        await fetch(`${base}/activity`, { tls: tlsOpts, headers: { "x-mml-from": "primary" } })
+      ).json(),
+    );
+  expect((await activity()).paused).toBe(true);
+  await daemon.settle();
+  expect(JSON.parse(readFileSync(stateFile, "utf8"))).toEqual({
+    linked: ["primary"],
+    building: false,
+  });
+  paused = false;
+  expect((await activity()).paused).toBeUndefined();
+  expect((await post("Pixel_8/boot")).status).toBe(200);
 });

@@ -44,6 +44,7 @@ final class RigLinkTests {
         try await untilUp { _ = try await paired.devices() }
         #expect(try await paired.status().peers.map(\.name) == ["alpha"])
         #expect(try await paired.builds().builds.map(\.id) == [1])
+        #expect(throws: RigLink.Problem.self) { try RigLink.check(version: 2, of: "rig-alpha") }
         // Loopback is no Thunderbolt Bridge.
         #expect(try await !paired.reach().isThunderbolt)
         // An upload goes over the same pinned link, and the rig's refusal comes back in words.

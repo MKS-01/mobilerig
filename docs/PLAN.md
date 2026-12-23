@@ -3,6 +3,38 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-23 · What was missing from setup and the rig's panel
+
+The user's call: build what needs a rig first, the rest later. Built and tested in code, **not yet tried
+on a rig**.
+
+### Decided
+
+- **Pause the rig** means: emulators and simulators shut down, builds are cancelled, and `mmld` refuses
+  boot, build and install until **Resume**. The Macs stay paired and connected. A phone on USB is not
+  touched, but is not shown either. It stays paused over a restart; a Reset ends it. Chosen while
+  building, say if wrong. It is a file the rig's app writes as `_mml`: no route on `mmld` sets or
+  clears it.
+- **Warn before pairing a second Mac** while a build runs, in place in the panel, since a dialog closes
+  the menu bar's panel. This settles the question left open by the setup review.
+- **The rig's app reads who is connected from `mmld`** (`state.json`), by name. It replaces counting
+  connections with `netstat`, which could not say which Mac.
+- **Tests were cut down** (the user's call): happy paths a schema already proves, repeats and split cases,
+  and the browser viewer's last helper. Every refusal test stays.
+
+**Done when:**
+
+1. With a rig paired and nothing booted yet from this Mac, the panel offers the first Android device and
+   **Add a project…**.
+2. The Mac posts a notification when the rig's setup finishes.
+3. **Pause** on the rig shuts its devices down and cancels builds; the Mac says paused and cannot boot,
+   build or install; **Resume** undoes it; both are in the audit log.
+4. With two Macs paired, the rig names the one connected.
+5. **Pair…** on the rig asks first while a build runs.
+6. The app says to update when the rig speaks another protocol version.
+
+Not built: a name per rig, and a second Mac's own address on Thunderbolt.
+
 ## 2026-12-23 · Where it stands, and what is next
 
 The app sets up both Macs from nothing and both run it (branch `native-mac-app`, no pull request).
@@ -38,15 +70,11 @@ browser viewer are removed (A6).
        checkout of `55208f7`, the last commit with the viewer, on both Macs.
 3. [ ] A2: a look with Reduce Transparency and Increase Contrast.
 4. [ ] A3: done when `samples/nitro-sample` builds and opens on a device from the app alone.
-5. [ ] Missing from setup and the rig's panel:
-   - the "rig is ready" notification
-   - pause the rig
-   - which of two Macs is linked now
-   - "Boot your first device" as a card in the panel, and "Add a project…"
-   - to decide: warn before pairing a second Mac, which restarts `mmld` and stops a running build
+5. [ ] Missing from setup and the rig's panel. The notification, pause, which Mac is linked, the first
+       device card, the pairing warning and the `hello.protocol` check are built (above); to try on the rig.
+       Left:
    - before several rigs: a Mac has one name for all of them
    - a second Mac on the cable needs its own address
-   - the app should check `hello.protocol` before there is a version 2
 6. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
        native app**). The name goes first, before another rig is set up.
 7. [ ] Real devices, being built now (below): an Android phone by QR code, then real iPhones.

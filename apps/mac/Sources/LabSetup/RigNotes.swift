@@ -18,6 +18,34 @@ extension RigSetup {
         guard result.ok else { throw Shell.Failure("The time could not be saved. \(Shell.lastLine(result.err))") }
     }
 
+    /// What the server writes down for this Mac's screen, which holds no key to ask it.
+    public struct ServerState: Decodable, Sendable, Equatable {
+        /// The Macs connected now, by callsign.
+        public var linked: [String] = []
+        public var building = false
+    }
+
+    public static func serverState() async -> ServerState? {
+        let text = try? await Shell.script("cd /tmp && \(RigTrust.asMml) cat \(RigTrust.rigHome)/state.json").out
+        return text.flatMap { try? JSONDecoder().decode(ServerState.self, from: Data($0.utf8)) }
+    }
+
+    /// `mmld` looks for this file: while it is there, nothing runs and nothing new is taken.
+    static func pauseScript(_ paused: Bool, asMml: String = RigTrust.asMml, folder: String = RigTrust.rigHome) -> String {
+        "\(asMml) \(paused ? "touch" : "rm -f") \(Shell.quoted("\(folder)/paused"))"
+    }
+
+    public static func isPaused() async -> Bool {
+        let there = "cd /tmp && \(RigTrust.asMml) test -e \(RigTrust.rigHome)/paused"
+        return (try? await Shell.script(there).ok) == true
+    }
+
+    public static func setPaused(_ paused: Bool) async throws {
+        let result = try await Shell.script("cd /tmp && \(pauseScript(paused))")
+        try? await RigDoor().audit("all", ok: result.ok, action: paused ? "rig.pause" : "rig.resume")
+        guard result.ok else { throw Shell.Failure("The rig could not be \(paused ? "paused" : "resumed"). \(Shell.lastLine(result.err))") }
+    }
+
     public static func isFileVaultOn() async -> Bool {
         (try? await Shell.run("/usr/bin/fdesetup", ["status"]).out.contains("FileVault is On")) ?? false
     }

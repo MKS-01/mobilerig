@@ -250,6 +250,8 @@ export const Activity = z.strictObject({
   memory: HostMemory.nullable(),
   capacity: Capacity.nullable(),
   workloads: z.array(Workload).max(32),
+  /** Paused at the rig: nothing runs, and boot, build and install are refused. */
+  paused: z.boolean().optional(),
 });
 export type Activity = z.infer<typeof Activity>;
 

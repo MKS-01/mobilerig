@@ -19,7 +19,8 @@ struct BuildsTab: View {
         let going = rig.builds.filter(\.isGoing)
         let earlier = rig.builds.filter { !$0.isGoing }.prefix(4)
         VStack(alignment: .leading, spacing: 14) {
-            if rig.builds.isEmpty {
+            if rig.isPaused { PausedNote(rig: rig) }
+            if rig.builds.isEmpty, !rig.isPaused {
                 Text("No builds yet. Add a project with the Build menu in All devices.").foregroundStyle(.secondary)
             }
             ForEach(going) { build in

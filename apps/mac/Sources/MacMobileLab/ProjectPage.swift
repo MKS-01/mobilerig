@@ -32,6 +32,7 @@ struct ProjectPage: View {
                                 Task { problem = await rig.add(folder, as: project) }
                             }
                             .buttonBorderShape(.capsule)
+                            .disabled(rig.isPaused)
                             .help("With the folder on this Mac, Build sends your latest changes first")
                         }
                         Button("Clear…") { isAskingToClear = true }
@@ -43,9 +44,10 @@ struct ProjectPage: View {
                             Task { problem = await rig.build(project) }
                         }
                         .buttonBorderShape(.capsule)
-                        .disabled(builds.contains(where: \.isGoing) || rig.sending != nil)
+                        .disabled(builds.contains(where: \.isGoing) || rig.sending != nil || rig.isPaused)
                         .help(rig.folders[project] == nil ? "Build the copy \(rig.title) has" : "Send your latest changes to \(rig.title), then build them")
                     }
+                    if rig.isPaused { PausedNote(rig: rig) }
                     if let note { Text(note).foregroundStyle(.secondary) }
                     if let left = rig.leftOut[project] { Text(left).foregroundStyle(.secondary) }
                     VStack(spacing: 0) {

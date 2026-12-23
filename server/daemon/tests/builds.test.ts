@@ -15,6 +15,7 @@ const alpha = ids.make("alpha");
 const home = mkdtempSync(join(tmpdir(), "mml-home-"));
 const auditPath = join(home, "audit.log");
 let stopped = 0;
+let paused = false;
 
 const project = join(home, "projects", "sample");
 mkdirSync(project, { recursive: true });
@@ -49,6 +50,7 @@ const daemon = createDaemon({
   version: "0.0.0",
   builds,
   audit: fileAudit(auditPath),
+  paused: () => paused,
 });
 
 afterAll(() => {
@@ -117,6 +119,25 @@ test("builds run one at a time, keep their log and APK, and can be canceled whil
   expect((await ask()).id).toBe(4);
   await finished(4);
   expect(readFileSync(auditPath, "utf8")).toContain('"action":"build.clear"');
+});
+
+test("a pause cancels the running and waiting builds, and takes no new one", async () => {
+  rmSync(join(project, "fail"));
+  const ask = async () =>
+    BuildReply.parse(await (await call("/v1/builds", { project: "sample" })).json());
+  const [first, second] = [await ask(), await ask()];
+  paused = true;
+  await daemon.settle();
+  await daemon.settle();
+  const cancels = readFileSync(auditPath, "utf8").split(`"target":"sample #${first.id}"`);
+  // Its start and one cancel.
+  expect(cancels).toHaveLength(3);
+  for (const id of [first.id, second.id]) {
+    expect((await finished(id as number)).build.status).toBe("canceled");
+  }
+  expect((await call("/v1/builds", { project: "sample" })).status).toBe(409);
+  expect(readFileSync(auditPath, "utf8")).toContain("sample (refused: paused)");
+  paused = false;
 });
 
 test("refuses an unpaired Mac, a project that is a path, an unknown key and an oversized body", async () => {

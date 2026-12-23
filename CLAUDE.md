@@ -46,7 +46,7 @@ apps/mac/                 the Mac app: Swift package, macOS 26 or later
   Sources/LabPhone/       an Android phone over Wi-Fi with this Mac's adb: QR pairing, screen and input
                           (scrcpy, the server file and version the rig pins)
   Sources/LabSetup/       the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
-                          steps, reset, the kill switch, the rig's own numbers and sending a project's source
+                          steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it, mmld and
                           mml-helper to the .app
   Sources/MacMobileLab/   the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read

@@ -14,8 +14,6 @@ public struct HostStats: Sendable, Equatable {
     /// Busy share of all cores, 0 to 1.
     public let load: Double
     public let devices: [Device]
-    /// Macs that have a connection to the server now.
-    public let connected: Int
 
     /// As server/packages/devices/src/host.ts splits it, so the rig and the Mac show the same number.
     static func memory(vmStat: String, pressure: String, total: Int) -> RigActivity.Memory? {
@@ -53,24 +51,10 @@ public struct HostStats: Sendable, Equatable {
         return emulators.sorted { $0.name < $1.name } + booted
     }
 
-    /// From `netstat -an`: the addresses with a connection to the server's port.
-    static func connected(_ netstat: String, port: UInt16) -> Int {
-        var from: Set<Substring> = []
-        for line in netstat.split(separator: "\n") {
-            let words = line.split(whereSeparator: \.isWhitespace)
-            guard words.count > 5, words[5] == "ESTABLISHED", words[3].hasSuffix(".\(port)"),
-                let dot = words[4].lastIndex(of: "."), let own = words[3].lastIndex(of: ".") else { continue }
-            // The rig asking itself whether its server is up is no Mac.
-            if words[4][..<dot] != words[3][..<own] { from.insert(words[4][..<dot]) }
-        }
-        return from.count
-    }
-
     public static func now() async -> HostStats {
         async let vmStat = Shell.run("/usr/bin/vm_stat", [])
         async let pressure = Shell.run("/usr/sbin/sysctl", ["-n", "kern.memorystatus_vm_pressure_level"])
         async let processes = Shell.run("/bin/ps", ["-axww", "-o", "rss=,command="])
-        async let netstat = Shell.run("/usr/sbin/netstat", ["-an", "-p", "tcp"])
         var loads = [Double](repeating: 0, count: 1)
         getloadavg(&loads, 1)
         return HostStats(
@@ -78,7 +62,6 @@ public struct HostStats: Sendable, Equatable {
                 vmStat: (try? await vmStat.out) ?? "", pressure: (try? await pressure.out) ?? "",
                 total: Int(ProcessInfo.processInfo.physicalMemory)),
             load: min(1, max(0, loads[0] / Double(max(1, ProcessInfo.processInfo.activeProcessorCount)))),
-            devices: devices((try? await processes.out) ?? ""),
-            connected: connected((try? await netstat.out) ?? "", port: RigSetup.port))
+            devices: devices((try? await processes.out) ?? ""))
     }
 }

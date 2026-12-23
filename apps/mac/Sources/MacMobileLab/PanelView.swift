@@ -59,12 +59,14 @@ struct PanelView: View {
     @ViewBuilder private var withRig: some View {
         header
         if let problem = rig.problem {
-            Text(problem).foregroundStyle(.secondary)
-            Button("Set up…") {
-                openWindow(id: "setup")
-                NSApp.activate()
+            Text(problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !rig.needsUpdate {
+                Button("Set up…") {
+                    openWindow(id: "setup")
+                    NSApp.activate()
+                }
+                .buttonBorderShape(.capsule)
             }
-            .buttonBorderShape(.capsule)
         } else if rig.isAnswering == false {
             Text("Check that \(rig.title) is awake and connected. This keeps trying.").foregroundStyle(.secondary)
             AllDevicesLink(rig: rig)
@@ -141,6 +143,17 @@ private struct DevicesTab: View {
 
     var body: some View {
         if let message = rig.message { MessageCard(rig: rig, message: message) }
+        if rig.isPaused { PausedNote(rig: rig) }
+        if rig.isFirstRun, !rig.isPaused, let first = rig.off.first(where: { $0.platform == .android && !$0.isPhone }) {
+            // A phone on the rig's USB is there without being booted.
+            ForEach(rig.running) { DeviceRow(rig: rig, device: $0, isInPanel: true) }
+            FirstDevice(rig: rig, device: first)
+        } else {
+            list
+        }
+    }
+
+    @ViewBuilder private var list: some View {
         if rig.running.isEmpty {
             Text("Nothing is running").foregroundStyle(.secondary)
         } else {
@@ -153,11 +166,58 @@ private struct DevicesTab: View {
                 Spacer()
                 AllDevicesLink(rig: rig)
             }
-            ForEach(rig.off.prefix(3)) { DeviceRow(rig: rig, device: $0, isInPanel: true) }
+            ForEach(rig.off.prefix(3)) { DeviceRow(rig: rig, device: $0, isInPanel: true).disabled(rig.isPaused) }
         }
         if let capacity = rig.activity?.capacity {
             Divider()
             RoomMeter(capacity: capacity)
+        }
+    }
+}
+
+/// Straight after setup: one device to boot, and where a project comes in.
+private struct FirstDevice: View {
+    let rig: RigModel
+    let device: RigDevice
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "smartphone").symbolRenderingMode(.monochrome).font(.system(size: 34)).foregroundStyle(.green).exactColour()
+                .accessibilityHidden(true)
+            Text("Boot your first device").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("\(device.name), \(device.system). It opens in its own window.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Boot \(device.name)") {
+                openWindow(id: "device", value: device.avd)
+                NSApp.activate()
+                Task { await rig.start(device.avd) }
+            }
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 14))
+        .task { await rig.loadProjects() }
+        // Not before the rig has said: the row would show, then go.
+        if rig.hasProjectList, rig.projects.isEmpty {
+            Divider()
+            HStack(spacing: 12) {
+                Image(systemName: "shippingbox").font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+                Text("Build on the rig")
+                Spacer()
+                Button("Add a project…") {
+                    rig.askedToAddProject = true
+                    openWindow(id: "all")
+                    NSApp.activate()
+                }
+                .buttonBorderShape(.capsule)
+            }
+        }
+        HStack {
+            Spacer()
+            AllDevicesLink(rig: rig)
         }
     }
 }

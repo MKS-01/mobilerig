@@ -80,6 +80,8 @@ public struct RigActivity: Decodable, Sendable, Equatable {
     public let memory: Memory?
     public let hardware: Hardware?
     public let workloads: [Workload]
+    /// Set while someone at the rig has paused it; absent otherwise, and from an older mmld.
+    public let paused: Bool?
 }
 
 /// `GET /v1/rig`: how busy the rig is, and which Macs are paired with it.

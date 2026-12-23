@@ -68,6 +68,10 @@ export interface DaemonOptions {
   actions?: DeviceActions;
   /** Shuts down devices nothing is done on. Minutes are asked for each time; 0 leaves them running. */
   idle?: { minutes(): number; now?: () => number };
+  /** Set at the rig: while true nothing runs and nothing new is taken. Asked each time. */
+  paused?: () => boolean;
+  /** Where the rig's own screen reads who is connected and whether a build runs. */
+  stateFile?: string;
   /** Where privileged actions are recorded. */
   audit?: Audit;
   /** The build queue; without it the build routes answer 404. */
@@ -266,6 +270,19 @@ export function createDaemon(opts: DaemonOptions) {
       console.error(`mmld: could not keep the Macs' names: ${(e as NodeJS.ErrnoException).code}`);
     }
   }
+  // When each Mac was last heard from, for the rig's own screen.
+  const heard = new Map<string, number>();
+  const hear = (req: Request) => {
+    const peer = peerOf(req);
+    if (peer) heard.set(peer, Date.now());
+  };
+  const isPaused = () => opts.paused?.() ?? false;
+  const pausedText = `${opts.rig} is paused. Resume it on the rig.`;
+  /** A refusal because the rig is paused, written down like any other. */
+  const refusePaused = (req: Request, action: string, target: string) => {
+    opts.audit?.({ action, target: `${target} (refused: paused)`, ok: false, ...byOf(req) });
+    return reply({ ok: false, text: pausedText });
+  };
   const byOf = (req: Request) => {
     const by = peerOf(req);
     return by ? { by } : {};
@@ -448,6 +465,72 @@ export function createDaemon(opts: DaemonOptions) {
     }
   }
 
+  const isBuilding = () =>
+    opts.builds?.list().builds.some((b) => b.status === "queued" || b.status === "running") ??
+    false;
+
+  let lastState = "";
+  function noteState() {
+    if (!opts.stateFile) return;
+    const now = Date.now();
+    const watching = new Set([...viewers].map((v) => v.data.by));
+    const linked = [...peerNames]
+      .filter((n) => watching.has(n) || now - (heard.get(n) ?? 0) < LINKED_MS)
+      .sort();
+    const state = JSON.stringify({ linked, building: isBuilding() });
+    if (state === lastState) return;
+    try {
+      writeFileSync(opts.stateFile, state, { mode: 0o600 });
+      lastState = state;
+    } catch (e) {
+      console.error(`mmld: could not write its state: ${(e as NodeJS.ErrnoException).code}`);
+    }
+  }
+
+  let settling = false;
+  let rested = false;
+  // Devices that would not stop, so each is written down once.
+  const stuck = new Set<string>();
+  /** Paused at the rig: what runs is ended, and the Macs watching are told. */
+  async function settle() {
+    noteState();
+    if (!isPaused()) {
+      rested = false;
+      stuck.clear();
+      return;
+    }
+    if (settling) return;
+    settling = true;
+    try {
+      // Newest first, so a waiting build is gone before the running one makes way for it.
+      for (const b of opts.builds?.list().builds ?? []) {
+        if (b.status === "queued" || b.status === "running") opts.builds?.cancel(b.id);
+      }
+      if (!rested && !isBuilding()) {
+        opts.builds?.rest();
+        rested = true;
+      }
+      for (const feed of [...feeds.values()]) {
+        if (feed.avd === null) continue;
+        for (const ws of feed.viewers) say(ws, "info", pausedText);
+        closeFeed(feed);
+      }
+      const mgr = opts.devices?.manager;
+      for (const { avd, state, kind } of (await mgr?.list()) ?? []) {
+        // A real phone is never shut down.
+        if (kind === "usb" || state === "off" || state === "stopping") continue;
+        const r = await mgr?.stop(avd);
+        const ok = r?.ok ?? false;
+        if (ok || !stuck.has(avd)) {
+          opts.audit?.({ action: "device.stop", target: `${avd} (paused)`, ok });
+        }
+        if (!ok) stuck.add(avd);
+      }
+    } finally {
+      settling = false;
+    }
+  }
+
   /** Puts a viewer on a feed and catches it up. */
   function watch(ws: ServerWebSocket<Viewer>, feed: Feed) {
     feed.viewers.add(ws);
@@ -488,6 +571,7 @@ export function createDaemon(opts: DaemonOptions) {
 
   /** The feed for a running device, opening its session on first use; or the reason it can't. */
   function feedFor(avd: string): Promise<Feed | string> {
+    if (isPaused()) return Promise.resolve(pausedText);
     const have = feeds.get(avd);
     if (have) return Promise.resolve(have);
     const pending = opening.get(avd);
@@ -617,6 +701,7 @@ export function createDaemon(opts: DaemonOptions) {
       memory: cap?.memory ?? null,
       capacity: cap?.capacity ?? null,
       workloads: workloads.slice(0, 32),
+      ...(isPaused() ? { paused: true } : {}),
     };
   }
 
@@ -628,6 +713,10 @@ export function createDaemon(opts: DaemonOptions) {
     const devices = await mgr.list();
     const device = devices.find((d) => d.avd === avd);
     if (!device) return json({ ok: false, text: `No device named ${avd} on this rig.` }, 404);
+
+    if (isPaused() && (action === "boot" || action === "install")) {
+      return refusePaused(req, action === "boot" ? "device.boot" : "install", avd);
+    }
 
     if (action === "boot") {
       // Memory is the limit that hangs a rig, so the guard lives here, not in the viewer.
@@ -666,6 +755,7 @@ export function createDaemon(opts: DaemonOptions) {
     }
     if (action === "select") {
       // The older way: show it on every connected viewer. A viewer now picks its own over the stream.
+      if (isPaused()) return reply({ ok: false, text: pausedText });
       if (device.state !== "running") {
         return reply({ ok: false, text: `${device.name} is not running.` });
       }
@@ -749,6 +839,7 @@ export function createDaemon(opts: DaemonOptions) {
     }
     const body = BuildRequest.safeParse(await req.json().catch(() => null));
     if (!body.success) return json({ ok: false, text: "bad build request" }, 400);
+    if (isPaused()) return refusePaused(req, "build.start", body.data.project);
     const r = opts.builds.start(body.data.project, peerOf(req) ?? undefined);
     return json(r, r.ok ? 200 : 409);
   }
@@ -776,6 +867,7 @@ export function createDaemon(opts: DaemonOptions) {
     if (!AvdName.safeParse(avd).success) return json({ ok: false, text: "bad device name" }, 400);
     const found = opts.builds.artifact(buildId(id));
     if (!found) return reply({ ok: false, text: `Build #${buildId(id)} has no APK.` }, 404);
+    if (isPaused()) return refusePaused(req, "build.install", `#${buildId(id)} on ${avd}`);
     const device = (await mgr.list()).find((d) => d.avd === avd);
     if (!device) return reply({ ok: false, text: `No device named ${avd} on this rig.` }, 404);
     if (device.platform !== "android") {
@@ -879,12 +971,19 @@ export function createDaemon(opts: DaemonOptions) {
         "/v1/rig": {
           GET: async (req: Request) => {
             noteName(req);
+            hear(req);
             return json(await rigStatus());
           },
         },
-        "/v1/activity": { GET: async () => json(await activity()) },
+        "/v1/activity": {
+          GET: async (req: Request) => {
+            hear(req);
+            return json(await activity());
+          },
+        },
         "/v1/devices": {
-          GET: async () => {
+          GET: async (req: Request) => {
+            hear(req);
             const devices = (await opts.devices?.manager.list()) ?? [];
             // A device that stopped under us is no longer shown.
             for (const feed of [...feeds.values()]) {
@@ -1061,6 +1160,12 @@ export function createDaemon(opts: DaemonOptions) {
   }, IDLE_CHECK_MS);
   idleCheck.unref();
 
+  const stateCheck = setInterval(() => {
+    settle().catch((e) => console.error(`mmld: pause check failed: ${(e as Error).message}`));
+  }, STATE_CHECK_MS);
+  stateCheck.unref();
+  noteState();
+
   const servers: Server<Viewer>[] = [];
   try {
     for (const bind of binds) servers.push(listen(bind));
@@ -1068,6 +1173,8 @@ export function createDaemon(opts: DaemonOptions) {
     // One address that can't be bound must not leave the others listening.
     for (const s of servers) s.stop(true);
     clearInterval(flush);
+    clearInterval(idleCheck);
+    clearInterval(stateCheck);
     throw e;
   }
   return {
@@ -1076,8 +1183,11 @@ export function createDaemon(opts: DaemonOptions) {
     ports: servers.map((s) => s.port ?? opts.port),
     /** Run on a timer; tests call it with their own clock. */
     sweep,
+    /** Run on a timer too: acts on a pause, and writes the state file. */
+    settle,
     stop: (force?: boolean) => {
       clearInterval(idleCheck);
+      clearInterval(stateCheck);
       clearInterval(flush);
       for (const s of servers) s.stop(force);
     },
@@ -1088,6 +1198,9 @@ const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export const LOG_HISTORY = 500;
 const IDLE_CHECK_MS = 30_000;
+const STATE_CHECK_MS = 2000;
+/** A Mac that asked this lately is connected: it asks every 15 s at the slowest. */
+const LINKED_MS = 20_000;
 /** How long before a shutdown the Macs watching are told. */
 const IDLE_WARNING_MS = 2 * 60_000;
 /** Bun's longest idle limit, in seconds. */

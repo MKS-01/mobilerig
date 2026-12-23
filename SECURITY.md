@@ -37,6 +37,8 @@ These are known, so no need to report them. A way to get further than described 
   and edit the audit log. Build only code you trust.
 - Every paired Mac can do everything: there are no per-Mac permissions yet.
 - The app copies a project's source to the rig over SSH, which `mmld` does not check or audit.
+- **Pause** on the rig is for freeing its memory, not for shutting a Mac out: a paired Mac has an SSH
+  login to the rig and can lift it. To shut one out, use **Reset…** on the rig.
 - A phone on Wi-Fi is paired and reached by Android's own `adb`. The app lists every Wi-Fi phone that
   `adb` is connected to, and any program on your Mac can use that connection. To end it, forget your
   Mac under Wireless debugging on the phone. Nothing about a phone is written to the rig's audit log.

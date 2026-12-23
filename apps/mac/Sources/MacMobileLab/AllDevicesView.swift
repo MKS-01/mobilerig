@@ -68,11 +68,17 @@ struct AllDevicesView: View {
         .onChange(of: rig.askedForSettings, initial: true) {
             if rig.askedForSettings { (page, rig.askedForSettings) = (.settings, false) }
         }
+        .onChange(of: rig.askedToAddProject, initial: true) {
+            guard rig.askedToAddProject else { return }
+            rig.askedToAddProject = false
+            // After this update: the folder panel runs a loop of its own.
+            Task { addProject() }
+        }
         .navigationTitle(current.title)
         .navigationSubtitle(rig.hasRig ? [rig.title, rig.linkName].compactMap(\.self).joined(separator: " · ") : "This Mac")
         .toolbar {
             // The subtitle says how it is linked; this only speaks up when it isn't.
-            if rig.hasRig, rig.isAnswering != true { ToolbarItem { RigState(rig: rig).labelStyle(.titleAndIcon).padding(.horizontal, 8) } }
+            if rig.hasRig, rig.isAnswering != true || rig.isPaused { ToolbarItem { RigState(rig: rig).labelStyle(.titleAndIcon).padding(.horizontal, 8) } }
             // The first send of a project has no page of its own yet.
             if let sending = rig.sending {
                 ToolbarItem {
@@ -103,7 +109,7 @@ struct AllDevicesView: View {
                     }
                     .menuIndicator(.hidden)
                     .help("Build a project on the rig, or add one")
-                    .disabled(rig.isAnswering != true || rig.sending != nil)
+                    .disabled(rig.isAnswering != true || rig.sending != nil || rig.isPaused)
                 }
             }
         }
@@ -265,11 +271,16 @@ private struct RigTrouble: View {
     var body: some View {
         if let problem = rig.problem {
             ContentUnavailableView {
-                Label("Can't connect to \(rig.title)", systemImage: "network.slash")
+                // It did answer when it is only out of date.
+                Label(
+                    rig.needsUpdate ? "Update needed" : "Can't connect to \(rig.title)",
+                    systemImage: rig.needsUpdate ? "exclamationmark.triangle" : "network.slash")
             } description: {
                 Text(problem)
             } actions: {
-                Button("Set up…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).controlSize(.large)
+                if !rig.needsUpdate {
+                    Button("Set up…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).controlSize(.large)
+                }
             }
             .background(.background)
         } else if rig.isAnswering == false {
@@ -303,6 +314,7 @@ private struct DevicesPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if let message = rig.message { MessageCard(rig: rig, message: message) }
+                if rig.isPaused { PausedNote(rig: rig) }
                 if !running.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
                         TabHeading("Running").accessibilityAddTraits(.isHeader)
@@ -316,7 +328,7 @@ private struct DevicesPage: View {
                         TabHeading("Off").padding(.bottom, 8).accessibilityAddTraits(.isHeader)
                         ForEach(off) { device in
                             Divider()
-                            DeviceRow(rig: rig, device: device).padding(.vertical, 3)
+                            DeviceRow(rig: rig, device: device).padding(.vertical, 3).disabled(rig.isPaused)
                         }
                     }
                 }
@@ -331,7 +343,7 @@ private struct DevicesPage: View {
                 if search.isEmpty {
                     ContentUnavailableView(
                         group.nothing, systemImage: group.symbol,
-                        description: group == .running ? Text("Boot a device from All.") : nil)
+                        description: group == .running && !rig.isPaused ? Text("Boot a device from All.") : nil)
                 } else {
                     ContentUnavailableView.search(text: search)
                 }
@@ -430,6 +442,6 @@ private struct ActivityPage: View {
         "rotate": "Rotate", "posture": "Fold", "build.start": "Build",
         "build.end": "Build ended", "build.cancel": "Stop build", "build.install": "Install build",
         "build.download": "Copy build", "build.clear": "Clear builds",
-        "pair": "Pair a Mac", "unpair": "Remove a Mac",
+        "pair": "Pair a Mac", "unpair": "Remove a Mac", "rig.pause": "Pause the rig", "rig.resume": "Resume the rig",
     ]
 }

@@ -11,6 +11,7 @@ public struct RigLink: Sendable {
         case notPaired(String)
         case badIdentity
         case noAddress(String)
+        case otherVersion(String)
 
         public var errorDescription: String? {
             switch self {
@@ -18,10 +19,13 @@ public struct RigLink: Sendable {
             case .notPaired(let rig): "This Mac is not paired with \(rig) yet."
             case .badIdentity: "This Mac's identity in ~/.mml can't be read. Pair it again."
             case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. Pairing writes one."
+            case .otherVersion(let rig): "\(rig) runs another version of mac-mobile-lab. Update the app on both Macs, then press Check every step again on the rig."
             }
         }
     }
 
+    /// The wire contract's version, as server/packages/protocol has it.
+    static let protocolVersion = 1
     /// mmld's port on the rig.
     private static let port = 7412
     /// The rig sends at most 500 lines of 1000 characters at once.
@@ -135,11 +139,17 @@ public struct RigLink: Sendable {
         try FileManager.default.moveItem(at: fetched, to: file)
     }
 
-    /// Asks the rig something that costs it nothing, and times it.
+    static func check(version: Int, of rig: String) throws {
+        guard version == protocolVersion else { throw Problem.otherVersion(rig) }
+    }
+
+    /// Asks the rig something that costs it nothing, and times it. Fails when the rig speaks a
+    /// version of the contract this app does not.
     public func reach() async throws -> RigReach {
-        struct Hello: Decodable {}
+        struct Hello: Decodable { let `protocol`: Int }
         let asked = ContinuousClock.now
-        _ = try await answer(to: request("https", "/v1/hello"), as: Hello.self)
+        let hello = try await answer(to: request("https", "/v1/hello"), as: Hello.self)
+        try Self.check(version: hello.protocol, of: rig)
         return RigReach(isThunderbolt: tls.isOnBridge, ms: (ContinuousClock.now - asked) / .milliseconds(1))
     }
 

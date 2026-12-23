@@ -48,6 +48,10 @@ final class RigFirstRun {
     var isFileVaultOn = false
     var stats: HostStats?
     var idleMinutes = 30
+    /// What the server says of itself; nil before it has.
+    var server: RigSetup.ServerState?
+    var isPaused = false
+    private(set) var isPausing = false
     private(set) var isKilling = false
     private(set) var killProblem: String?
     /// Nil before it has been looked at.
@@ -102,7 +106,20 @@ final class RigFirstRun {
         if system || isFinished { computers = await RigSetup.macNames() }
         isCabled = await Bridge.state().isConnected
         stats = await HostStats.now()
-        if system { idleMinutes = await RigSetup.idleMinutes() }
+        if system {
+            idleMinutes = await RigSetup.idleMinutes()
+            server = await RigSetup.serverState()
+            isPaused = await RigSetup.isPaused()
+        }
+    }
+
+    func setPaused(_ paused: Bool) async {
+        guard !isPausing else { return }
+        isPausing = true
+        defer { isPausing = false }
+        killProblem = nil
+        do { try await RigSetup.setPaused(paused) } catch { killProblem = error.localizedDescription }
+        isPaused = await RigSetup.isPaused()
     }
 
     func killDevices() async {
@@ -480,10 +497,13 @@ private struct FileVaultNote: View {
 /// Whether the rig answers its Macs.
 struct RigVerdict: View {
     let isUp: Bool
+    var isPaused = false
 
     var body: some View {
         Group {
-            if isUp {
+            if isUp, isPaused {
+                Verdict(word: "paused", symbol: "pause.circle", colour: .yellow)
+            } else if isUp {
                 Verdict(word: "running", symbol: "checkmark", colour: .green)
             } else {
                 Verdict(word: "not running", symbol: "exclamationmark.triangle", colour: .orange)
@@ -498,6 +518,8 @@ struct RigFacts: View {
     /// The panel says it in its heading.
     var hasServer = true
     @Environment(\.openWindow) private var openWindow
+    /// Pair was pressed while a build runs, which pairing would stop.
+    @State private var asksBeforePairing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -507,7 +529,7 @@ struct RigFacts: View {
                     Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
                     Text("Rig server").fontWeight(.semibold)
                     Spacer()
-                    RigVerdict(isUp: model.isServerUp)
+                    RigVerdict(isUp: model.isServerUp, isPaused: model.isPaused)
                 }
                 .frame(minHeight: 44)
             }
@@ -515,9 +537,8 @@ struct RigFacts: View {
                 Divider()
                 HStack(spacing: 12) {
                     MacRow(name: model.title(of: mac), isThis: false)
-                    // With two, a connection can't be put to a name.
-                    if model.macs.count == 1, let connected = model.stats?.connected {
-                        if connected > 0 {
+                    if model.isServerUp, let linked = model.server?.linked {
+                        if linked.contains(mac) {
                             Verdict(word: "linked", symbol: "checkmark", colour: .green).font(.subheadline)
                         } else {
                             Text("not connected").font(.subheadline).foregroundStyle(.secondary)
@@ -535,16 +556,69 @@ struct RigFacts: View {
                         Text("Two Macs can share this rig").font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Pair…") {
-                        openWindow(id: "setup")
-                        NSApp.activate()
-                        Task { await model.openPairing() }
+                    if !asksBeforePairing {
+                        Button("Pair…") {
+                            if model.isServerUp, model.server?.building == true { asksBeforePairing = true } else { pair() }
+                        }
+                        .buttonBorderShape(.capsule)
                     }
-                    .buttonBorderShape(.capsule)
                 }
                 .frame(minHeight: 52)
+                if asksBeforePairing { pairingWarning }
+            }
+            if model.isServerUp {
+                Divider()
+                pauseRow.padding(.vertical, 12)
+            }
+            // Here, so the panel and the window both say why Pause or Kill did not work.
+            if let problem = model.killProblem {
+                Label(problem, systemImage: "exclamationmark.triangle").font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 12)
             }
             if let stats = model.stats { numbers(stats) }
+        }
+    }
+
+    private func pair() {
+        asksBeforePairing = false
+        openWindow(id: "setup")
+        NSApp.activate()
+        Task { await model.openPairing() }
+    }
+
+    /// In place, not a dialog: the menu bar panel closes under one.
+    private var pairingWarning: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle").frame(width: 24).accessibilityHidden(true)
+                Text("A build is running. Pairing restarts the rig server, which stops it.").fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline)
+            HStack {
+                Spacer()
+                Button("Cancel") { asksBeforePairing = false }
+                Button("Pair anyway") { pair() }
+            }
+            .buttonBorderShape(.capsule)
+        }
+        .padding(.bottom, 12)
+    }
+
+    private var pauseRow: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.isPaused ? "Paused" : "Pause the rig").fontWeight(.semibold)
+                Text(model.isPaused ? "Your Macs can't boot, build or install until you resume." : "Shuts down its devices and stops builds.")
+                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button(model.isPausing ? (model.isPaused ? "Resuming…" : "Pausing…") : (model.isPaused ? "Resume" : "Pause")) {
+                let paused = !model.isPaused
+                Task { await model.setPaused(paused) }
+            }
+            .buttonBorderShape(.capsule)
+            .disabled(model.isPausing)
         }
     }
 
@@ -554,7 +628,6 @@ struct RigFacts: View {
             Divider()
             if let memory = stats.memory { MemoryBar(memory: memory, devices: stats.devices.compactMap(\.bytes).reduce(0, +)) }
             FactRow(name: "Processor", value: stats.load.formatted(.percent.precision(.fractionLength(0))))
-            if model.macs.count > 1 { FactRow(name: "Macs connected now", value: "\(stats.connected) of \(model.macs.count)") }
             if stats.devices.isEmpty {
                 FactRow(name: "Running", value: "no devices")
             } else {
@@ -584,7 +657,7 @@ struct RigPanel: View {
                         .monospacedDigit()
                 }
                 Spacer()
-                if model.page == .home { RigVerdict(isUp: model.isServerUp) }
+                if model.page == .home { RigVerdict(isUp: model.isServerUp, isPaused: model.isPaused) }
                 SettingsButton {
                     NSApp.activate()
                     openSettings()
@@ -598,9 +671,6 @@ struct RigPanel: View {
                     Verdict(word: "One step did not work", symbol: "xmark", colour: .red)
                 }
             default: Text("Setup is not finished.").foregroundStyle(.secondary)
-            }
-            if let problem = model.killProblem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.subheadline).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button(model.page == .home ? "Open" : "Show steps") {

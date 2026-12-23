@@ -191,12 +191,17 @@ final class SetupTests {
         // Devices go only with the last Mac: another one may be using them.
         let killed = home.appending(path: "killed")
         let stubs = "pkill() { echo \"$*\" >> \(Shell.quoted(killed.path)); }; pgrep() { return 1; }; sleep() { :; };"
-        let settle = stubs + Reset.settleScript(asMml: "", peers: Shell.quoted(peers.path))
+        let settle = stubs + Reset.settleScript(asMml: "", home: rigHome.path)
+        let pause = rigHome.appending(path: "paused").path
+        #expect(FileManager.default.createFile(atPath: pause, contents: nil))
         #expect(try await Shell.script(settle).ok)
+        // A pause stays while a Mac does, and goes with the last one.
+        #expect(FileManager.default.fileExists(atPath: pause))
         #expect(try !read("killed").contains("-u _mml"))
         try FileManager.default.removeItem(at: peers.appending(path: "mac-delta.crt"))
         #expect(try await Shell.script(settle).ok)
         #expect(try read("killed").contains("-u _mml"))
+        #expect(!FileManager.default.fileExists(atPath: pause))
         // A device that will not die is a failure, not a quiet reset.
         #expect(try await Shell.script(stubs + "pgrep() { return 0; }; " + Reset.killScript(asMml: "")).ok == false)
         #expect(try read("killed").contains("-KILL -u _mml"))
@@ -244,14 +249,6 @@ final class SetupTests {
         #expect(memory.usedBytes == (200 + 100 + 50) * 16384 && memory.pressure == .warn)
         let processes = "4194304 /sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless -avd Pixel_8 -no-window\n  900 launchd_sim /x/launchd_bootstrap.plist\n  10 grep qemu-system -avd fake"
         #expect(HostStats.devices(processes) == [.init(name: "Pixel 8", bytes: 4_294_967_296), .init(name: "1 iOS simulator", bytes: nil)])
-        let netstat = """
-            tcp4  0  0  10.0.0.1.7412   10.0.0.2.51000  ESTABLISHED
-            tcp4  0  0  10.0.0.1.7412   10.0.0.2.51001  ESTABLISHED
-            tcp4  0  0  10.0.0.1.7412   10.0.0.1.52111  ESTABLISHED
-            tcp4  0  0  10.0.0.1.7412   *.*             LISTEN
-            tcp4  0  0  10.0.0.1.52000  10.0.0.2.7412   ESTABLISHED
-            """
-        #expect(HostStats.connected(netstat, port: 7412) == 1)
     }
 
     @Test func `a complaint shown on screen names no account, address or home folder`() {

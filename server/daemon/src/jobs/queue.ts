@@ -338,6 +338,9 @@ export function buildQueue(o: BuildOptions): BuildQueue {
       const b = builds.get(id);
       if (!b || isDone(b))
         return { ok: false, text: `Build #${id} is not waiting or running.`, id };
+      // A stopped build takes a moment to end: asking again is not a second cancel.
+      if (running?.id === id && running.stop.signal.aborted)
+        return { ok: true, text: `Canceling #${id}.`, id };
       o.audit?.({
         action: "build.cancel",
         target: `${b.project} #${id}`,

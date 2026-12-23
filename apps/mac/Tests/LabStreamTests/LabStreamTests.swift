@@ -34,14 +34,6 @@ import Testing
     #expect(ScreenGeometry.fraction(of: .zero, picture: .zero, in: bounds) == nil)
 }
 
-@Test func `a foldable says how it folds, and is folded by the wire's names`() throws {
-    let list = #"{"devices":[{"avd":"f","name":"Fold","platform":"android","state":"off","postures":["closed","half","open"]}],"active":null}"#
-    let device = try #require(try JSONDecoder().decode(RigDeviceList.self, from: Data(list.utf8)).devices.first)
-    #expect(device.postures == [.closed, .half, .open])
-    let sent = try JSONSerialization.jsonObject(with: Data(ControlMessage.posture(.half).json.utf8)) as? [String: String]
-    #expect(sent == ["type": "posture", "to": "half"])
-}
-
 @Test func `log lines are read as the rig sends them, and a batch past the wire's limits is not`() async throws {
     func batch(_ lines: Int, level: String = "W") -> String {
         let line = #"{"t":1766440445123,"level":"\#(level)","tag":"Player","pid":42,"msg":"Skipped 3 frames"}"#
@@ -54,7 +46,13 @@ import Testing
     #expect(await LogEvent.lines(in: batch(1, level: "X")).isEmpty)
 }
 
-@Test func `keys go by their web names, and only ones the rig accepts`() {
+@Test func `keys, postures and a pause go by the wire's names`() throws {
+    let list = #"{"devices":[{"avd":"f","name":"Fold","platform":"android","state":"off","postures":["closed","half","open"]}]}"#
+    #expect(try JSONDecoder().decode(RigDeviceList.self, from: Data(list.utf8)).devices.first?.postures == [.closed, .half, .open])
+    let sent = try JSONSerialization.jsonObject(with: Data(ControlMessage.posture(.half).json.utf8)) as? [String: String]
+    #expect(sent == ["type": "posture", "to": "half"])
+    #expect(try JSONDecoder().decode(RigActivity.self, from: Data(#"{"workloads":[],"paused":true}"#.utf8)).paused == true)
+
     #expect(DeviceKey.name(keyCode: 36, characters: "\r") == "Enter")
     #expect(DeviceKey.name(keyCode: 0, characters: "A") == "A")
     #expect(DeviceKey.name(keyCode: 0, characters: "é") == nil)

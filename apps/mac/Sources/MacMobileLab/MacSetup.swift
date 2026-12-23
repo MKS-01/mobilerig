@@ -2,6 +2,7 @@ import LabSetup
 import LabStream
 import Observation
 import SwiftUI
+import UserNotifications
 
 /// Pairing, on the Mac the person works on. Nothing is saved before they have confirmed.
 @Observable
@@ -127,6 +128,8 @@ final class MacSetup {
     private func follow(for rig: RigModel) {
         guard following == nil else { return }
         following = Task {
+            // Asked while the person is here; the answer is not waited for.
+            Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
             let isIn = await finish()
             guard !Task.isCancelled else { return }
             following = nil
@@ -135,7 +138,17 @@ final class MacSetup {
             Role.mac.save()
             rig.use(rigName)
             page = .ready
+            await sayReady()
         }
+    }
+
+    /// Setup takes a while and its window may be closed, so its end is said aloud.
+    private func sayReady() async {
+        let note = UNMutableNotificationContent()
+        note.title = "\(RigModel.shownName(of: rigName)) is ready"
+        note.body = "Open mac-mobile-lab to boot your first device."
+        note.sound = .default
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "rig-ready", content: note, trigger: nil))
     }
 
     /// Swaps certificates as soon as the rig can hold them, and ends when its server answers, or with
@@ -362,7 +375,8 @@ struct SettingUpPanel: View {
                 Text(why).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 DoneBar(done: model.steps.done)
-                Text("You can close this and keep working.").foregroundStyle(.secondary)
+                Text("You can close this and keep working. A notification says when the rig is ready.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             StayToggles()

@@ -22,6 +22,8 @@ final class RigModel {
     var title: String { Self.typed(rigNickname) ?? computer ?? name }
     /// Set by the gear and ⌘, ; the All devices window takes it and shows its Settings page.
     var askedForSettings = false
+    /// Set by the panel's Add a project; the window asks for the folder, and says if it did not work.
+    var askedToAddProject = false
     /// Names typed in Settings, for this Mac's screen only; empty keeps the system's.
     var rigNickname = UserDefaults.standard.string(forKey: "nickname.rig") ?? "" {
         didSet { UserDefaults.standard.set(rigNickname, forKey: "nickname.rig") }
@@ -70,6 +72,12 @@ final class RigModel {
     private(set) var problem: String?
     /// Nil until the first answer.
     private(set) var isAnswering: Bool?
+    /// The problem is the rig's version, which setting up again would not mend.
+    private(set) var needsUpdate = false
+    /// Someone at the rig paused it: it takes no boot, build or install.
+    var isPaused: Bool { isAnswering == true && activity?.paused == true }
+    /// Nothing on the rig was booted or opened from this Mac yet.
+    var isFirstRun: Bool { !devices.isEmpty && running.allSatisfy(\.isPhone) && !devices.contains { recent.contains($0.avd) } }
     private(set) var devices: [RigDevice] = []
     private(set) var activity: RigActivity?
     private(set) var message: Message?
@@ -79,6 +87,7 @@ final class RigModel {
     private(set) var builds: [RigBuilds.Build] = []
     /// What the rig has the source of.
     private(set) var projects: [String] = []
+    private(set) var hasProjectList = false
     /// Where each project is on this Mac, for those added here.
     private(set) var folders = UserDefaults.standard.dictionary(forKey: "projectFolders") as? [String: String] ?? [:]
     /// The project whose source is on its way to the rig.
@@ -123,6 +132,7 @@ final class RigModel {
     func use(_ rig: String) {
         UserDefaults.standard.set(rig, forKey: "rig")
         (name, link, problem, isAnswering, hasRig) = (rig, nil, nil, nil, true)
+        needsUpdate = false
         (computer, hasAskedName) = (UserDefaults.standard.string(forKey: "computer.\(rig)"), false)
         poll()
     }
@@ -178,11 +188,12 @@ final class RigModel {
     private func refresh() async {
         do {
             let link = try await paired()
-            problem = nil
+            // First, so another version is said as such and not as a reply that can't be read.
+            let reach = try await link.reach()
+            (problem, needsUpdate) = (nil, false)
             async let activity = try? link.activity()
             let devices = try await link.devices()
             let now = await activity
-            let reach = watchers > 0 ? try? await link.reach() : reach
             guard !Task.isCancelled else { return }
             self.devices = devices
             self.activity = now
@@ -193,14 +204,15 @@ final class RigModel {
                 computer = status.computer
                 UserDefaults.standard.set(computer, forKey: "computer.\(name)")
             }
-            // Stopped from another Mac or the browser.
-            for device in devices where device.state == .stopping { close[device.avd]?() }
+            // Stopped from another Mac, or by a pause at the rig.
+            for device in devices where device.state == .stopping || isPaused { close[device.avd]?() }
             postures = postures.filter { device($0.key)?.state == .running }
             let starting = Set(devices.filter { $0.state == .booting }.map(\.avd))
             startingSince = startingSince.filter { starting.contains($0.key) }
             for avd in starting where startingSince[avd] == nil { startingSince[avd] = .now }
         } catch let error as RigLink.Problem {
             problem = error.localizedDescription
+            if case .otherVersion = error { needsUpdate = true }
         } catch {
             guard !Task.isCancelled else { return }
             isAnswering = false
@@ -241,6 +253,12 @@ final class RigModel {
     /// Asks again every second or so while the view that shows it is up.
     func watchStatus(every pause: Duration = .seconds(1.5)) async {
         await repeating(every: pause) { self.status = try await $0.status() }
+    }
+
+    /// Once, for a view that only needs to know whether there are any.
+    func loadProjects() async {
+        guard let now = try? await paired().builds() else { return }
+        (projects, builds, hasProjectList) = (now.projects, now.builds, true)
     }
 
     func watchBuilds(every pause: Duration = .seconds(1.5)) async {
@@ -291,6 +309,7 @@ final class RigModel {
 
     private func send(_ project: Project) async throws {
         guard sending == nil else { throw Shell.Failure("\(sending!) is still being sent.") }
+        guard !isPaused else { throw Shell.Failure("\(title) is paused. Resume it there.") }
         sending = project.name
         defer { sending = nil }
         // A copy under a running build would change the files it is reading.

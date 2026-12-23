@@ -1,6 +1,6 @@
 // mmld entry point. Runs on the rig as _mml.
 //   bun server/daemon/src/index.ts --bind 10.0.0.1 [--port 7412] [--source test-pattern]
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -152,6 +152,9 @@ const server = createDaemon({
   pinnedPeers,
   maxMacs: Number(values["max-primaries"] ?? values["max-macs"]),
   idle: { minutes: idleMinutes },
+  // The rig's window writes it, and Resume removes it.
+  paused: () => existsSync(join(values.home, "paused")),
+  stateFile: join(values.home, "state.json"),
   peerNames: peerFiles.map((f) => f.slice(0, -".crt".length)),
   rig: values.rig,
   namesFile: join(values.home, "names.json"),

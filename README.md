@@ -31,15 +31,15 @@ mac-mobile-lab moves them to a second Mac and shows each one in its own window o
 - **Frees up your Mac.** Devices use the other machine's memory and CPU.
 - **All your devices in one place.** Emulators, simulators and an Android phone on the spare Mac's
   USB, from the menu bar. Tap, type, rotate, take screenshots and read logs.
-- **Your own phone, without a cable.** Pair an Android 11+ phone by QR code, straight to your Mac
+- **Your own phone, without a cable.** Pair an Android 11+ phone by QR code, straight to your Mac.
   It needs `adb` on your Mac (`brew install android-platform-tools`). Early: tried on one phone (a
   Galaxy S22); the delay over Wi-Fi is not measured.
 - **Works with any framework.** Build as you do now and drop the `.apk` or zipped `.app` on a
   device's window, or let the spare Mac build your Android app (early).
 - **Stays local.** No cloud and no account. The two Macs talk over one Thunderbolt cable.
 - **Watches its memory.** It shows how many devices fit and refuses to start one too many. It shuts
-  down a device left untouched for 30 minutes, and can stop them all at once (early: neither has
-  been tried on a real rig).
+  down a device left untouched for 30 minutes, and at the spare Mac you can pause it or stop them
+  all at once (early: none of the three has been tried on a real rig).
 
 ## Get started
 
