@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# What the app puts on a rig: the rig server as one file, and the helper for simulators.
+# What the app puts on a rig: the rig server as one file, and the helper that encodes video
+# and shows simulators.
 RIG="$(mktemp -d)"
 trap 'rm -rf "$RIG"' EXIT
 bun build --target bun ../../server/daemon/src/index.ts --outfile "$RIG/mmld.js" >/dev/null &

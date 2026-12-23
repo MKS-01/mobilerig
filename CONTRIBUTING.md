@@ -13,7 +13,7 @@ needed to try changes on real devices ([Get started](README.md#get-started)).
 make setup                          # install dependencies
 make check                          # type check, lint and the personal-details scan
 make test                           # tests
-make helper                         # the iOS helper, needs Xcode
+make helper                         # the video encoder and iOS helper, needs Xcode
 make app                            # the Mac app, needs Xcode
 make app-test                       # its tests
 ```

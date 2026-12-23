@@ -146,13 +146,10 @@ export function androidDevices(o: AndroidOptions): DeviceManager {
       if (!e || transient.has(avd)) return null;
       const s = serial(e);
       const input = await emulatorInput({ protoPath, port: e.grpcPort, token: e.grpcToken });
+      const screen = new AbortController();
       async function* pictures() {
-        for await (const f of emulatorFrames({
-          protoPath,
-          port: e?.grpcPort ?? 0,
-          token: e?.grpcToken ?? "",
-          box: o.box,
-        })) {
+        const from = { protoPath, port: e?.grpcPort ?? 0, token: e?.grpcToken ?? "", box: o.box };
+        for await (const f of emulatorFrames(from, screen.signal)) {
           input.setFrame(f); // touches follow the picture's shape and the fold
           yield f;
         }
@@ -209,7 +206,10 @@ export function androidDevices(o: AndroidOptions): DeviceManager {
             return missing.test(r.text) ? fail(`${pkg} is not installed on this device.`) : r;
           },
         },
-        close: () => input.close(),
+        close() {
+          screen.abort();
+          input.close();
+        },
       };
     },
 

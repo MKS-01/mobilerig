@@ -21,7 +21,8 @@ enum RawFrames {
             if picture.map({ CVPixelBufferGetWidth($0) != width || CVPixelBufferGetHeight($0) != height }) ?? true {
                 picture = buffer(width, height)
             }
-            guard let picture, fill(picture, width: width, height: height) else { break }
+            guard let picture else { die("no memory for a picture") }
+            guard fill(picture, width: width, height: height) else { break }
             autoreleasepool {
                 encoder.encode(picture, quarterTurns: 0)
                 // One picture at a time: a reader that falls behind holds up the next one, so none pile up.

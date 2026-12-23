@@ -13,7 +13,7 @@ test:
 	cd server && bun test
 
 helper:
-	cd native/mml-helper && swift build
+	cd native/mml-helper && swift build -c release
 
 # The native Mac app: apps/mac/dist/mac-mobile-lab.app, signed ad hoc.
 app:

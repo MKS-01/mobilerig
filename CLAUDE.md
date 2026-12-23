@@ -129,7 +129,7 @@ make setup    # bun install, in server/
 make check    # tsc --noEmit in every workspace, biome check, then scripts/check-private.sh
 make format   # biome check --write (markdown is excluded: Biome breaks skill frontmatter)
 make test     # bun test, in server/
-make helper   # swift build in native/mml-helper
+make helper   # release build of native/mml-helper, which mmld run by hand looks for
 make app      # the Mac app, as apps/mac/dist/mac-mobile-lab.app
 make app-test # its Swift tests; they start mmld on loopback, so run make setup first
 ```

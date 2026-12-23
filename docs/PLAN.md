@@ -74,7 +74,9 @@ still shows Android devices. Measured on the Mac, synthetic 720×1600 pictures, 
 | Continuous movement (median of 120) | 89 ms | 10 ms |
 
 Not measured: glass to glass, the rig, a real emulator. Apple's low-latency encoder mode was tried and left out:
-the encoder's usual settings already hold nothing back, and that mode drops the periodic key frames. `ffmpeg` is
+the encoder's usual settings already hold nothing back, and that mode drops the periodic key frames. The stream
+does not declare its colour matrix: declaring it adds the header that `mmld`'s no-reordering rewrite leaves alone,
+so the two would have to change together. `ffmpeg` is
 still installed, for the test pattern only.
 
 **Small, any time:** take `ffmpeg` out of setup and the test pattern; look at emulator colours on a screen

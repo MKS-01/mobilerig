@@ -47,7 +47,11 @@ interface ImageMessage {
  * Streams the emulator's screen over its gRPC API. The emulator pushes a frame only when
  * the picture changes, so an idle screen costs nothing.
  */
-export async function* emulatorFrames(o: EmulatorGrpc): AsyncGenerator<RawFrame> {
+export async function* emulatorFrames(
+  o: EmulatorGrpc,
+  /** Ends the stream: a still screen sends nothing, so asking for no more would never be heard. */
+  signal?: AbortSignal,
+): AsyncGenerator<RawFrame> {
   const def = protoLoader.loadSync(o.protoPath, { longs: String, enums: Number, defaults: true });
   const pkg = grpc.loadPackageDefinition(def) as unknown as {
     android: { emulation: { control: { EmulatorController: grpc.ServiceClientConstructor } } };
@@ -63,7 +67,10 @@ export async function* emulatorFrames(o: EmulatorGrpc): AsyncGenerator<RawFrame>
   const stream = (client as unknown as { streamScreenshot?: Stream }).streamScreenshot;
   if (!stream) throw new Error("emulator_controller.proto has no streamScreenshot");
   const call = stream.call(client, { format: 2 /* RGB888 */, width: o.box, height: o.box }, meta);
+  const cancel = () => call.cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
+    if (signal?.aborted) return;
     for await (const msg of call as AsyncIterable<ImageMessage>) {
       const width = msg.format?.width ?? 0;
       const height = msg.format?.height ?? 0;
@@ -83,7 +90,10 @@ export async function* emulatorFrames(o: EmulatorGrpc): AsyncGenerator<RawFrame>
         ...(fold ? { fold } : {}),
       };
     }
+  } catch (e) {
+    if (!signal?.aborted) throw e; // cancelling is how it is meant to end
   } finally {
+    signal?.removeEventListener("abort", cancel);
     call.cancel();
     client.close();
   }

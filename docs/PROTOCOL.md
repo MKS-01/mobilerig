@@ -13,7 +13,7 @@ Two hops carry a device's screen to a window on the Mac. Only the first is this 
 | Hop | Carries | Protection |
 |---|---|---|
 | **App ↔ `mmld`, this document** | HTTPS requests and one WebSocket per window, `/v1/*` | Mutual TLS 1.3, both keys pinned, every message schema-checked with a size limit |
-| `mmld` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `simctl` and `mml-helper` as subprocesses for iOS | Never leaves the rig; runs as `_mml` |
+| `mmld` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `mml-helper` as a subprocess to encode the emulator's screen, and with `simctl` for iOS | Never leaves the rig; runs as `_mml` |
 
 Two kinds of traffic share the link. **Request and answer** (HTTP) lists devices, boots and stops
 them, installs a build, runs builds and reads the rig's state. **The stream** (one WebSocket per viewer)
