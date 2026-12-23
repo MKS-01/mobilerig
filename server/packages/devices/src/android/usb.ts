@@ -123,7 +123,7 @@ export function usbDevices(o: UsbOptions): DeviceManager {
 
     async open(id): Promise<DeviceSession | null> {
       const p = await find(id);
-      if (!p || p.state !== "device") return null;
+      if (p?.state !== "device") return null;
       if (!existsSync(o.jar))
         throw new OpenError(
           "The rig has no scrcpy-server. Press Check every step again on the rig.",
@@ -174,7 +174,7 @@ export function usbDevices(o: UsbOptions): DeviceManager {
 
     async install(id, apkPath) {
       const p = await find(id);
-      if (!p || p.state !== "device") return fail("That phone is not connected and authorized.");
+      if (p?.state !== "device") return fail("That phone is not connected and authorized.");
       const r = await adbRun(adb, p.serial, ["install", "-r", "-t", apkPath]);
       if (r.ok) return done("Installed on the phone.");
       const code = /Failure \[[A-Z0-9_]+[^\]]*\]/.exec(r.text)?.[0];

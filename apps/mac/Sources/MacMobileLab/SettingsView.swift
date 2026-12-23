@@ -107,8 +107,23 @@ struct SettingsView: View {
         }
     }
 
+    /// The rig answered with a server that is not the one this app carries.
+    private var isRigBehind: Bool {
+        guard !isRig, let mine = AppVersion.server, let theirs = rig.reach?.server else { return false }
+        return theirs != mine
+    }
+
     @ViewBuilder private var appRows: some View {
         SettingHeading("This app")
+        SettingRow(symbol: "info.circle", colour: .secondary, title: "Version", detail: AppVersion.shown) { EmptyView() }
+        if isRigBehind {
+            Divider()
+            SettingRow(
+                symbol: "exclamationmark.triangle", colour: .orange, title: "\(rig.title) runs another server",
+                detail: "Put the same build on both Macs, then press Check again in the spare Mac's Settings"
+            ) { EmptyView() }
+        }
+        Divider()
         SettingRow(symbol: "menubar.rectangle", colour: .secondary, title: "Show in the menu bar") {
             Toggle("Show in the menu bar", isOn: $showsMenuBarIcon).toggleStyle(.switch).labelsHidden()
         }

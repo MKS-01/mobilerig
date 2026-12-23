@@ -3,6 +3,27 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · A prompt for writing mml.toml
+
+The user's call: AI help for a project, as a prompt to copy or a new session, on hand whenever it is needed. The
+app runs no AI. **Ask AI** is in the window's toolbar, on a project's page and in the message for a folder with no
+`mml.toml`: **Open in Claude Code** (a `claude-cli://open` link: the prompt is typed in, not sent) and **Copy
+Prompt** for any other agent. It runs a project on this Mac's own phones (no rig needed; the
+prompt names their models and versions only), writes or corrects `mml.toml`, and for a failed build carries the
+end of its output, marked as data. The person checks the changes and commands before the next build.
+Not taken for now: a form in the app that fills the file in from the Gradle project; it needs mock-ups.
+
+## 2026-12-23 · A version on the app and the rig's server
+
+The user's call: a version system. The number is written once, `CFBundleShortVersionString` in
+`apps/mac/Info.plist` (0.1.0, chosen while building, say if wrong), and `build-app.sh` adds the build (git's
+commit count) and the commit, with `+` for uncommitted work. Settings shows all three. The rig's `mmld`
+reports the number with the last commit under its own folders, in `hello.version`, so a change to the app alone
+doesn't restart a rig's server (in a shallow clone it does), and Settings says when the rig's server differs. No tags or releases.
+
+**The main window opens square** (860x860; it was 1160x760), the user's call. It stays resizable down to
+760x420, and macOS keeps the size last given to it.
+
 ## 2026-12-23 · Real iPhones, screen and input
 
 The user's call: build it now, on its own branch (`ios-real-device`). No cable if it can be helped, no memory

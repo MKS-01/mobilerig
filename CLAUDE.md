@@ -130,7 +130,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
 - Apple's system colours only, everywhere: no hue of our own (the user's call, 2026-12-23).
 - The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
-- No git tags, releases or npm publishes until asked.
+- The version is `CFBundleShortVersionString` in `apps/mac/Info.plist`; `build-app.sh` stamps the build number and
+  commit hashes. No git tags, releases or npm publishes until asked.
 
 ## Commands
 

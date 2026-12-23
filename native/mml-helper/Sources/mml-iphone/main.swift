@@ -8,6 +8,11 @@ func note(_ text: String) {
     FileHandle.standardError.write(Data("mml-iphone: \(text)\n".utf8))
 }
 
+/// About the picture still up, so never taken for why it ended.
+func warn(_ text: String) {
+    FileHandle.standardError.write(Data("mml-iphone notice: \(text)\n".utf8))
+}
+
 func die(_ text: String) -> Never {
     note(text)
     exit(1)

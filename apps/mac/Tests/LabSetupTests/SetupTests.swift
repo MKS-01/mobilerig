@@ -149,6 +149,11 @@ final class SetupTests {
         #expect(try await project.files().sent.sorted() == [".gitignore", "app/debug.keystore", "mml.toml", "src/a b.kt"])
         #expect(Project.name(inRecipe: "x = \"\"\"\n[project]\nname = \"other\"\n\"\"\"\n[ project ]\nname = \"mine\"") == "mine")
         #expect(Project.name(inRecipe: "[project]\nname = \"../x\"") == nil)
+        // A prompt arrives in Claude Code as written, and a long build's output is cut to what its link takes.
+        let link = try #require(AIPrompt.claudeCode("a+b & c", in: folder))
+        #expect(link.absoluteString.hasSuffix("&q=a%2Bb%20%26%20c"))
+        let fix = AIPrompt.fixBuild(1, error: nil, output: Array(repeating: String(repeating: "x", count: 300), count: 100) + ["why"])
+        #expect(fix.count <= AIPrompt.limit && fix.hasSuffix("why"))
 
         for path in ["src/old.kt", "node_modules/kept.js", "src/a.kt"] {
             let file = there.appending(path: path)

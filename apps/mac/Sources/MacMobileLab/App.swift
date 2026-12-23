@@ -18,7 +18,8 @@ struct MacMobileLabApp: App {
 
     var body: some Scene {
         Window("All devices", id: "all") { AllDevicesView(rig: rig, thisRig: thisRig) }
-            .defaultSize(width: 1160, height: 760)
+            // Square to start with; macOS keeps the size the person gives it.
+            .defaultSize(width: 860, height: 860)
             .commands {
                 DeviceCommands()
                 // ⌘, goes to the page in this window; only the spare Mac has a Settings window.

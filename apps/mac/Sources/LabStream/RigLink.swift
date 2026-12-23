@@ -154,11 +154,14 @@ public struct RigLink: Sendable {
     /// Asks the rig something that costs it nothing, and times it. Fails when the rig speaks a
     /// version of the contract this app does not.
     public func reach() async throws -> RigReach {
-        struct Hello: Decodable { let `protocol`: Int }
+        struct Hello: Decodable {
+            let `protocol`: Int
+            let version: String
+        }
         let asked = ContinuousClock.now
         let hello = try await answer(to: request("https", "/v1/hello"), as: Hello.self)
         try Self.check(version: hello.protocol, of: rig)
-        return RigReach(isThunderbolt: tls.isOnBridge, ms: (ContinuousClock.now - asked) / .milliseconds(1))
+        return RigReach(isThunderbolt: tls.isOnBridge, ms: (ContinuousClock.now - asked) / .milliseconds(1), server: hello.version)
     }
 
     /// `confirmed` answers the rig's question when it is past its comfortable number of devices.

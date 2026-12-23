@@ -151,11 +151,12 @@ A message over a limit is refused before it is parsed.
 ### `GET /v1/hello`
 
 ```json
-{ "protocol": 1, "daemon": "mmld", "version": "0.0.0", "rig": "rig-alpha" }
+{ "protocol": 1, "daemon": "mmld", "version": "0.1.0+abc1234", "rig": "rig-alpha" }
 ```
 
 `rig` is a callsign (`^[a-z][a-z0-9-]{0,31}$`), never the hostname. Unknown keys are
-refused.
+refused. `version` is the app's version and the server's last commit, stamped when the app is built
+(`0.0.0-dev` when run from source). The app compares it with its own to say the rig's server differs.
 
 ### `GET /v1/devices`
 

@@ -1,5 +1,6 @@
 import CoreImage.CIFilterBuiltins
 import LabPhone
+import LabSetup
 import LabStream
 import Observation
 import SwiftUI
@@ -48,6 +49,10 @@ final class PhonesModel {
         phones.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api) }
             + disconnected.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api, isConnected: false) }
             + iPhones.map { RigDevice(iPhone: $0.id, name: $0.name, os: $0.os, problem: $0.problem) }
+    }
+    /// What an AI agent is told is here: models and versions only.
+    var runPrompt: String {
+        AIPrompt.run(on: devices.filter { $0.state == .running }.map { "\($0.name), \($0.system)" })
     }
     /// How many can be used now.
     var connected: Int { devices.count { $0.state == .running } }
@@ -281,7 +286,7 @@ private struct QRCode: View {
 
 extension RigDevice {
     /// In a list of names alone, a phone of this Mac's is told from the rig's of the same model.
-    var menuName: String { kind == .wifi ? "\(name) · Wi-Fi" : kind == .iphone ? "\(name) · this Mac" : name }
+    var menuName: String { kind == .wifi ? "\(name) · Wi-Fi" : kind == .iphone ? "\(name) · real device" : name }
 }
 
 /// Apple's own place to pair a real iPhone, over Wi-Fi or a cable. It comes with Xcode 27.

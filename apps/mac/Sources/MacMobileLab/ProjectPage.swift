@@ -1,3 +1,4 @@
+import LabSetup
 import LabStream
 import SwiftUI
 
@@ -35,6 +36,19 @@ struct ProjectPage: View {
                             .disabled(rig.isPaused)
                             .help("With the folder on this Mac, Build sends your latest changes first")
                         }
+                        Menu("Ask AI", systemImage: "sparkles") {
+                            let folder = rig.folders[project].map { URL(filePath: $0) }
+                            if let shown, shown.status == .failed {
+                                Section("Fix build \(shown.id)") {
+                                    AskAI(prompt: AIPrompt.fixBuild(shown.id, error: shown.error, output: lines), folder: folder)
+                                }
+                            }
+                            Section("Run on your phone") { AskAI(prompt: rig.phones.runPrompt, folder: folder) }
+                            Section("Set up mml.toml") { AskAI(prompt: AIPrompt.writeRecipe, folder: folder) }
+                        }
+                        .fixedSize()
+                        .buttonBorderShape(.capsule)
+                        .help("Hand this project to your own AI agent")
                         Button("Clear…") { isAskingToClear = true }
                             .buttonBorderShape(.capsule)
                             .disabled(!builds.contains { !$0.isGoing })
@@ -123,7 +137,7 @@ struct ProjectPage: View {
     }
 }
 
-/// Puts a passed build on a running Android device: the rig's own, or a phone on this Mac's Wi-Fi.
+/// Puts a passed build on a running Android device: the rig's own, or an Android phone on this Mac's Wi-Fi.
 struct InstallBuildMenu: View {
     let rig: RigModel
     let build: RigBuilds.Build
@@ -154,7 +168,7 @@ struct InstallBuildMenu: View {
             .accessibilityLabel("Install build \(build.id)")
             .disabled(devices.isEmpty || rig.installingBuild != nil)
             .task { await rig.phones.watch() }
-            .help(devices.isEmpty ? "Boot an Android device or pair a phone first" : "Install on a running device and open it")
+            .help(devices.isEmpty ? "Boot an Android device or pair an Android phone first" : "Install on a running device and open it")
         }
     }
 }
