@@ -7,7 +7,7 @@ struct AllDevicesView: View {
     enum Page: Hashable {
         case devices(DeviceGroup)
         case project(String)
-        case status, activity, macs, phones
+        case status, activity, macs, phones, settings
 
         var title: String {
             switch self {
@@ -18,17 +18,19 @@ struct AllDevicesView: View {
             case .activity: "Activity log"
             case .macs: "Macs"
             case .phones: "Phones on Wi-Fi"
+            case .settings: "Settings"
             }
         }
     }
 
     let rig: RigModel
+    let thisRig: RigFirstRun
     @State var page: Page? = .devices(.all)
     @State private var problem: String?
     @Environment(\.openWindow) private var openWindow
 
-    /// Without a rig there is only the one page.
-    private var current: Page { rig.hasRig ? page ?? .devices(.all) : .phones }
+    /// Without a rig there are only the phones and Settings.
+    private var current: Page { rig.hasRig ? page ?? .devices(.all) : page == .settings ? .settings : .phones }
 
     var body: some View {
         NavigationSplitView {
@@ -54,12 +56,17 @@ struct AllDevicesView: View {
                         if let message = rig.message { MessageCard(rig: rig, message: message) }
                         PhoneList(rig: rig)
                     }
+                case .settings:
+                    ScrollView { SettingsView(rig: rig, thisRig: thisRig, isRig: false).frame(maxWidth: .infinity) }
                 case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) } }
                 }
             }
             // An empty page is only as wide as its scroll bar, and the message over it would be cut off.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay { if current != .phones { RigTrouble(rig: rig) } }
+            .overlay { if current != .phones, current != .settings { RigTrouble(rig: rig) } }
+        }
+        .onChange(of: rig.askedForSettings, initial: true) {
+            if rig.askedForSettings { (page, rig.askedForSettings) = (.settings, false) }
         }
         .navigationTitle(current.title)
         .navigationSubtitle(rig.hasRig ? [rig.title, rig.linkName].compactMap(\.self).joined(separator: " · ") : "This Mac")
@@ -76,7 +83,6 @@ struct AllDevicesView: View {
                     .padding(.horizontal, 8)
                 }
             }
-            ToolbarItem { SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Names, history and reset") }
             ToolbarItemGroup {
                 Button("Pair a phone", systemImage: "qrcode") { openWindow(id: "phone") }
                     .help("Pair an Android phone over Wi-Fi")
@@ -195,6 +201,7 @@ private struct Sidebar: View {
                 item("Phones on Wi-Fi", "wifi", .green, .phones, count: rig.phones.phones.count)
             }
             if rig.hasRig { rigPages }
+            Section("App") { item("Settings", "gearshape", .secondary, .settings) }
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
         .safeAreaBar(edge: .bottom) {

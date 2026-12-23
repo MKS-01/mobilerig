@@ -12,6 +12,13 @@ struct PanelView: View {
     @State var tab = Tab.devices
     @Environment(\.openWindow) private var openWindow
 
+    /// In the All devices window, not one of its own.
+    private func showSettings() {
+        rig.askedForSettings = true
+        openWindow(id: "all")
+        NSApp.activate()
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if rig.hasRig { withRig } else { alone }
@@ -27,7 +34,7 @@ struct PanelView: View {
             Image(systemName: "laptopcomputer").font(.title3).frame(width: 24).accessibilityHidden(true)
             Text(rig.myTitle).font(.headline)
             Spacer()
-            SettingsButton()
+            SettingsButton(open: showSettings)
         }
         if let message = rig.message { MessageCard(rig: rig, message: message) }
         PhoneList(rig: rig, isInPanel: true)
@@ -95,20 +102,15 @@ struct PanelView: View {
             }
             Spacer()
             RigState(rig: rig).font(.subheadline)
-            SettingsButton()
+            SettingsButton(open: showSettings)
         }
     }
 }
 
 struct SettingsButton: View {
-    @Environment(\.openSettings) private var openSettings
+    let open: () -> Void
 
-    var body: some View {
-        RowButton(symbol: "gearshape", label: "Settings") {
-            NSApp.activate()
-            openSettings()
-        }
-    }
+    var body: some View { RowButton(symbol: "gearshape", label: "Settings", action: open) }
 }
 
 private struct AllDevicesLink: View {

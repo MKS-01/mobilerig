@@ -17,9 +17,13 @@ struct MacMobileLabApp: App {
     @AppStorage("showsMenuBarIcon") private var showsMenuBarIcon = true
 
     var body: some Scene {
-        Window("All devices", id: "all") { AllDevicesView(rig: rig) }
+        Window("All devices", id: "all") { AllDevicesView(rig: rig, thisRig: thisRig) }
             .defaultSize(width: 1160, height: 760)
-            .commands { DeviceCommands() }
+            .commands {
+                DeviceCommands()
+                // ⌘, goes to the page in this window; only the spare Mac has a Settings window.
+                CommandGroup(replacing: .appSettings) { SettingsCommand(rig: rig, isRig: savedRole == Role.rig.rawValue) }
+            }
             .defaultLaunchBehavior(role == .mac ? .presented : .suppressed)
             // Before the first run is over, a window from last time would open over it.
             .restorationBehavior(role == .mac ? .automatic : .disabled)
@@ -80,6 +84,23 @@ struct MacMobileLabApp: App {
         icon.accessibilityDescription = "mac-mobile-lab"
         return icon
     }()
+}
+
+private struct SettingsCommand: View {
+    let rig: RigModel
+    let isRig: Bool
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button("Settings…") {
+            guard !isRig else { return openSettings() }
+            rig.askedForSettings = true
+            openWindow(id: "all")
+            NSApp.activate()
+        }
+        .keyboardShortcut(",")
+    }
 }
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {

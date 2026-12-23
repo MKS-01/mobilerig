@@ -20,6 +20,8 @@ final class RigModel {
     /// What System Settings calls the rig. The callsign stays its identity, in keys and logs.
     private(set) var computer = UserDefaults.standard.string(forKey: "computer.\(savedName)")
     var title: String { Self.typed(rigNickname) ?? computer ?? name }
+    /// Set by the gear and ⌘, ; the All devices window takes it and shows its Settings page.
+    var askedForSettings = false
     /// Names typed in Settings, for this Mac's screen only; empty keeps the system's.
     var rigNickname = UserDefaults.standard.string(forKey: "nickname.rig") ?? "" {
         didSet { UserDefaults.standard.set(rigNickname, forKey: "nickname.rig") }

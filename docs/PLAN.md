@@ -129,7 +129,8 @@ typed in Settings. Callsigns stay the identity in certificates, the audit log an
 build history and the activity list.
 Layout A of three (one page, the Macs drawn with their names under them), on both Macs. Turned down: toolbar
 tabs (names a click away) and a page inside All devices (not where Macs keep settings). Each Mac sends the rig
-its System Settings name, so the rig's screen shows it too.
+its System Settings name, so the rig's screen shows it too. On the Mac you work on it is a page in the All
+devices window, not a window of its own (the user, 2026-12-23); the spare Mac has no such window.
 
 **Chosen while building, say if wrong:** the `adb` already on the Mac is used and none is shipped; it works
 with no rig paired; `scrcpy-server` is fetched once into Application Support and checked against the rig's

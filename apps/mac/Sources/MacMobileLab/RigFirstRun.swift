@@ -571,6 +571,7 @@ struct RigFacts: View {
 /// What the menu bar icon opens on the rig.
 struct RigPanel: View {
     let model: RigFirstRun
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -584,7 +585,10 @@ struct RigPanel: View {
                 }
                 Spacer()
                 if model.page == .home { RigVerdict(isUp: model.isServerUp) }
-                SettingsButton()
+                SettingsButton {
+                    NSApp.activate()
+                    openSettings()
+                }
             }
             switch model.page {
             case .home?: RigFacts(model: model, hasServer: false)
