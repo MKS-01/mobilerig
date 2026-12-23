@@ -19,17 +19,29 @@ final class PhonesModel {
     }
 
     private(set) var phones: [WirelessPhone] = []
+    /// Switched off here: still paired, and left alone until Connect is pressed.
+    private(set) var disconnected: [WirelessPhone] = []
     private(set) var pairing = Pairing.idle
 
     /// Nothing runs adb on a Mac whose owner never asked for a phone.
     @ObservationIgnored private var isWanted = UserDefaults.standard.bool(forKey: "usesPhones")
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var watchers = 0
+    /// Their ids, which hold no serial, so this can be kept.
+    @ObservationIgnored private var off = Set(UserDefaults.standard.stringArray(forKey: "disconnectedPhones") ?? []) {
+        didSet { UserDefaults.standard.set(off.sorted(), forKey: "disconnectedPhones") }
+    }
+    /// Addresses to come back by, in memory only.
+    @ObservationIgnored private var addresses: [String: String] = [:]
 
-    var devices: [RigDevice] { phones.map(Self.device) }
-    func device(_ id: String) -> RigDevice? { phones.first { $0.id == id }.map(Self.device) }
+    var devices: [RigDevice] {
+        phones.map { Self.device($0) } + disconnected.map { Self.device($0, isConnected: false) }
+    }
+    func device(_ id: String) -> RigDevice? { devices.first { $0.avd == id } }
 
-    private static func device(_ phone: WirelessPhone) -> RigDevice { RigDevice(phone: phone.id, name: phone.name, api: phone.api) }
+    private static func device(_ phone: WirelessPhone, isConnected: Bool = true) -> RigDevice {
+        RigDevice(phone: phone.id, name: phone.name, api: phone.api, isConnected: isConnected)
+    }
 
     init() { if isWanted { poll() } }
 
@@ -60,8 +72,33 @@ final class PhonesModel {
     }
 
     private func refresh() async {
-        guard let adb = Adb.find(), let found = try? await Adb.phones(adb, known: phones), !Task.isCancelled else { return }
-        if found != phones { phones = found }
+        guard let adb = Adb.find(), let found = try? await Adb.phones(adb, known: phones + disconnected), !Task.isCancelled
+        else { return }
+        let on = found.filter { !off.contains($0.id) }
+        if on != phones { phones = on }
+        // One that was off when the app started shows once adb has it again.
+        let new = found.filter { phone in off.contains(phone.id) && !disconnected.contains { $0.id == phone.id } }
+        if !new.isEmpty { disconnected += new }
+    }
+
+    func disconnect(_ id: String) async {
+        guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return }
+        off.insert(id)
+        phones.removeAll { $0.id == id }
+        disconnected.append(phone)
+        addresses[id] = await Adb.disconnect(phone, adb: adb)
+    }
+
+    /// Why it did not come back, or nil.
+    func connect(_ id: String) async -> String? {
+        off.remove(id)
+        let phone = disconnected.first { $0.id == id }
+        disconnected.removeAll { $0.id == id }
+        if let adb = Adb.find(), let address = addresses[id] { await Adb.connect(address, adb: adb) }
+        await refresh()
+        poll()
+        if phones.contains(where: { $0.id == id }) { return nil }
+        return "\(phone?.name ?? "The phone") did not come back. Turn Wireless debugging off and on again on it."
     }
 
     /// Shows a code and waits for a phone to scan it. Cancelling the task gives up.
@@ -72,6 +109,9 @@ final class PhonesModel {
         do {
             let paired = try await offer.pair(adb: adb) { [weak self] in await self?.tookTheCode() }
             want()
+            // Scanning a code is asking for it back.
+            off.remove(paired.id)
+            disconnected.removeAll { $0.id == paired.id }
             await refresh()
             pairing = .done(paired.id)
         } catch {
@@ -89,6 +129,11 @@ final class PhonesModel {
             let outcome = try? await Adb.install(apk, on: phone, adb: adb)
         else { return (false, "The phone is not connected") }
         return outcome
+    }
+
+    func open(_ appId: String, on id: String) async -> Bool {
+        guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return false }
+        return await Adb.open(appId, on: phone, adb: adb)
     }
 }
 
@@ -191,27 +236,48 @@ private struct QRCode: View {
     }
 }
 
+/// Opens the pairing window: a grey button, large enough to be found.
+struct PairButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Pair a phone", systemImage: "qrcode") {
+            openWindow(id: "phone")
+            NSApp.activate()
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+    }
+}
+
 /// The phones, under their own heading, with the way to add one.
 struct PhoneList: View {
     let rig: RigModel
     var isInPanel = false
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(spacing: 2) {
+        let devices = rig.phones.devices
+        VStack(alignment: .leading, spacing: isInPanel ? 8 : 12) {
             HStack {
                 TabHeading("Phones on Wi-Fi")
                 Spacer()
-                Button {
-                    openWindow(id: "phone")
-                    NSApp.activate()
-                } label: {
-                    Label("Pair a phone", systemImage: "qrcode").font(.subheadline).foregroundStyle(.secondary)
-                        .frame(minHeight: 24).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+                if !isInPanel, !devices.isEmpty { PairButton() }
             }
-            ForEach(rig.phones.devices) { DeviceRow(rig: rig, device: $0, isInPanel: isInPanel) }
+            ForEach(devices) { DeviceRow(rig: rig, device: $0, isInPanel: isInPanel) }
+            if isInPanel {
+                // The panel's whole width.
+                PairButton().buttonSizing(.flexible)
+            } else if devices.isEmpty {
+                ContentUnavailableView {
+                    Label("No phones yet", systemImage: "wifi")
+                } description: {
+                    Text("Pair an Android 11 or later phone on the same Wi-Fi. A paired one shows here while its Wireless debugging is on.")
+                } actions: {
+                    PairButton()
+                }
+                .padding(.top, 40)
+            }
         }
         .task { await rig.phones.watch() }
     }

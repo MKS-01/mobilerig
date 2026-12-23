@@ -7,6 +7,7 @@ struct DeviceRow: View {
     let device: RigDevice
     /// The window has columns for what is off, and a picture for what runs. The panel has less room.
     var isInPanel = false
+    @State private var isTargeted = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
@@ -15,8 +16,20 @@ struct DeviceRow: View {
             if device.state == .off { off } else if isInPanel { on } else { tile }
         }
         .lineLimit(1)
+        .background(.primary.opacity(isTargeted ? 0.1 : 0), in: .rect(cornerRadius: 10))
         .contentShape(.rect)
-        .contextMenu { if canStop { Button("Stop \(device.name)", systemImage: "stop.fill", action: stop) } }
+        .dropDestination(for: URL.self) { files, _ in
+            guard device.state == .running else { return false }
+            Task {
+                let outcome = await rig.install(files, on: device.avd)
+                rig.say(outcome.ok ? "\(outcome.text) on \(device.name)" : outcome.text, about: device.avd, isGood: outcome.ok)
+            }
+            return true
+        } isTargeted: { isTargeted = $0 && device.state == .running }
+        .contextMenu {
+            if canStop { Button("Stop \(device.name)", systemImage: "stop.fill", action: stop) }
+            if isConnectedPhone { Button("Disconnect \(device.name)", systemImage: "wifi.slash", action: disconnect) }
+        }
         .accessibilityElement(children: .contain)
     }
 
@@ -35,6 +48,8 @@ struct DeviceRow: View {
             }
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
+            } else if device.kind == .wifi {
+                RowButton(symbol: "wifi", label: "Connect \(device.name)") { Task { await rig.connect(device.avd) } }
             } else if !device.isPhone {
                 RowButton(symbol: "play.fill", label: "Boot \(device.name)") {
                     show()
@@ -57,6 +72,7 @@ struct DeviceRow: View {
                 actions
             }
             if device.state == .booting { WaitingBar() }
+            if let install = rig.installs[device.avd] { InstallProgress(install: install).font(.subheadline) }
         }
         .frame(minHeight: 44)
     }
@@ -135,6 +151,11 @@ struct DeviceRow: View {
                 // At the edge the row lines up on: the right in the panel, the left under a name.
                 if !isInPanel { showOrHide }
                 if canStop { stopButton }
+                if isConnectedPhone {
+                    RowButton(
+                        symbol: "wifi.slash", label: "Disconnect \(device.name)", help: "Stop using it. It stays paired.",
+                        action: disconnect)
+                }
                 if isInPanel { showOrHide }
             }
         }
@@ -157,6 +178,10 @@ struct DeviceRow: View {
     private var canStop: Bool { !device.isPhone && (device.state == .running || device.state == .booting) }
 
     private func stop() { Task { await rig.stop(device.avd) } }
+
+    private var isConnectedPhone: Bool { device.kind == .wifi && device.state == .running }
+
+    private func disconnect() { Task { await rig.disconnect(device.avd) } }
 
     private func show() {
         openWindow(id: "device", value: device.avd)

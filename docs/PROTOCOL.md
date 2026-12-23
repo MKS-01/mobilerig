@@ -212,6 +212,7 @@ a command or a path. Android debug builds only.
 | `GET /v1/builds/:id/log?from=<n>` | `{ build, from, next, lines }`: at most 500 lines of 1000 characters, from line `n` | no |
 | `POST /v1/builds/:id/cancel` | Cancels a waiting build, or stops the running one's process group (Gradle's daemon is not in it: it cancels its build, then exits after 10 idle minutes) | `build.cancel` |
 | `POST /v1/builds/:id/install/:avd` | Installs a passed build's APK on a running Android device and opens it | `build.install` |
+| `GET /v1/builds/:id/artifact` | A passed build's APK, for a phone the Mac reaches itself. `404` for any other build | `build.download` |
 
 A project's name matches `^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$`: no dots or slashes, since it names a
 folder. The `POST /v1/builds` body needs a `Content-Length` (`411`), is at most 64 KiB (`413`) and

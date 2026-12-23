@@ -109,6 +109,13 @@ timer ends build daemons; the rig's time picker is blank for a value its list la
        but did not announce its connection until Wireless debugging was switched off and on. Still to check:
        the delay over Wi-Fi, Wi-Fi dropping, the screen sleeping off the charger, and each control one by one.
 
+Then asked for (the user, 2026-12-23): a build from the Build section, and a dropped file, on every kind of
+Android device. Built: `GET /v1/builds/:id/artifact` brings a passed build's APK to the Mac for a phone on its
+Wi-Fi; Install is in the project page and the panel's Builds tab; a device's row takes a dropped file as its
+window does. A phone's row has Disconnect (the app drops `adb`'s connection and leaves the phone alone; it
+stays paired, since only the phone can forget a Mac) and then Connect. "Pair a phone" became a full button,
+also in the All devices toolbar, after the user found the grey text too small. **Not tried on a real device.**
+
 **Chosen while building, say if wrong:** the `adb` already on the Mac is used and none is shipped; it works
 with no rig paired; `scrcpy-server` is fetched once into Application Support and checked against the rig's
 pinned SHA-256; the list shows every Wi-Fi phone `adb` has, also one paired by another tool; phones have

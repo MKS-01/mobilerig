@@ -82,6 +82,33 @@ public enum Adb {
         return try await withTaskCancellationHandler { try await asked.value } onCancel: { asked.cancel() }
     }
 
+    /// Drops adb's connection to a phone, which stays paired. Returns the address to come back by, if known.
+    public static func disconnect(_ phone: WirelessPhone, adb: String) async -> String? {
+        var address = phone.serial.contains("._adb") ? nil : phone.serial
+        if let end = phone.serial.range(of: "._adb-tls-connect._tcp"), let services = try? await ask(adb, ["mdns", "services"]) {
+            address = PhonePairing.address(in: services, name: String(phone.serial[..<end.lowerBound]), type: "_adb-tls-connect._tcp")
+        }
+        // adb can hold one phone twice, by its name and by its address.
+        var serial: String? = phone.serial
+        for _ in 0..<3 {
+            guard let next = serial else { break }
+            _ = try? await ask(adb, ["disconnect", next])
+            serial = (try? await phones(adb, known: [phone]))?.first { $0.id == phone.id }?.serial
+        }
+        return address
+    }
+
+    public static func connect(_ address: String, adb: String) async {
+        _ = try? await ask(adb, ["connect", address])
+    }
+
+    /// Opens an installed app. False for a name that is not a package's: it ends up in the phone's shell.
+    public static func open(_ appId: String, on phone: WirelessPhone, adb: String) async -> Bool {
+        guard appId.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil else { return false }
+        let line = "monkey -p \(appId) -c android.intent.category.LAUNCHER 1"
+        return (try? await Shell.run(adb, ["-s", phone.serial, "shell", line]).ok) == true
+    }
+
     /// Installs an .apk. Why not is said by adb's code only: the rest of its words can name the phone.
     public static func install(_ apk: URL, on phone: WirelessPhone, adb: String) async throws -> (ok: Bool, text: String) {
         let result = try await Shell.run(adb, ["-s", phone.serial, "install", "-r", "-t", apk.path])

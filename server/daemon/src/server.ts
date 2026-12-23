@@ -753,6 +753,23 @@ export function createDaemon(opts: DaemonOptions) {
     });
   }
 
+  /** A passed build's APK, for a Mac to put on a phone of its own. */
+  function sendBuild(req: Request & { params: { id: string } }) {
+    if (!opts.builds) return noBuilds();
+    const id = buildId(req.params.id);
+    const found = opts.builds.artifact(id);
+    if (!found) return reply({ ok: false, text: `Build #${id} has no APK.` }, 404);
+    opts.audit?.({
+      action: "build.download",
+      target: `${found.build.project} #${found.build.id}`,
+      ok: true,
+      ...byOf(req),
+    });
+    return new Response(Bun.file(found.path), {
+      headers: { "content-type": "application/vnd.android.package-archive" },
+    });
+  }
+
   /** Opens an installed app, through the watched session when there is one. */
   async function launch(avd: string, appId: string): Promise<boolean> {
     const watched = feeds.get(avd)?.live.actions;
@@ -853,6 +870,12 @@ export function createDaemon(opts: DaemonOptions) {
           POST: (req: Request & { params: { id: string; avd: string } }, srv: Server<Viewer>) => {
             srv.timeout(req, INSTALL_TIMEOUT_S);
             return installBuild(req);
+          },
+        },
+        "/v1/builds/:id/artifact": {
+          GET: (req: Request & { params: { id: string } }, srv: Server<Viewer>) => {
+            srv.timeout(req, INSTALL_TIMEOUT_S);
+            return sendBuild(req);
           },
         },
         "/v1/stream": (req: Request, srv: Server<Viewer>) =>

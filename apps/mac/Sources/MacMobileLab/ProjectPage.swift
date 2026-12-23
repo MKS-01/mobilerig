@@ -11,7 +11,6 @@ struct ProjectPage: View {
     @State private var chosen: Int?
     @State private var lines: [String] = []
     @State private var note: String?
-    @State private var installing: Int?
 
     private var builds: [RigBuilds.Build] { rig.builds.filter { $0.project == project } }
     private var shown: RigBuilds.Build? { builds.first { $0.id == chosen } ?? builds.first }
@@ -75,7 +74,7 @@ struct ProjectPage: View {
                 if build.isGoing {
                     Button("Stop") { Task { await rig.cancel(build) } }.accessibilityLabel("Stop build \(build.id)")
                 } else if build.status == .passed, build.artifact != nil {
-                    install(build)
+                    InstallBuildMenu(rig: rig, build: build, note: $note)
                 }
                 Button("Output") { chosen = build.id }
                     .disabled(shown?.id == build.id)
@@ -85,28 +84,6 @@ struct ProjectPage: View {
         }
         .padding(.vertical, 2)
         if build.status == .running { WaitingBar().padding(.leading, 36).padding(.bottom, 10) }
-    }
-
-    @ViewBuilder private func install(_ build: RigBuilds.Build) -> some View {
-        let devices = rig.devices.filter { $0.platform == .android && $0.state == .running }
-        if installing == build.id {
-            ProgressView().controlSize(.small)
-        } else {
-            Menu("Install") {
-                ForEach(devices) { device in
-                    Button(device.name) {
-                        Task {
-                            installing = build.id
-                            note = await rig.install(build, on: device.avd)
-                            installing = nil
-                        }
-                    }
-                }
-            }
-            .fixedSize()
-            .disabled(devices.isEmpty || installing != nil)
-            .help(devices.isEmpty ? "Boot an Android device first" : "Install on a running device and open it")
-        }
     }
 
     /// All of it so far, then the new lines while the build goes on.
@@ -127,6 +104,43 @@ struct ProjectPage: View {
                 guard more.build.isGoing else { return }
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+    }
+}
+
+/// Puts a passed build on a running Android device: the rig's own, or a phone on this Mac's Wi-Fi.
+struct InstallBuildMenu: View {
+    let rig: RigModel
+    let build: RigBuilds.Build
+    /// Where what came of it is said.
+    @Binding var note: String?
+    /// The symbol alone, where the panel has no room for the word.
+    var isCompact = false
+    @State private var isInstalling = false
+
+    var body: some View {
+        let devices = (rig.devices + rig.phones.devices).filter { $0.platform == .android && $0.state == .running }
+        if isInstalling {
+            ProgressView().controlSize(.small)
+        } else {
+            Menu {
+                ForEach(devices) { device in
+                    Button(device.name) {
+                        Task {
+                            (isInstalling, note) = (true, nil)
+                            note = await rig.install(build, on: device.avd)
+                            isInstalling = false
+                        }
+                    }
+                }
+            } label: {
+                if isCompact { Image(systemName: "square.and.arrow.down") } else { Text("Install") }
+            }
+            .menuIndicator(isCompact ? .hidden : .automatic)
+            .fixedSize()
+            .accessibilityLabel("Install build \(build.id)")
+            .disabled(devices.isEmpty)
+            .help(devices.isEmpty ? "Boot an Android device or pair a phone first" : "Install on a running device and open it")
         }
     }
 }

@@ -48,6 +48,7 @@ const daemon = createDaemon({
   rig: "rig-alpha",
   version: "0.0.0",
   builds,
+  audit: fileAudit(auditPath),
 });
 
 afterAll(() => {
@@ -89,6 +90,9 @@ test("builds run one at a time, keep their log and APK, and can be canceled whil
   expect(stopped).toBe(0);
   expect(first.lines.join("\n")).not.toContain(home);
   expect((await finished(2)).build.status).toBe("canceled");
+  // The APK can be fetched for a phone the Mac reaches itself, and that is written down.
+  expect(await (await call("/v1/builds/1/artifact")).text()).toBe("PK");
+  expect((await call("/v1/builds/2/artifact")).status).toBe(404);
 
   writeFileSync(join(project, "fail"), "");
   await call("/v1/builds", { project: "sample" });
@@ -101,6 +105,7 @@ test("builds run one at a time, keep their log and APK, and can be canceled whil
   expect(list.builds.map((b) => b.id)).toEqual([3, 2, 1]);
   const audit = readFileSync(auditPath, "utf8");
   expect(audit).toContain('"action":"build.start"');
+  expect(audit).toContain('"action":"build.download"');
   expect(audit).toContain("sample #1 passed");
 });
 
@@ -109,6 +114,9 @@ test("refuses an unpaired Mac, a project that is a path, an unknown key and an o
     () => null,
   );
   expect(stranger).toBeNull();
+  expect(
+    await call("/v1/builds/1/artifact", undefined, ids.make("bravo")).catch(() => null),
+  ).toBeNull();
   for (const project of ["../sample", "a/b", ".."]) {
     expect((await call("/v1/builds", { project })).status).toBe(400);
   }

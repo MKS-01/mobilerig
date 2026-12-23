@@ -120,6 +120,16 @@ public struct RigLink: Sendable {
         try await post("/v1/builds/\(id)/install/\(avd)", timeout: 240)
     }
 
+    /// A passed build's APK, written to `file`.
+    public func download(build id: Int, to file: URL) async throws {
+        var request = request("https", "/v1/builds/\(id)/artifact")
+        request.timeoutInterval = 240
+        let (fetched, response) = try await session.download(for: request, delegate: tls)
+        defer { try? FileManager.default.removeItem(at: fetched) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        try FileManager.default.moveItem(at: fetched, to: file)
+    }
+
     /// Asks the rig something that costs it nothing, and times it.
     public func reach() async throws -> RigReach {
         struct Hello: Decodable {}

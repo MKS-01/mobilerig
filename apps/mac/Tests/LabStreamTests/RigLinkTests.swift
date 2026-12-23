@@ -45,6 +45,7 @@ final class RigLinkTests {
         let apk = home.appending(path: "a.apk")
         try Data(repeating: 1, count: 300_000).write(to: apk)
         #expect(try await paired.install(apk, on: "none") { _ in }.ok == false)
+        await #expect(throws: URLError.self) { try await paired.download(build: 1, to: home.appending(path: "b.apk")) }
         let socket = paired.streamSocket()
         socket.resume()
         try await socket.send(.string(ControlMessage.ping(id: 7).json))

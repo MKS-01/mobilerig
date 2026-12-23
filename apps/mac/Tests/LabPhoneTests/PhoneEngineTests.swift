@@ -29,9 +29,11 @@ struct PhoneEngineTests {
         try """
             #!/bin/sh
             case "$1 $3 $4" in
+              disconnect*) echo "$2" >> '\(folder.path)/disconnected' ;;
               devices*) printf 'List of devices attached\\nadb-SERIAL-x._adb-tls-connect._tcp\\tdevice\\n' ;;
               *"shell getprop"*) printf 'Pixel 8\\n35\\n' ;;
               *"shell CLASSPATH"*) exec sleep 30 ;;
+              *"shell monkey"*) ;;
               *"shell settings"*) echo "$4" >> '\(folder.path)/settings' ;;
               *"forward --remove"*) echo "$5" >> '\(folder.path)/removed' ;;
               *"forward tcp:0"*) echo \(server.port) ;;
@@ -45,6 +47,13 @@ struct PhoneEngineTests {
         #expect(phone.name == "Pixel 8" && phone.api == 35 && !phone.id.contains("SERIAL"))
         let installed = try await Adb.install(folder.appending(path: "a.apk"), on: phone, adb: adb)
         #expect(!installed.ok && installed.text == "Install failed: INSTALL_FAILED_OLDER_SDK")
+
+        _ = await Adb.disconnect(phone, adb: adb)
+        #expect(try String(contentsOf: folder.appending(path: "disconnected"), encoding: .utf8).hasPrefix("adb-SERIAL-x."))
+
+        // A package name ends up in the phone's shell: anything else stays here.
+        #expect(await !Adb.open("a.b; reboot", on: phone, adb: adb))
+        #expect(await Adb.open("com.example.app", on: phone, adb: adb))
 
         let layer = AVSampleBufferDisplayLayer()
         nonisolated(unsafe) let renderer = layer.sampleBufferRenderer

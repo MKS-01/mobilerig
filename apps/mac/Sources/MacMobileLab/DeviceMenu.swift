@@ -41,10 +41,15 @@ struct DeviceMenu: View {
             .keyboardShortcut("l")
             .disabled(model == nil)
         Divider()
-        Button("Stop \(model?.name ?? "Device")", systemImage: "stop.fill") {
-            if let model { Task { await model.rig.stop(model.avd) } }
+        if let model, model.isWireless {
+            Button("Disconnect \(model.name)", systemImage: "wifi.slash") { Task { await model.rig.disconnect(model.avd) } }
+                .disabled(model.device?.state != .running)
+        } else {
+            Button("Stop \(model?.name ?? "Device")", systemImage: "stop.fill") {
+                if let model { Task { await model.rig.stop(model.avd) } }
+            }
+            .disabled(model?.device?.state != .running || model?.device?.isPhone == true)
         }
-        .disabled(model?.device?.state != .running || model?.device?.isPhone == true)
     }
 
     /// The same as dropping the file on the window.

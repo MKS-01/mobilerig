@@ -271,7 +271,28 @@ final class RigModel {
     }
 
     func install(_ build: RigBuilds.Build, on avd: String) async -> String {
-        (try? await paired().install(build: build.id, on: avd))?.text ?? "\(name) is not answering."
+        if device(avd)?.kind == .wifi { return await installOnPhone(build, on: avd) }
+        return (try? await paired().install(build: build.id, on: avd))?.text ?? "\(name) is not answering."
+    }
+
+    /// The rig can't reach a phone on this Mac's Wi-Fi: its build is brought here first.
+    private func installOnPhone(_ build: RigBuilds.Build, on avd: String) async -> String {
+        guard installs[avd] == nil, let phone = device(avd) else { return "One app at a time" }
+        installs[avd] = Install(app: build.project, words: "Copying")
+        let apk = URL.temporaryDirectory.appending(path: "mml-build-\(UUID().uuidString).apk")
+        defer {
+            installs[avd] = nil
+            try? FileManager.default.removeItem(at: apk)
+        }
+        do { try await paired().download(build: build.id, to: apk) } catch {
+            return "The build did not get here from \(name)."
+        }
+        installs[avd]?.words = "Installing"
+        let outcome = await phones.install(apk, on: avd)
+        guard outcome.ok else { return outcome.text }
+        let appId = build.artifact?.appId
+        let isOpen = if let appId { await phones.open(appId, on: avd) } else { false }
+        return isOpen ? "Installed and opened on \(phone.name)." : "Installed on \(phone.name). Open the app on the phone."
     }
 
     /// A build's lines from one on. A long log takes a few of these.
@@ -350,6 +371,21 @@ final class RigModel {
     }
 
     func dismissMessage() { message = nil }
+
+    // MARK: Phones
+
+    /// Its window goes first: nothing should be reading a phone that is being let go.
+    func disconnect(_ avd: String) async {
+        close[avd]?()
+        await phones.disconnect(avd)
+    }
+
+    func connect(_ avd: String) async {
+        busy.insert(avd)
+        defer { busy.remove(avd) }
+        message = nil
+        if let why = await phones.connect(avd) { message = Message(avd: avd, text: why, asks: false) }
+    }
 
     // MARK: Windows
 

@@ -13,6 +13,7 @@ struct TabHeading: View {
 /// The build that is going with its last lines, and the ones before it.
 struct BuildsTab: View {
     let rig: RigModel
+    @State private var note: String?
 
     var body: some View {
         let going = rig.builds.filter(\.isGoing)
@@ -31,6 +32,7 @@ struct BuildsTab: View {
                     if build.status == .running { WaitingBar() }
                 }
             }
+            if let note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
             if !rig.log.isEmpty {
                 Text(rig.log.joined(separator: "\n"))
                     .font(.caption.monospaced())
@@ -44,7 +46,14 @@ struct BuildsTab: View {
                 if !going.isEmpty { Divider() }
                 VStack(alignment: .leading, spacing: 4) {
                     TabHeading("Earlier")
-                    ForEach(earlier) { build in BuildRow(build: build) { BuildResult(build: build).font(.subheadline) } }
+                    ForEach(earlier) { build in
+                        BuildRow(build: build) {
+                            BuildResult(build: build).font(.subheadline)
+                            if build.status == .passed, build.artifact != nil {
+                                InstallBuildMenu(rig: rig, build: build, note: $note, isCompact: true).buttonBorderShape(.capsule)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -92,7 +92,8 @@ The commands can be anything your project builds with. `artifact` is where the A
 folder.
 
 **3. Press Build.** The app sends your latest changes, builds them on the spare Mac and shows the
-output. Press **Install** on a passed build to put it on a running Android device. Files git ignores
+output. Press **Install** on a passed build to put it on a running Android device, or on your own phone over Wi-Fi.
+Files git ignores
 stay on your Mac, and so do signing keys; Android's throwaway `debug.keystore` does go.
 
 The first build is slow, since Gradle downloads what the project needs.

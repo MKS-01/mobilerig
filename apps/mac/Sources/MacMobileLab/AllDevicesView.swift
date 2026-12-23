@@ -25,6 +25,7 @@ struct AllDevicesView: View {
     let rig: RigModel
     @State var page: Page? = .devices(.all)
     @State private var problem: String?
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationSplitView {
@@ -45,7 +46,11 @@ struct AllDevicesView: View {
                         }
                     }
                 case .activity: ActivityPage(rig: rig)
-                case .phones: InfoPage { PhoneList(rig: rig) }
+                case .phones:
+                    InfoPage {
+                        if let message = rig.message { MessageCard(rig: rig, message: message) }
+                        PhoneList(rig: rig)
+                    }
                 case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: $0.name, isThis: $0.name == rig.callsign) } }
                 }
             }
@@ -69,14 +74,16 @@ struct AllDevicesView: View {
                 }
             }
             ToolbarItemGroup {
+                Button("Pair a phone", systemImage: "qrcode") { openWindow(id: "phone") }
+                    .help("Pair an Android phone over Wi-Fi")
                 Menu("Install an app", systemImage: "square.and.arrow.down") {
                     Section("Install an app file on") {
-                        ForEach(rig.running.filter { $0.state == .running }) { device in Button(device.name) { install(on: device) } }
+                        ForEach(takingApps) { device in Button(device.name) { install(on: device) } }
                     }
                 }
                 .menuIndicator(.hidden)
                 .help("Install an app file on a running device")
-                .disabled(!rig.running.contains { $0.state == .running })
+                .disabled(takingApps.isEmpty)
                 Menu("Build", systemImage: "shippingbox") {
                     Section("Build on \(rig.name)") {
                         ForEach(rig.projects, id: \.self) { project in Button(project) { build(project) } }
@@ -101,9 +108,12 @@ struct AllDevicesView: View {
         .task { await rig.watchBuilds(every: .seconds(10)) }
     }
 
+    /// Everything an app file can be put on now.
+    private var takingApps: [RigDevice] { (rig.running + rig.phones.devices).filter { $0.state == .running } }
+
     private func install(on device: RigDevice) {
         guard let file = AppPicker.file(for: device) else { return }
-        page = .devices(.all)
+        page = device.kind == .wifi ? .phones : .devices(.all)
         Task {
             let outcome = await rig.install([file], on: device.avd)
             rig.say(outcome.ok ? "\(outcome.text) on \(device.name)" : outcome.text, about: device.avd, isGood: outcome.ok)
@@ -377,6 +387,7 @@ private struct ActivityPage: View {
         "app.stop": "Stop app", "app.clear": "Clear app data", "app.uninstall": "Uninstall app", "openUrl": "Open link",
         "rotate": "Rotate", "posture": "Fold", "build.start": "Build",
         "build.end": "Build ended", "build.cancel": "Stop build", "build.install": "Install build",
+        "build.download": "Copy build",
         "pair": "Pair a Mac", "unpair": "Remove a Mac",
     ]
 }

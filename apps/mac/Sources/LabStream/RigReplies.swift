@@ -25,9 +25,10 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     /// A real phone, on the rig's USB or this Mac's Wi-Fi: it is there or not, never started.
     public var isPhone: Bool { kind == .usb || kind == .wifi }
     /// A phone this Mac reaches itself; the rig knows nothing of it.
-    public init(phone id: String, name: String, api: Int?) {
-        (avd, self.name, platform, state, self.api, kind) = (id, name, .android, .running, api, .wifi)
-        (os, detail, postures) = (nil, nil, nil)
+    public init(phone id: String, name: String, api: Int?, isConnected: Bool = true) {
+        (avd, self.name, platform, self.api, kind) = (id, name, .android, api, .wifi)
+        state = isConnected ? .running : .off
+        (os, detail, postures) = (nil, isConnected ? nil : "Disconnected", nil)
     }
 
     /// "iOS 27.0" or "API 36".
@@ -121,7 +122,11 @@ public struct RigStatus: Decodable, Sendable, Equatable {
 public struct RigBuilds: Decodable, Sendable, Equatable {
     public struct Build: Decodable, Sendable, Equatable, Identifiable {
         public enum Status: String, Decodable, Sendable { case queued, running, passed, failed, canceled }
-        public struct Artifact: Decodable, Sendable, Equatable { public let bytes: Int }
+        public struct Artifact: Decodable, Sendable, Equatable {
+            public let bytes: Int
+            /// What to open once it is installed, when the rig could tell.
+            public let appId: String?
+        }
 
         public let id: Int
         public let project: String
