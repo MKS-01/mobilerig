@@ -4,7 +4,7 @@ import Testing
 
 @testable import LabSetup
 
-/// Both sides of pairing, against each other and against the TypeScript ones that `mml` uses.
+/// Both sides of pairing, against each other and against the TypeScript reference in packages/security.
 @Suite(.timeLimit(.minutes(1)))
 struct PairingTests {
     private static func key(_ letter: String) -> String { "ssh-ed25519 \(String(repeating: letter, count: 68))" }
@@ -66,7 +66,7 @@ struct PairingTests {
             session.close()
             #expect(await door.next() == (turn < Pairing.tries ? .waiting : .ended(.tooManyTries)))
         }
-        // It goes into the audit log, as with mml.
+        // It goes into the audit log, as a refusal.
         #expect(door.accepted.isEmpty && door.refused == ["too many reconnects"])
     }
 
@@ -126,6 +126,13 @@ struct PairingTests {
         await door.pairing.stop()
         #expect(await door.next() == .ended(.stopped))
         await #expect(throws: (any Error).self) { try await Door(rig, port: 47510, address: "0.0.0.0") }
+
+        // Nothing bound for authorized_keys or the SSH config can carry an option or a second line.
+        let key = Self.key("A")
+        #expect(PairMac(name: "mac-alpha", sshKey: "command=\"x\" \(key)") == nil && PairMac(name: "mac-alpha", sshKey: "\(key)\n\(key)") == nil)
+        #expect(PairRig(name: "rig-alpha\n  ProxyCommand x", account: "alpha", hostKey: key) == nil)
+        #expect(PairRig(name: "rig-alpha", account: "alpha\n  ProxyCommand x", hostKey: key) == nil)
+        #expect(PairRig(name: "rig-alpha", account: "alpha", hostKey: "\(key)\n* \(key)") == nil)
 
         // A field too many, another version, and text that could move a cursor.
         #expect(PairMessage(json: hello) == .hello(mac))

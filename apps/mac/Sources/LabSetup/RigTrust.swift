@@ -2,7 +2,7 @@ import Foundation
 import LabStream
 
 /// What this Mac keeps about a rig: who it is over SSH, and then the certificates that every later
-/// connection is checked against. The files are the ones `mml pair` and `mml pin` write.
+/// connection is checked against. The files are under `~/.mml`.
 public struct RigTrust: Sendable {
     /// The SSH key this Mac shows a rig.
     public struct Key: Sendable {

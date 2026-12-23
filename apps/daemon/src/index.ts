@@ -52,14 +52,14 @@ const { values } = parseArgs({
     },
     // macmon feeds the Activity page's CPU, GPU and power; absent means those parts stay empty.
     macmon: { type: "string", default: "/opt/homebrew/bin/macmon" },
-    // iOS simulators need Xcode and the Swift helper `mml rig deploy` builds; without Xcode
+    // iOS simulators need Xcode and the Swift helper the app puts beside the server; without Xcode
     // the rig lists none.
     "developer-dir": { type: "string", default: "/Applications/Xcode.app/Contents/Developer" },
     helper: {
       type: "string",
       default: join(import.meta.dir, "../../../native/mml-helper/.build/release/mml-helper"),
     },
-    // The pinned scrcpy-server that `mml rig setup` installs, for real phones over USB.
+    // The pinned scrcpy-server that the app's setup installs, for real phones over USB.
     scrcpy: { type: "string", default: "/opt/homebrew/share/mml/scrcpy-server-v5.1.jar" },
   },
 });
@@ -112,7 +112,7 @@ const devices =
 
 const auditPath = join(values.home, "audit.log");
 const audit = fileAudit(auditPath);
-// mml build writes each project here over SSH, as this user.
+// The app sends each project here over SSH, as this user.
 const builds = buildQueue({
   projects: join(homedir(), "projects"),
   store: join(values.home, "builds"),

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Where `mml pair --on-rig` listens, for its two minutes. mmld's own port is never unpinned. */
+/** Where the rig's app listens for pairing, for its two minutes. mmld's own port is never unpinned. */
 export const PAIR_PORT = 7413;
 export const PAIR_VERSION = 1;
 

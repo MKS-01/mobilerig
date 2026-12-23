@@ -6,7 +6,7 @@
  */
 
 export const SERVICE = "_mml._tcp";
-/** Announced by `mml pair --on-rig --lan` while pairing is open, and only then. */
+/** For pairing over the local network, which nothing announces now. */
 export const PAIR_SERVICE = "_mml-pair._tcp";
 export type Service = typeof SERVICE | typeof PAIR_SERVICE;
 

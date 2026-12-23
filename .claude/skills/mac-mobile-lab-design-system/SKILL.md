@@ -1,48 +1,18 @@
 ---
 name: mac-mobile-lab-design-system
-description: mac-mobile-lab's visual rules, with Apple's system colours only (blue UI, green for Android and for success). The viewer and CLI are Ghost, from packages/design-tokens/tokens.css; the Mac app (apps/mac) is system glass and Apple's guidelines. Use before touching any colour, icon, type, spacing, bar or motion in the viewer, the CLI or the Mac app, when adding a screen or window, or when asked to retheme.
+description: mac-mobile-lab's visual rules for the Mac app (apps/mac), with Apple's system colours only (blue UI, green for Android and for success), system glass and Apple's guidelines. Use before touching any colour, icon, type, spacing, bar or motion in the app, when adding a screen or window, or when asked to retheme.
 ---
 
 # mac-mobile-lab design system
 
-**Apple's system colours only**, everywhere: no hue of our own in the viewer, the CLI or the Mac app.
-There are two looks. The viewer and the CLI are Ghost (dark, monospace, hairlines, 8px radius, flat) with
-the colours' dark-mode values. The Mac app is system glass and follows Apple's guidelines, not Ghost: see
-**The Mac app** below. The decisions, and what was turned down, are in `docs/PLAN.md`.
-
-## Source of truth (viewer and CLI)
-
-`packages/design-tokens/tokens.css`. The viewer imports it; the CLI mirrors the same
-hex values in its theme file. A token changes in both places in one commit.
-
-## Colour rules
-
-| Token                    | Value                 | Use for                                                      | Never for           |
-| ------------------------ | --------------------- | ------------------------------------------------------------ | ------------------- |
-| `--accent`               | `#0091ff`             | links, focus, selection, primary action, iOS tags            | body text           |
-| `--android`              | `#30d158`             | Android device and job tags, the `[android]` recipe section  | generic UI          |
-| `--success`              | `#30d158`             | passed and running-ok states, always with a check glyph      | use without a check |
-| `--warning` / `--danger` | `#ffd600` / `#ff4245` | manual steps and warnings / failures and destructive actions | decoration          |
-
-- Two-colour accents break Ghost's one-accent rule on purpose: the green carries
-  information (Android, or success with its check). Do not add a third hue.
-- Status is never colour alone: pair it with a glyph (✓ ✕) or a word.
-- Selected state: `--accent-08` background plus an `--accent` border and text.
-- Text contrast is at least 4.5:1 on `--bg`; `--dim` is the floor for small grey text.
+**Apple's system colours only**, everywhere: no hue of our own. The app is system glass and follows Apple's
+guidelines, not Ghost. The decisions, and what was turned down, are in `docs/PLAN.md`.
 
 ## Icon
 
-A phone in a viewfinder: `apps/viewer/src/icon.svg`, the one file behind the README, the dashboard
-header, its loading screen and its browser tab. `docs/media/how-it-works.svg` holds a copy, since
-GitHub won't load one SVG from another: change both together. It stays blue and white; never
-recolour it green.
-
-## Type, shape, motion (viewer and CLI)
-
-IBM Plex Mono for body text, Martian Mono for display and wordmark. `--radius` is 8px
-everywhere. No shadows: depth comes from `--bg` → `--panel` → `--line`. Only two
-curves exist, `--ease-out` and `--ease-drawer`. Reduced motion keeps fades and drops
-movement.
+A phone filling a cut in the corner of the Mac's screen, white on graphite. Source in `design/app-icon/`:
+`AppIcon.icon` (Icon Composer) and `MenuBarIcon.svg`, the menu bar template. `docs/media/icon.png` is the
+README's copy, made from the built app with `sips`. `docs/media/how-it-works.svg` uses the same system colours.
 
 ## The Mac app
 

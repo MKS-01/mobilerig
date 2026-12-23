@@ -24,7 +24,7 @@ import { Build, type BuildList, type BuildLog, type BuildReply, ProjectName } fr
 import type { Audit } from "../audit/log.ts";
 
 export interface BuildOptions {
-  /** Where `mml build` puts each project's source. */
+  /** Where the app puts each project's source. */
   projects: string;
   /** Where build records, logs and APKs are kept (0700). */
   store: string;
@@ -281,7 +281,7 @@ export function buildQueue(o: BuildOptions): BuildQueue {
 
   return {
     list() {
-      // What is waiting or running is always listed: `mml build` checks it before copying.
+      // What is waiting or running is always listed: the app checks it before copying.
       const all = newest();
       const active = all.filter((b) => !isDone(b));
       const done = all.filter(isDone).slice(0, KEEP + MAX_WAITING - active.length);
@@ -295,7 +295,7 @@ export function buildQueue(o: BuildOptions): BuildQueue {
       if (!allProjects().includes(project)) {
         return {
           ok: false,
-          text: `No project ${project} on this rig: run mml build in its folder.`,
+          text: `No project ${project} on this rig: add its folder in the app, then build again.`,
         };
       }
       const waiting = newest().filter((b) => b.status === "queued");

@@ -1,107 +1,82 @@
 ---
 name: mac-mobile-lab-setup
-description: Set up mac-mobile-lab for someone, from two unpaired Macs to a device in the browser. Use when asked to set up, install or pair the two Macs or a rig, or when the rig stops accepting this Mac. Says which steps to run yourself and which only the person can do.
+description: Set up mac-mobile-lab for someone, from two unpaired Macs to a device in its own window. Use when asked to set up, install or pair the two Macs or a rig, or when the rig stops accepting this Mac. Says which steps to run yourself and which only the person can do.
 ---
 
 # Set up mac-mobile-lab
 
 You are helping someone set this up. Run what you can yourself. For a step marked **Person**,
-give the exact command, say which Mac it runs on, and wait. One handover at a time.
+say which Mac it happens on and what to press, and wait. One handover at a time.
 
 The **rig** is the spare Mac. Your session should be on the other one, the person's own **Mac**.
-Ask if you can't tell.
+Ask if you can't tell. The app does the setup itself: there is no command line tool.
 
 ## 1. See what is already done
 
 Skip the steps that already hold.
 
 ```bash
-command -v mml                                              # installed on this Mac?
+ls -d /Applications/mac-mobile-lab.app                      # installed on this Mac?
+test -f ~/.mml/rigs/rig-alpha.crt && echo paired            # certificates swapped?
 ssh -o BatchMode=yes -o ConnectTimeout=5 rig-alpha true     # can this Mac SSH to the rig?
-ssh rig-alpha id _lsim                                      # succeeds only on a rig from before the rename
-mml doctor                                                  # what the rig still needs (changes nothing)
-test -f ~/.mml/rigs/rig-alpha.crt                           # certificates swapped?
 ```
 
-SSH working does not mean the certificates are swapped, and `mml doctor` does not check them.
-`mml rig setup` (step 5) swaps them at its end, so run it if that file is missing. If `id _lsim`
-succeeds, read the `_lsim` row under "When something fails" first.
+A missing `Host rig-alpha` or a refused key means this Mac is not paired.
 
 ## 2. What they need
 
-Two Apple silicon Macs, a Thunderbolt 4 (or newer) cable, [Bun](https://bun.sh) on both, and
-Remote Login on for the rig (System Settings › General › Sharing). iOS simulators also need
-Xcode on the rig.
+Two Apple silicon Macs on macOS 26 or later, a Thunderbolt 4 (or newer) cable, and on this Mac
+Xcode 26 or later and [Bun](https://bun.sh). iOS simulators also need Xcode on the rig. The rig
+needs nothing installed first: the app installs Homebrew and the rest.
 
-## 3. Install
+## 3. Build the app (you)
 
-On this Mac, from the clone (you):
-
-```bash
-make install
-```
-
-**Person**, in a terminal on the rig (you can't reach it yet):
+From the clone:
 
 ```bash
-git clone https://github.com/MKS-01/mac-mobile-lab && cd mac-mobile-lab && make install
+make setup && make app      # apps/mac/dist/mac-mobile-lab.app
 ```
 
-## 4. Pair
+**Person:** move it to Applications, and put a copy on the rig (AirDrop). It is not notarised, so
+macOS blocks the first open: allow it under System Settings › Privacy & Security.
 
-**Person**, both commands, the rig first. The window is 2 minutes.
+## 4. First run (Person, both Macs)
+
+The app is open on both, with the Thunderbolt cable between them.
+
+1. On the rig: **The spare one**. Then three things on one page: allow the setup with their
+   password (**What it does** shows the script that runs as root), read and accept Google's Android
+   terms, and turn on Remote Login. Then **Next: pair**.
+2. On this Mac: **The one I work on**. It shows 6 digits. They type them on the rig, then confirm
+   here. Pairing is open for 2 minutes. macOS may ask for a password to give the cable its address.
+
+Never press these buttons for them, or read the code off one screen and type it on the other. A
+person doing that is what proves both Macs are theirs.
+
+The rig then installs the tools, the Android emulator and the server by itself. It takes a while the
+first time; the window can be hidden.
+
+## 5. Check and hand over
 
 ```bash
-~/.local/bin/mml pair --on-rig    # on the rig, in its own terminal
-mml pair                          # on this Mac, in their own terminal
+ssh -o BatchMode=yes rig-alpha true                                              # returns silently
+ssh rig-alpha 'launchctl print system/io.github.mks-01.mac-mobile-lab.mmld | grep state'   # running
 ```
 
-The Mac shows 6 digits. They type them on the rig, then confirm on the Mac. Pairing also gives
-the Thunderbolt link its address if it has none, and macOS asks for a password then.
+**Person:** pick a device in the menu bar, press Boot, wait for it to open, and tap the screen. Say
+it works only once they tell you it does.
 
-Do not run either command with your tools, drive it through tmux or `expect`, or type the code.
-A person reading one screen and typing on the other is what proves both Macs are theirs.
-
-Then check: `ssh -o BatchMode=yes rig-alpha true` returns silently.
-
-## 5. Prepare the rig (you)
-
-```bash
-mml rig setup
-```
-
-It stops at the first step it can't finish and exits 1. A `!` line needs the person: it prints the
-fix. A `✗` line is an error: read it and fix the cause before running it again. Repeat until it says
-**Rig ready**.
-
-- **The sudo step:** read the script first (`ssh rig-alpha cat .mml/sudo/system.sh`) and tell them
-  what it does. **Person** runs `ssh -t rig-alpha 'sudo bash ~/.mml/sudo/system.sh'`.
-- **Homebrew, Android licences, Xcode, FileVault:** **Person**. Pass on what the command says.
-
-## 6. Start it (you)
-
-```bash
-mml rig deploy                      # starts mmld with the rig's emulators and simulators
-mml open                            # opens the dashboard; keeps running until stopped
-```
-
-Run `mml open` in the background, or let them run it.
-
-## 7. Hand over
-
-**Person**, in the browser. With no device yet, the dashboard's setup guide shows a command they
-run on the rig to create one. Then press Boot, wait for Open (about 30 seconds), and tap the screen. Say it
-works only once they tell you it does.
+For builds, see "Build on the spare Mac" in the README.
 
 ## When something fails
 
 | You see | Do |
 | --- | --- |
 | `Permission denied (publickey…)` or `Could not resolve hostname rig-alpha` | Not paired. Step 4. |
-| `mml open` says port 7410 is busy | It is already running. |
+| A step marked failed in the rig's window | Read its reason there. **Try again** goes on from there. |
 | `10.0.0.1` stops answering | `rig-ops`, "Reaching the rig". |
-| The rig has an `_lsim` user | It predates the rename. `rig-ops`, "Moving a rig set up before the rename", **before any deploy**. |
-| Wi-Fi, or a second Mac | `rig-ops`. Only if they ask. |
+| The rig stopped accepting this Mac | **Person**: Reset in the app on both Macs, then step 4. |
+| Anything else | `rig-ops`, "What the app installs on the rig", for the logs. |
 
 ## Rules
 

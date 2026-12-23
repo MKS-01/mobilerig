@@ -1,18 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseRecipe } from "../src/recipe.ts";
 import { runStep } from "../src/run.ts";
-import { mayLeaveThisMac, PRUNE, sourceFiles } from "../src/sync.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "mml-src-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -25,28 +16,6 @@ test("a recipe is refused when its name is a path, it climbs out, or it has an u
   expect(() => parseRecipe(recipe("../sample"))).toThrow(/project\.name/);
   expect(() => parseRecipe(recipe("sample", 'dir = "a/../.."'))).toThrow(/android\.dir/);
   expect(() => parseRecipe(recipe("sample", 'release = "x"'))).toThrow(/release/);
-});
-
-test("source follows .gitignore and keeps signing keys and local settings on this Mac", () => {
-  Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
-  mkdirSync(join(dir, "node_modules/dep"), { recursive: true });
-  for (const f of [
-    ".gitignore",
-    "main.kt",
-    "debug.keystore",
-    "upload.jks",
-    ".env",
-    "local.properties",
-    "node_modules/dep/debug.keystore",
-  ]) {
-    writeFileSync(join(dir, f), f === ".gitignore" ? "node_modules/\n*.keystore\n" : "x");
-  }
-  for (const key of ["release.pfx", "upload.pk8", "release.bks", "key.properties"]) {
-    expect(mayLeaveThisMac(key)).toBe(false);
-  }
-  const { files, held } = sourceFiles(dir);
-  expect(files.sort()).toEqual([".gitignore", "debug.keystore", "main.kt"]);
-  expect(held.sort()).toEqual([".env", "local.properties", "upload.jks"]);
 });
 
 test("a command's output is read line by line, and canceling stops its whole group", async () => {
@@ -89,25 +58,3 @@ test("output that never pauses can be stopped, and nothing a command started sur
   await Bun.sleep(100);
   expect(() => process.kill(pid, 0)).toThrow();
 }, 15_000);
-
-test("a sync removes only what it sent, through changes of kind and never through a link", () => {
-  const root = mkdtempSync(join(tmpdir(), "mml-rig-"));
-  const project = join(root, "p");
-  const outside = join(root, "outside");
-  mkdirSync(join(project, "was-folder"), { recursive: true });
-  mkdirSync(outside);
-  writeFileSync(join(outside, "keep"), "x");
-  symlinkSync(outside, join(project, "link"));
-  for (const f of ["was-file", "was-folder/a", "Main.kt", "built.o"]) {
-    writeFileSync(join(project, f), "x");
-  }
-  writeFileSync(`${project}.files`, "Main.kt\nlink/keep\nwas-file\nwas-folder/a\n");
-  const next = ["main.kt", "was-file/b", "was-folder"].map((f) => `${f}\0`).join("");
-  const r = Bun.spawnSync(["sh", "-c", PRUNE, "sh", project, `${project}.files`], {
-    stdin: new TextEncoder().encode(next),
-  });
-  expect(r.exitCode).toBe(0);
-  expect(readdirSync(project).sort()).toEqual(["built.o", "link"]);
-  expect(existsSync(join(outside, "keep"))).toBe(true);
-  rmSync(root, { recursive: true, force: true });
-});

@@ -6,7 +6,7 @@ export const PROTOCOL_VERSION = 1;
 export const LIMITS = {
   /** Largest JSON control message, in bytes, either direction. */
   controlMessageBytes: 64 * 1024,
-  /** Largest HTTP request body the proxy forwards to the rig. */
+  /** Largest body of `POST /v1/builds`. */
   requestBodyBytes: 64 * 1024,
   /** Largest binary video frame (header + one H.264 access unit). */
   videoFrameBytes: 2 * 1024 * 1024,

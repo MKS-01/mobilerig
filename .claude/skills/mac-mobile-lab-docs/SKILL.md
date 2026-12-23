@@ -16,13 +16,13 @@ for this repo; use that one's sweep only where this is silent.
 | Why use it and how to get running | `README.md` | CLAUDE.md |
 | How to report a flaw, and the known limits | `SECURITY.md` | README |
 | How to contribute | `CONTRIBUTING.md` | README |
-| Every command and flag | `COMMANDS` in `apps/cli/src/ui/home.tsx` (shown by `mml --help`) | README, beyond the setup steps |
+| `mmld`'s flags | `apps/daemon/src/index.ts` | README |
 | Build and verify commands, traps, invariants, the file map | `CLAUDE.md` | README |
 | A wire message, route, field, size limit or version rule | `docs/PROTOCOL.md`, in the same commit as the code | README |
 | Why, what was rejected, what supersedes what | `docs/PLAN.md` (dated, newest first) | README, CLAUDE.md |
 | Reaching the rig, setup steps, macOS traps | `.claude/skills/rig-ops/SKILL.md` | README |
 | First-time setup as an AI assistant runs it | `.claude/skills/mac-mobile-lab-setup/SKILL.md` | README, beyond pointing to it |
-| How the viewer, the CLI and the Mac app look | `.claude/skills/mac-mobile-lab-design-system/SKILL.md`; the reasons in `docs/PLAN.md` | README, CLAUDE.md beyond one line |
+| How the Mac app looks | `.claude/skills/mac-mobile-lab-design-system/SKILL.md`; the reasons in `docs/PLAN.md` | README, CLAUDE.md beyond one line |
 | How to verify a change | `.claude/skills/mac-mobile-lab-verify/SKILL.md` | README |
 
 A claim about the future (a roadmap, "next", "planned") goes in `docs/PLAN.md` only. The
@@ -38,8 +38,7 @@ The README says why someone would use this, then gets them running (the user's c
    status note: the pre-alpha badge carries it.
 2. **What it does**: the problem in two or three sentences, then up to five benefits, each a few
    bold words and a plain line.
-3. **Get started**: requirements, then three numbered steps that can be pasted. No command table:
-   `mml --help` and the menu list them, from `COMMANDS` in `apps/cli/src/ui/home.tsx`.
+3. **Get started**: requirements, then three numbered steps. The only commands are the ones that build the app.
 4. **How it works**: two sentences and the diagram. Experiments go in a `<details>`.
 5. **Security** in three bullets, **Contributing**, **License**.
 
@@ -53,7 +52,7 @@ Find the change, then update only the homes it touches:
 
 1. `git diff` and `git log` since the last doc commit: list each user-visible fact that moved
    (a command, flag, default, number, screen, message, limit, name).
-2. Re-derive, don't recall. Commands and flags: `apps/cli/src/index.ts` and `home.tsx`.
+2. Re-derive, don't recall. The app's wording: its views in `apps/mac/Sources`.
    Daemon flags: `apps/daemon/src/index.ts`. Defaults and limits: the constant in code
    (for example `DEFAULT_MAX_MACS`). Wire: `packages/protocol/src/index.ts`.
 3. Edit each home. If the wire changed, `docs/PROTOCOL.md` is part of the same commit.

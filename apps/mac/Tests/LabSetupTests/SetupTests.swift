@@ -19,7 +19,9 @@ final class SetupTests {
         try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
         let once = try read(".ssh/config")
         #expect(once == "Include ~/.mml/rigs/*.ssh\n\n\(mine)\n\nHost rig-alpha\n  HostName 10.0.0.1\n")
-        #expect(try read(".mml/rigs/rig-alpha.ssh").contains("HostKeyAlias mml-rig-alpha"))
+        let block = try read(".mml/rigs/rig-alpha.ssh")
+        #expect(block.contains("HostKeyAlias mml-rig-alpha") && block.contains("StrictHostKeyChecking yes"))
+        #expect(block.contains("UserKnownHostsFile ~/.mml/rigs/rig-alpha.known_hosts"))
         #expect(try read(".mml/rigs/rig-alpha.known_hosts") == "mml-rig-alpha \(rig.hostKey)\n")
         #expect(try FileManager.default.attributesOfItem(atPath: file(".mml/ssh_ed25519").path)[.posixPermissions] as? Int == 0o600)
         #expect(trust.callsign == "mac-bravo" && !trust.isPinned("rig-alpha"))
@@ -74,6 +76,10 @@ final class SetupTests {
         #expect(RigSetup.shared.hasPrefix("/Library/Application Support/"))
         #expect(script.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && script.contains("SERVER=\"$SUPPORT/server\""))
         #expect(script.contains("chown \"$OWNER\" \"$SERVER\""))
+        // The one sudo rule: run as _mml, never as root, and checked before it is installed.
+        #expect(script.contains("echo \"$OWNER ALL=(_mml) NOPASSWD: ALL\" >\"$rule\"") && script.matches(of: /ALL=\(/).count == 1)
+        let checked = try #require(script.range(of: "visudo -cf \"$rule\"")), installed = try #require(script.range(of: "install -m 0440"))
+        #expect(checked.upperBound < installed.lowerBound)
         let guardLine = "if ps -axww -o command= | grep -xF \"/bin/bash $SUPPORT/tools.sh\" >/dev/null; then exit 0; fi"
         let stop = try #require(script.range(of: guardLine)), write = try #require(script.range(of: "cat >\"$SUPPORT/tools.sh\""))
         #expect(stop.upperBound < write.lowerBound)
@@ -136,6 +142,21 @@ final class SetupTests {
         #expect(!FileManager.default.fileExists(atPath: there.appending(path: "src/old.kt").path))
         #expect(FileManager.default.fileExists(atPath: there.appending(path: "src/a.kt").path))
         #expect(FileManager.default.fileExists(atPath: there.appending(path: "node_modules/kept.js").path))
+
+        // Through changes of kind and of case, and never through a link.
+        let tricky = home.appending(path: "tricky"), outside = home.appending(path: "outside")
+        for path in ["tricky/was-folder/a", "tricky/was-file", "tricky/Main.kt", "tricky/built.o", "outside/keep"] {
+            let file = home.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "x".write(to: file, atomically: true, encoding: .utf8)
+        }
+        try FileManager.default.createSymbolicLink(at: tricky.appending(path: "link"), withDestinationURL: outside)
+        try "Main.kt\nlink/keep\nwas-file\nwas-folder/a\n".write(to: sent, atomically: true, encoding: .utf8)
+        let changed = try await Shell.run("/bin/sh", ["-c", Project.prune, "sh", tricky.path, sent.path], input: "main.kt\0was-file/b\0was-folder\0")
+        #expect(changed.ok)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: tricky.path).sorted() == ["built.o", "link"])
+        #expect(FileManager.default.fileExists(atPath: outside.appending(path: "keep").path))
+        for key in ["release.pfx", "upload.pk8", "release.bks", "key.properties", "upload.jks"] { #expect(!Project.mayLeaveThisMac(key)) }
     }
 
     @Test func `a reset removes only the named Mac and its keys, and fails when it cannot`() async throws {

@@ -125,7 +125,9 @@ export function usbDevices(o: UsbOptions): DeviceManager {
       const p = await find(id);
       if (!p || p.state !== "device") return null;
       if (!existsSync(o.jar))
-        throw new OpenError("The rig has no scrcpy-server. Run mml rig setup.");
+        throw new OpenError(
+          "The rig has no scrcpy-server. Press Check every step again on the rig.",
+        );
       const s = await startScrcpy({ adb, serial: p.serial, jar: o.jar, box: o.box }).catch((e) => {
         console.error(`mmld: could not mirror a phone: ${(e as Error).message}`);
         throw new OpenError("Could not start mirroring the phone. Replug it and try again.");

@@ -5,8 +5,9 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 
 ## 2026-12-23 · Where it stands, and what is next
 
-The app sets up both Macs from nothing and both run it (branch `native-mac-app`, pushed, no pull request).
-On the rig, launchd runs the app's copy of `mmld` as `_mml`. `mml` and the browser viewer still work.
+The app sets up both Macs from nothing and both run it (branch `native-mac-app`, no pull request).
+On the rig, launchd runs the app's copy of `mmld` as `_mml`. The app is the only client: `mml` and the
+browser viewer are removed (A6).
 
 **First, on the rig.** Built and tested in code, never run on real devices:
 
@@ -19,20 +20,21 @@ On the rig, launchd runs the app's copy of `mmld` as `_mml`. `mml` and the brows
 
 **Then, in this order:**
 
-1. [ ] **A6: remove the older code, and `mml` from both Macs** (the user's call, 2026-12-23: this comes first).
-       Not yet possible, because the app does not do all of it:
-   - [x] send a project's source to the rig (2026-12-23). **Add a Project…** takes a folder, and Build sends
-         its latest changes first, the way `mml build` does: over pairing's SSH link into `_mml`'s folder, by
-         git's ignore rules, never signing keys or `.env`. Not a new `mmld` route: an upload would widen what
-         a paired connection can write. Tried once on the rig with a throwaway project, not yet from the app's
-         own buttons.
-   - [ ] to decide: pairing over the local network is `mml` only. Build it in the app, or drop the option.
-   - [ ] to decide: what agents and scripts use instead (nothing yet).
-   - then delete `apps/cli`, `apps/viewer`, `packages/provision`, `packages/design-tokens` and `tests/e2e`, with
-     their docs and skills. `mmld` and the packages it imports stay in TypeScript.
-   - on each Mac remove the `mml` command. **Keep `~/.mml`**: it holds the keys the app pairs with.
-2. [ ] A1's latency readings, app against Chrome (criterion 6 below). Never measured, and the comparison needs
-       the viewer, so take them before it is deleted.
+1. [x] **A6: the older code is gone** (2026-12-23). `apps/cli`, `apps/viewer`, `packages/provision`,
+       `packages/design-tokens`, `tests/e2e`, `scripts/rig-bootstrap.sh` and the `mml build` source sync, with
+       their docs and skills. `mmld` and the packages it imports stay in TypeScript. **Keep `~/.mml`** on each
+       Mac: it holds the keys the app pairs with. Settled first, both the user's call:
+   - the app sends a project's source to the rig. **Add a Project…** takes a folder, and Build sends its latest
+     changes first: over pairing's SSH link into `_mml`'s folder, by git's ignore rules, never signing keys or
+     `.env`. Not a new `mmld` route: an upload would widen what a paired connection can write. Tried once on the
+     rig with a throwaway project, not yet from the app's own buttons.
+   - pairing over the local network was `mml` only, and is **dropped**, not rebuilt. The app pairs over
+     Thunderbolt. Supersedes the network half of **Two Macs on one rig** (2026-12-18). It leaves a second Mac
+     with no address of its own: the app gives every Mac `10.0.0.2`, so two on the cable at once would clash
+     (untried).
+   - nothing replaces `mml` for agents and scripts, for now.
+2. [ ] A1's latency readings (criterion 6 below). Never measured. The Chrome side of the comparison now needs a
+       checkout of `55208f7`, the last commit with the viewer, on both Macs.
 3. [ ] A2: a look with Reduce Transparency and Increase Contrast.
 4. [ ] A3: done when `samples/nitro-sample` builds and opens on a device from the app alone.
 5. [ ] Missing from setup and the rig's panel:
@@ -42,11 +44,14 @@ On the rig, launchd runs the app's copy of `mmld` as `_mml`. `mml` and the brows
    - "Boot your first device" as a card in the panel, and "Add a project…"
    - to decide: warn before pairing a second Mac, which restarts `mmld` and stops a running build
    - before several rigs: a Mac has one name for all of them
+   - a second Mac on the cable needs its own address
+   - the app should check `hello.protocol` before there is a version 2
 6. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
        native app**). The name goes first, before another rig is set up.
 7. [ ] After the native app: an Android phone by QR code, then real iPhones.
 
-**Small, any time:** colours are slightly off (BT.601 not declared in the stream); no test that the idle
+**Small, any time:** take out `mmld --lan`, `packages/link` and the Bonjour side of the protocol, which nothing
+sets up now; colours are slightly off (BT.601 not declared in the stream); no test that the idle
 timer ends build daemons; the rig's time picker is blank for a value its list lacks; iPhone Duo folding (parked).
 
 ## 2026-12-23 · A native Mac app replaces the CLI and the browser viewer
@@ -292,8 +297,7 @@ force quits all of `_mml`'s processes, running builds included, and launchd star
   `ps` and `netstat` itself, splitting memory as `packages/devices/src/host.ts` does. "Pause the rig" is not built.
 - All devices no longer shows a blank page when the rig is silent, and no old window opens over a first run.
 
-**A6 · Remove the CLI and the viewer.** Decided (the user, 2026-12-23): both go completely, later, when the user says
-so. No new work goes into either until then. Settle first what agents and scripts use instead.
+**A6 · Remove the CLI and the viewer.** Done 2026-12-23: see the top of this file.
 
 To check in A1, since each could change the plan:
 

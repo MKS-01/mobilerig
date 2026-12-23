@@ -44,9 +44,8 @@ public struct StreamSnapshot: Sendable, Equatable {
     public init() {}
 }
 
-/// The stream path, off the main thread: socket, VideoToolbox, display layer. It keeps the rules
-/// of apps/viewer/src/stream/worker.ts: start at a key frame, drop when behind, never queue,
-/// and reconnect when no picture comes.
+/// The stream path, off the main thread: socket, VideoToolbox, display layer. It starts at a key frame,
+/// drops when behind, never queues, and reconnects when no picture comes.
 public actor StreamEngine {
     /// Frames inside the decoder past this mean we are behind: skip to the next key frame.
     private static let maxInFlight = 3
@@ -216,7 +215,7 @@ public actor StreamEngine {
         case .timedOut, .cannotFindHost: nil
         case .notConnectedToInternet: "Check that this app may use the local network, in System Settings, Privacy & Security."
         // On TLS 1.3 a refused certificate looks like a connection that closes before a word is said.
-        default: heardFromRig ? nil : "It closed the connection. If this Mac was unpaired there, run mml pair again."
+        default: heardFromRig ? nil : "It closed the connection. If this Mac was unpaired there, reset it here and pair again."
         }
     }
 

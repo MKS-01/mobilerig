@@ -161,7 +161,7 @@ export function iosDevices(o: IosOptions): DeviceManager {
       if (!r.ok) {
         transient.delete(id);
         listed.drop();
-        return fail(`${s.name} did not start. Run mml doctor to check Xcode on the rig.`);
+        return fail(`${s.name} did not start. Check that Xcode on the rig is set up.`);
       }
       const limit = o.bootTimeoutMs ?? 180_000;
       settle(
@@ -188,7 +188,7 @@ export function iosDevices(o: IosOptions): DeviceManager {
       const s = await find(id);
       if (!s || stateOf(s) !== "running") return null;
       if (!existsSync(o.helper)) {
-        throw new OpenError("The rig has no mml-helper. Run mml rig deploy to build it.");
+        throw new OpenError("The rig has no mml-helper. Press Check every step again on the rig.");
       }
       const proc = Bun.spawn([o.helper, "sim", s.udid, "--box", String(o.box)], {
         env,

@@ -176,7 +176,7 @@ export function openPairing(o: PairingOptions) {
           tls: pairingServerOptions(o.throwaway),
           maxRequestBodySize: 1024,
           fetch(req, server) {
-            // mml never sends an Origin; a web page always does.
+            // A Mac never sends an Origin; a web page always does.
             if (req.headers.has("origin")) return new Response("refused", { status: 403 });
             if (new URL(req.url).pathname !== "/v1/pair")
               return new Response(null, { status: 404 });

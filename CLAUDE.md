@@ -1,72 +1,55 @@
 # mac-mobile-lab
 
 Open-source (Apache-2.0) tool that turns a spare Mac (**the rig**) into an emulator,
-simulator and build machine, driven live from a browser on the main Mac
+simulator and build machine, driven live from a native app on the main Mac
 (**the Mac**). Decisions and the roadmap are in `docs/PLAN.md`. The plan
 canvas (brief, architecture, wireframes) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **M0 in progress, and a native Mac app being built to replace `mml` and the viewer**
-(branch `native-mac-app`). The emulator streams from the rig to Chrome and can be driven from it, and the
-app sets up both Macs. `README.md` is the pitch and the setup steps; what is next is at the top of
-`docs/PLAN.md`, with the full stack table further down.
+Status: **pre-alpha, on branch `native-mac-app`.** The Mac app sets up both Macs and is the only client:
+the `mml` CLI and the browser viewer were removed on 2026-12-23. `README.md` is the pitch and the setup
+steps; what is next is at the top of `docs/PLAN.md`.
 
 ## Machines
 
-| Role | Machine                   | Runs                                                              |
-| ---- | ------------------------- | ----------------------------------------------------------------- |
-| Mac  | The Mac you work on       | `mml` CLI, the browser viewer, the user's dev server (Metro etc.) |
-| Rig  | A spare Apple silicon Mac | `mmld`, emulators, simulators, builds                             |
+| Role | Machine                   | Runs                                                        |
+| ---- | ------------------------- | ----------------------------------------------------------- |
+| Mac  | The Mac you work on       | The Mac app, the user's dev server (Metro etc.)             |
+| Rig  | A spare Apple silicon Mac | `mmld`, emulators, simulators, builds, and the app's panel  |
 
 - Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet, or
-  tune for Wi-Fi: it is an experiment, too laggy to work on. The local network is an opt-in
-  (`--lan` on `mml pin` and `mml rig deploy`) on the same code path, so never
-  write code that assumes Thunderbolt. `HostName` in `~/.ssh/config` picks the address.
-- One rig serves two Macs by default (`--max-macs`, `MML_MAX_MACS`; one constant,
-  `DEFAULT_MAX_MACS`). Each is pinned under its own name (`mml pin --as`, one
-  `peers/<name>.crt` on the rig), and with `--lan` `mmld` opens one listener per address the
-  rig's certificate names and announces itself over Bonjour. `mml pin` only ever adds addresses
-  to that certificate. Each viewer picks its own device; on a shared one the Mac on Thunderbolt
-  drives and the rest watch (`mmld` enforces it). Whatever `mml scan` hears is untrusted:
-  it finds an address, and the pinned keys decide who gets in.
-- This session runs on the Mac. Anything for the rig goes there by rsync/ssh (the
-  rig's hostname gets fixed in M0). Never assume a command ran on the rig because it
-  ran here.
+  tune for Wi-Fi. The app pairs over Thunderbolt only (pairing over the local network was dropped on
+  2026-12-23). `mmld` still has `--lan`, which nothing sets up.
+- One rig serves two Macs by default (`--max-macs`; one constant, `DEFAULT_MAX_MACS`). Each is pinned
+  under its own name (`peers/<name>.crt` on the rig). Each window picks its own device; on a shared one
+  the Mac on Thunderbolt drives and the rest watch (`mmld` enforces it). Two Macs can't be on
+  the cable at once yet: the app gives each `10.0.0.2`.
+- This session runs on the Mac. Anything for the rig goes there by ssh. Never assume a command ran on
+  the rig because it ran here.
 
-## Layout (target)
+## Layout
 
 ```
-apps/cli/              mml: Bun + Ink, compiled to ~/.local/bin/mml (the Mac)
-  src/commands/        one file per command: pair, scan, doctor, rig, devices, open, run, build, tunnel, adb, logs
-  src/proxy/           loopback proxy for the viewer: holds the rig keys, Host/Origin checks, session cookie
 apps/daemon/           mmld: Bun.serve, mTLS-only (rig)
-  src/routes/ src/ws/  REST + WebSocket handlers, scope-checked
-  src/registry/        devices and paired machines
   src/jobs/            build queue (runs recipes as _mml)
   src/audit/           append-only audit log of privileged actions
-apps/mac/              the native Mac app (stage A1 in docs/PLAN.md): Swift package, macOS 26 or later, no TypeScript
+apps/mac/              the Mac app: Swift package, macOS 26 or later
   Sources/LabStream/   the pinned link to mmld, stream client, VideoToolbox decode, input mapping
   Sources/LabSetup/    the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup steps,
                        reset, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh        what the app runs as root on a rig, once; build-app.sh adds it, mmld and mml-helper to the .app
   Sources/MacMobileLab/ the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                        from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
-apps/viewer/           React 19 on Bun's bundler, served through the proxy; desktop browsers only
-  src/screens/         Devices, Builds, Rigs (Activity, Details), the setup guide; Pair comes later
-  src/stream/          worker + WebCodecs decode, outside React's render path
 packages/protocol/     the wire contract: message schemas, versions, size limits; depends on nothing
-packages/security/     identity keys (Keychain), mTLS pinning, numeric-comparison pairing, scopes, Origin checks
-packages/link/         Bonjour discovery and announcement (_mml._tcp); bridge detection, tunnels and remote adb to come, all inside the TLS channel
+packages/security/     mTLS pinning, pairing (now only the reference the Swift pairing tests run against)
+packages/link/         Bonjour announcement (_mml._tcp), used by mmld with --lan
 packages/devices/      DeviceAdapter port; android/ (emulator gRPC + adb, USB phones via scrcpy), ios/ (simulators: simctl + mml-helper), combine, capacity, macmon sampler
 packages/stream/       encoder bridge, H.264 Annex-B framing, scrcpy packet parser (holds the pinned scrcpy-server version and SHA-256)
-packages/builds/       mml.toml parser, rsync sync, recipe runner, artifact store
-packages/provision/    mml rig setup + doctor checks: idempotent steps (brew, Bun, JDK, macmon, Android SDK, scrcpy-server, _mml user, pmset)
-packages/design-tokens/  Apple's system colours only: UI blue #0091ff, green #30d158 for Android and for success
+packages/builds/       mml.toml parser, recipe runner
 native/mml-helper/     Swift package: simulator screen, H.264 encoder, HID input, memory use. Private Apple APIs live only in its SimBridge target
-tests/e2e/            end-to-end tests: the one place both apps meet (proxy -> mmld on loopback)
 samples/nitro-sample/  NitroUI sample app + its mml.toml: the test fixture, not part of the tool
-scripts/               one-off helpers (bridge check, iperf3)
-docs/                  PLAN.md (decision log), PROTOCOL.md (wire contract), ARCHITECTURE.md (once code exists)
+scripts/               check-private.sh
+docs/                  PLAN.md (decision log), PROTOCOL.md (wire contract)
 .claude/skills/        project skills (below)
 ```
 
@@ -94,18 +77,15 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     never `0.0.0.0`.
   - Every connection is mutual TLS 1.3 with keys pinned at pairing. No unauthenticated
     endpoint exists, health checks included. The one exception is the pairing listener below.
-  - Pairing opens only at the rig (`mml pair --on-rig`, its own port, never `mmld`), for 2
+  - Pairing opens only at the rig (the app's pairing listener, its own port, never `mmld`), for 2
     minutes. The Mac shows 6 digits derived from both SSH keys and fresh nonces; the user types
     them on the rig, then confirms on the Mac. At most 3 tries, and reconnects count as tries.
     The rig commits to its nonce before seeing the Mac's: never reorder those messages. No
-    home-made crypto: only primitives from Bun's WebCrypto/`node:crypto`.
-  - The browser never holds rig keys: it talks to the `mml` proxy on 127.0.0.1, which
-    checks the Host and Origin headers (WebSocket upgrades too) and uses a SameSite=Strict
-    session cookie.
-  - The Mac app is not a browser: it holds this Mac's key itself and talks to `mmld` directly, over
-    TLS 1.3 only and only to the exact certificate pinned at pairing. It opens no listening port there,
-    and the key is never logged, shown or written anywhere new. On the rig the app opens one port, the
-    pairing listener, under the same rules as `mml pair --on-rig`, and only while pairing is open.
+    home-made crypto: only primitives from CryptoKit and Bun's WebCrypto/`node:crypto`.
+  - The Mac app holds this Mac's key itself and talks to `mmld` directly, over TLS 1.3 only and only
+    to the exact certificate pinned at pairing. It opens no listening port there, and the key is never
+    logged, shown or written anywhere new. On the rig the app opens one port, the pairing listener,
+    under the rules above, and only while pairing is open.
   - Builds and emulators run as the `_mml` standard user, never as the owner or root.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
     loopback.
@@ -133,15 +113,12 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
 - Apple's system colours only, everywhere: no hue of our own (the user's call, 2026-12-23).
 - The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
-- Viewer UI follows Ghost (`/mks:ghost-design`) through `packages/design-tokens` only:
-  no raw hex in components.
 - No git tags, releases or npm publishes until asked.
 
 ## Commands
 
 ```bash
 make setup    # bun install
-make install  # make setup, then put an mml wrapper in ~/.local/bin that runs this checkout
 make check    # tsc --noEmit in every workspace, then biome check
 make format   # biome check --write (markdown is excluded: Biome breaks skill frontmatter)
 make test     # bun test
@@ -160,12 +137,12 @@ the code it runs lands, and keep every line here runnable.
 - `mac-mobile-lab-verify`: the verify recipe in tiers, including the security refusal tests, the Mac app's look and the latency handoff
 - `mac-mobile-lab-design-system`: tokens and colour rules, and how the Mac app looks
 - `mac-mobile-lab-docs`: which file owns which fact, the README's house style, and the checks after a change
-- `rig-ops`: reaching the rig, automated vs manual setup, deploys, macOS traps (openrsync, `_mml`)
+- `rig-ops`: reaching the rig, what the app installs there, macOS traps (openrsync, `_mml`)
 
 ## Verification
 
-- Anything that touches a device or the link is a **manual handoff**: deploy to the rig,
-  start it, then say exactly what the user should see in the browser and how to measure.
-- The M0 acceptance list is in `docs/PLAN.md`; grade M0 against exactly that.
+- Anything that touches a device or the link is a **manual handoff**: update the app on both Macs
+  (`mac-mobile-lab-app-update`), then say exactly what the user should see and how to measure.
+- Acceptance lists are in `docs/PLAN.md`; grade a stage against exactly its own.
 - Keep emulator boots and cold Gradle/Xcode builds to the minimum needed. They are slow
   on the rig too.

@@ -14,7 +14,8 @@ make setup                          # install dependencies
 make check                          # type check, lint and the personal-details scan
 make test                           # tests
 make helper                         # the iOS helper, needs Xcode
-make app-test                       # the Mac app's tests, needs Xcode
+make app                            # the Mac app, needs Xcode
+make app-test                       # its tests
 ```
 
 ## Rules

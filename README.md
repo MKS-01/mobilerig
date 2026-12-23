@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="apps/viewer/src/icon.svg" alt="mac-mobile-lab" width="96" height="96">
+  <img src="docs/media/icon.png" alt="mac-mobile-lab" width="96" height="96">
 </p>
 
 <h1 align="center">mac-mobile-lab</h1>
 
 <h3 align="center">Turn a spare Mac into your mobile device lab.</h3>
 
-<p align="center">Run Android emulators, Android phones and iOS simulators on it, and use them from your browser.</p>
+<p align="center">Run Android emulators, Android phones and iOS simulators on it, and use them from an app on your Mac.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-pre--alpha-0a0a0a?style=flat-square" alt="Pre-alpha">
-  <img src="https://img.shields.io/badge/macOS-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS on Apple silicon">
-  <img src="https://img.shields.io/badge/Bun-0a0a0a?style=flat-square&logo=bun&logoColor=white" alt="Bun">
+  <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
+  <img src="https://img.shields.io/badge/Swift-0a0a0a?style=flat-square&logo=swift&logoColor=white" alt="Swift">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0a0a0a?style=flat-square" alt="Apache-2.0 License"></a>
 </p>
 
@@ -26,57 +26,41 @@
 ## What it does
 
 Emulators and simulators take a lot of memory: a single iOS simulator can hold 8 to 12 GB.
-mac-mobile-lab moves them to a second Mac and shows their screens in a browser tab on yours.
+mac-mobile-lab moves them to a second Mac and shows each one in its own window on yours.
 
 - **Frees up your Mac.** Devices use the other machine's memory and CPU.
-- **All your devices in one place.** Switch between emulators, simulators and an Android phone on
-  USB. Tap, type, rotate, record, take screenshots and read logs.
-- **Works with any framework.** Build as you do now and drop the `.apk` or zipped `.app` on the
-  page, or let the spare Mac build your Android app (early).
-- **Stays local.** No cloud and no account. The two Macs talk over Thunderbolt, about 1 ms apart.
-- **Watches its memory.** It shows how many devices fit, refuses to start one too many, and shuts
-  down one left untouched for 30 minutes (early: not yet tried on a real rig).
+- **All your devices in one place.** Emulators, simulators and an Android phone on USB, from the
+  menu bar. Tap, type, rotate, take screenshots and read logs.
+- **Works with any framework.** Build as you do now and drop the `.apk` or zipped `.app` on a
+  device's window, or let the spare Mac build your Android app (early).
+- **Stays local.** No cloud and no account. The two Macs talk over one Thunderbolt cable.
+- **Watches its memory.** It shows how many devices fit and refuses to start one too many. It shuts
+  down a device left untouched for 30 minutes, and can stop them all at once (early: neither has
+  been tried on a real rig).
 
 ## Get started
 
-You need two Apple silicon Macs, a Thunderbolt 4 (or newer) cable and [Bun](https://bun.sh) on
-both. For iOS simulators, the spare Mac also needs Xcode.
+You need two Apple silicon Macs on macOS 26 or later and a Thunderbolt 4 (or newer) cable. To build
+the app you need Xcode 26 or later and [Bun](https://bun.sh). For iOS simulators, the spare Mac
+needs Xcode too.
 
-**1. On both Macs**, install it. On the spare one, also turn on Remote Login (System Settings ›
-General › Sharing).
+**1. Build the app** on the Mac you work on, then move it to Applications.
 
 ```bash
 git clone https://github.com/MKS-01/mac-mobile-lab && cd mac-mobile-lab
-make install                        # adds `mml` to ~/.local/bin
+make setup && make app              # builds apps/mac/dist/mac-mobile-lab.app
 ```
 
-**Using an AI coding agent?** After cloning, open the folder in Claude Code and say "set up my rig".
-The [setup skill](.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and ask you
-for the steps that need a person: pairing, passwords and licences. With another agent, point it at
-that file.
+**2. Put a copy on the spare Mac**, for example with AirDrop. The app is not notarised, so the first
+time macOS blocks it: allow it under System Settings › Privacy & Security.
 
-**2. Pair them.** Start on the spare Mac, then run `mml pair` on yours within 2 minutes. Yours shows
-6 digits: type them on the spare one, then confirm on yours. Run each in a
-terminal on that Mac itself, not over SSH.
+**3. Open it on both Macs.** Pick **The spare one** there and **The one I work on** on yours. The
+spare Mac asks for your password once, Google's Android terms and Remote Login. Then yours shows 6
+digits: type them on the spare one and confirm. The rest installs by itself.
 
-```bash
-mml pair --on-rig                   # on the spare Mac, first
-mml pair                            # on your Mac
-```
-
-**3. From your Mac**, set it up and open the dashboard.
-
-```bash
-mml rig setup                       # repeat until it says "Rig ready"
-mml rig deploy                      # starts it
-mml open                            # opens the dashboard
-```
-
-`mml rig setup` installs most things itself. It stops when a step needs you, such as Homebrew, the
-Android licences or your password, and tells you what to run. With no devices yet, the dashboard
-shows how to create your first emulator.
-
-Stuck? `mml doctor` says what is missing, and `mml` on its own opens a menu of every command.
+**Using an AI coding agent?** Open the clone in Claude Code and say "set up my rig". The
+[setup skill](.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and tell you the
+steps that need a person.
 
 ## Build on the spare Mac
 
@@ -99,60 +83,32 @@ artifact = "app/build/outputs/apk/debug/*.apk"
 The commands can be anything your project builds with. `artifact` is where the APK ends up, inside
 `dir`.
 
-**2. Build** from that folder on your Mac.
+**2. Add the project** in the app: All devices › the Build button › **Add a Project…**, and pick its
+folder.
 
-```bash
-mml build                           # or: mml build path/to/project
-```
+**3. Press Build.** The app sends your latest changes, builds them on the spare Mac and shows the
+output. Press **Install** on a passed build to put it on a running Android device. Files git ignores
+stay on your Mac, and so do signing keys; Android's throwaway `debug.keystore` does go.
 
-It copies the source to the rig, builds it there and shows the log. Files git ignores stay on your
-Mac, and so do signing keys; Android's throwaway `debug.keystore` does go. It exits with an error if
-the build fails.
-
-**3. Run it.** In the dashboard, open **Builds**, pick an emulator and press **Install**. A stopped
-one shows **Boot and install**. The tab also keeps each log, cancels a build and rebuilds the copy
-the rig has. Run `mml build` again to send your changes.
-
-The first build is slow, since Gradle downloads what the project needs on the rig. If you set up the
-rig before builds existed, run `mml rig setup` and `mml rig deploy` once more.
+The first build is slow, since Gradle downloads what the project needs.
 
 ## How it works
 
-The spare Mac is called **the rig**. It runs the devices and sends their screens to your browser as
+The spare Mac is called **the rig**. It runs the devices and sends their screens to your Mac as
 video; your taps and keys go back the other way.
 
 <p align="center">
-  <img src="docs/media/how-it-works.svg" alt="Two Macs reach one rig. The Thunderbolt Mac and the Wi-Fi Mac each run a browser tab and an mml proxy on 127.0.0.1 that holds that Mac's key. Each proxy reaches mmld on the rig over mutual TLS with pinned keys: one over Thunderbolt 4, one over Wi-Fi as an experiment, found with mml scan. mmld runs as _mml, listens once per address, gives each Mac its own device and records which Mac acted. The rig runs Android emulators, a real phone on USB and iOS simulators, shows activity from macmon, and guards memory.">
+  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the app and holds its own key. Over one Thunderbolt cable it talks to mmld on the rig by mutual TLS with pinned keys. The rig runs Android emulators, a phone on USB, iOS simulators and builds as a separate user.">
 </p>
-
-<details>
-<summary><b>Share one rig between two Macs, over Wi-Fi (experiment)</b></summary>
-
-<br>
-
-A second Mac can join over Wi-Fi and use its own device. Expect lag: the delay jumps between 5 and
-300 ms, so Thunderbolt is the way to do real work.
-
-```bash
-mml pin --lan                                 # on your Mac
-mml pair --on-rig --lan                       # on the rig
-mml pair --lan --as mac-bravo                 # on the second Mac
-mml rig deploy --lan                          # on your Mac
-mml open                                      # on the second Mac
-```
-
-</details>
 
 ## Security
 
 Only Macs you pair can connect, and pairing takes someone at both keyboards.
 
 - Everything between the Macs is encrypted, with each Mac's key pinned on the other (mutual TLS 1.3).
-- The rig listens on the Thunderbolt link only, unless you turn on Wi-Fi yourself.
+- The rig listens on the Thunderbolt link only.
 - Devices and builds run as a separate user with no admin rights, and device actions and builds are
-  logged.
-- A build runs your project's own scripts, which can reach the rig's service too. Build only code
-  you trust.
+  logged. A build runs your project's own scripts, so build only code you trust.
 
 Found a flaw? [SECURITY.md](SECURITY.md) says how to report it privately, and what is already known.
 The details are in the [protocol](docs/PROTOCOL.md) and the [decision log](docs/PLAN.md).

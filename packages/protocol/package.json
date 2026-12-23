@@ -2,7 +2,7 @@
   "name": "@mml/protocol",
   "private": true,
   "type": "module",
-  "description": "Wire contract shared by the CLI, daemon and viewer",
+  "description": "Wire contract shared by mmld and the Mac app",
   "exports": {
     ".": "./src/index.ts"
   },

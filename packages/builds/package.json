@@ -2,7 +2,7 @@
   "name": "@mml/builds",
   "private": true,
   "type": "module",
-  "description": "mml.toml recipes, source sync, build runner, artifacts",
+  "description": "mml.toml recipes, build runner, artifacts",
   "exports": {
     ".": "./src/index.ts"
   },

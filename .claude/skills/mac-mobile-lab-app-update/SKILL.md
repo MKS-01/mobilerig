@@ -26,5 +26,4 @@ One build serves both: the app on each Mac, and the rig's server copy inside it 
 
 - **A changed `apps/mac/Rig/system.sh`** runs as root, once. Only the person can approve that: they
   press **Check every step again** in the rig's window and type the password.
-- **The CLI's rig server** (`mml rig deploy`) is a different install. See `rig-ops`.
 - It does not push, tag or release.
