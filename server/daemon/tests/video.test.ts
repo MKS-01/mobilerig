@@ -119,20 +119,17 @@ describe("sendFrame (drop, never queue)", () => {
   }
   const bytes = new Uint8Array(10);
 
-  test("a lagging viewer drops frames and then waits for a key frame", () => {
-    const { ws, sent } = fakeSocket(MAX_BUFFERED_BYTES + 1, 10);
-    expect(sendFrame(ws, false, bytes)).toBe(false);
-    expect(ws.data.needKey).toBe(true);
-    expect(sent).toHaveLength(0);
-  });
-
-  test("a frame Bun had to drop also forces a wait for the next key frame", () => {
-    const { ws } = fakeSocket(0, 0);
-    expect(sendFrame(ws, true, bytes)).toBe(false);
-    expect(ws.data.needKey).toBe(true);
-  });
-
-  test("a caught-up viewer resumes at the next key frame", () => {
+  test("a lagging viewer drops frames, and resumes only at a key frame", () => {
+    // Too much unsent, or a frame Bun dropped itself.
+    for (const [buffered, result, tried] of [
+      [MAX_BUFFERED_BYTES + 1, 10, 0],
+      [0, 0, 1],
+    ] as const) {
+      const lagging = fakeSocket(buffered, result);
+      expect(sendFrame(lagging.ws, true, bytes)).toBe(false);
+      expect(lagging.ws.data.needKey).toBe(true);
+      expect(lagging.sent).toHaveLength(tried);
+    }
     const { ws, sent } = fakeSocket(0, 10);
     ws.data.needKey = true;
     expect(sendFrame(ws, false, bytes)).toBe(false);

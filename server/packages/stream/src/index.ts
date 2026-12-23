@@ -1,4 +1,4 @@
-export { codecString, NAL_SPS, nalUnits } from "./codec.ts";
+export { nalUnits } from "./codec.ts";
 export {
   DEFAULT_ENCODER,
   type EncoderOptions,

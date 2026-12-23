@@ -1,18 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { parseDiscovery } from "../src/android/discovery.ts";
 
-describe("emulator discovery file", () => {
-  test("reads the gRPC port and per-run token", () => {
-    const ini = "avd.name=mml-pixel\ngrpc.port=8554\ngrpc.token=abc=def\nport.adb=5555\n";
-    expect(parseDiscovery(ini)).toEqual({
-      avd: "mml-pixel",
-      grpcPort: 8554,
-      grpcToken: "abc=def",
-      consolePort: null,
-    });
+test("reads an emulator's gRPC port and token, and ignores one started without gRPC", () => {
+  const ini = "avd.name=mml-pixel\ngrpc.port=8554\ngrpc.token=abc=def\nport.adb=5555\n";
+  expect(parseDiscovery(ini)).toEqual({
+    avd: "mml-pixel",
+    grpcPort: 8554,
+    grpcToken: "abc=def",
+    consolePort: null,
   });
-
-  test("ignores an emulator started without gRPC", () => {
-    expect(parseDiscovery("avd.name=mml-pixel\nport.adb=5555\n")).toBeNull();
-  });
+  expect(parseDiscovery("avd.name=mml-pixel\nport.adb=5555\n")).toBeNull();
 });

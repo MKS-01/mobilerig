@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { codecString, concat, FlvToAnnexB, nalUnits } from "../src/index.ts";
+import { expect, test } from "bun:test";
+import { concat, FlvToAnnexB, nalUnits } from "../src/index.ts";
 
 const SPS = new Uint8Array([0x67, 0x42, 0xe0, 0x1f, 0xaa]);
 const PPS = new Uint8Array([0x68, 0xce, 0x3c, 0x80]);
@@ -42,39 +42,21 @@ const stream = concat(header, config, keyTag, interTag);
 const annexb = (...nals: Uint8Array[]) =>
   concat(...nals.flatMap((n) => [new Uint8Array([0, 0, 0, 1]), n]));
 
-describe("FlvToAnnexB", () => {
-  test("a key frame carries SPS and PPS in front; an inter frame does not", () => {
-    const frames = new FlvToAnnexB().push(stream);
-    expect(frames).toHaveLength(2);
-    expect(frames[0]).toEqual({ key: true, annexb: annexb(SPS, PPS, IDR) });
-    expect(frames[1]).toEqual({ key: false, annexb: annexb(P) });
-  });
-
-  test("emits each frame as soon as its tag is complete, in any chunking", () => {
-    const flv = new FlvToAnnexB();
-    const seen: boolean[] = [];
-    for (const byte of stream) for (const f of flv.push(new Uint8Array([byte]))) seen.push(f.key);
-    expect(seen).toEqual([true, false]);
-  });
-
-  test("does not hold a complete frame back waiting for the next one", () => {
-    const flv = new FlvToAnnexB();
-    expect(flv.push(concat(header, config, keyTag))).toHaveLength(1);
-  });
-
-  test("refuses a stream that is not FLV", () => {
-    expect(() => new FlvToAnnexB().push(new Uint8Array(16))).toThrow(/not an FLV/);
-  });
+test("each frame comes out as its tag completes, key frames with SPS and PPS", () => {
+  const frames = new FlvToAnnexB().push(stream);
+  expect(frames).toEqual([
+    { key: true, annexb: annexb(SPS, PPS, IDR) },
+    { key: false, annexb: annexb(P) },
+  ]);
+  const byByte = new FlvToAnnexB();
+  const seen = [...stream].flatMap((byte) => byByte.push(new Uint8Array([byte])));
+  expect(seen).toEqual(frames);
+  // Not held back to wait for the next one.
+  expect(new FlvToAnnexB().push(concat(header, config, keyTag))).toHaveLength(1);
+  expect(() => new FlvToAnnexB().push(new Uint8Array(16))).toThrow(/not an FLV/);
 });
 
-describe("codec helpers", () => {
-  test("splits Annex-B into NAL units with 3- and 4-byte start codes", () => {
-    const mixed = concat(new Uint8Array([0, 0, 1]), SPS, new Uint8Array([0, 0, 0, 1]), PPS);
-    expect([...nalUnits(mixed)]).toEqual([SPS, PPS]);
-  });
-
-  test("builds the WebCodecs codec string from the SPS", () => {
-    expect(codecString(annexb(SPS, PPS, IDR))).toBe("avc1.42e01f");
-    expect(codecString(annexb(P))).toBeNull();
-  });
+test("splits Annex-B into NAL units with 3- and 4-byte start codes", () => {
+  const mixed = concat(new Uint8Array([0, 0, 1]), SPS, new Uint8Array([0, 0, 0, 1]), PPS);
+  expect([...nalUnits(mixed)]).toEqual([SPS, PPS]);
 });

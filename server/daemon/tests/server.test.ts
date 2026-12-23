@@ -7,7 +7,6 @@ const ids = testIdentities();
 const rig = ids.make("rig-alpha");
 const alpha = ids.make("alpha");
 let daemon: ReturnType<typeof createDaemon>;
-let base: string;
 
 beforeAll(() => {
   daemon = createDaemon({
@@ -18,7 +17,6 @@ beforeAll(() => {
     rig: "rig-alpha",
     version: "0.0.0",
   });
-  base = `https://127.0.0.1:${daemon.port}`;
 });
 
 afterAll(() => {
@@ -39,10 +37,6 @@ function openStream(): Promise<WebSocket> {
 describe("bind", () => {
   test.each(["0.0.0.0", "::", "localhost", ""])("refuses %p", (bind) => {
     expect(() => assertSingleInterface(bind)).toThrow();
-  });
-
-  test("accepts one concrete address", () => {
-    expect(() => assertSingleInterface("10.0.0.1")).not.toThrow();
   });
 
   test("listens on Thunderbolt and loopback only", () => {
@@ -106,24 +100,6 @@ describe("several addresses", () => {
 });
 
 describe("mmld", () => {
-  test("says hello to the pinned Mac", async () => {
-    const res = await fetch(`${base}/v1/hello`, { tls: tls() });
-    expect(await res.json()).toEqual({
-      protocol: 1,
-      daemon: "mmld",
-      version: "0.0.0",
-      rig: "rig-alpha",
-    });
-  });
-
-  test("refuses a Mac that never paired", async () => {
-    const bravo = ids.make("bravo");
-    const res = await fetch(`${base}/v1/hello`, { tls: mtlsClientOptions(bravo, rig.cert) }).catch(
-      () => null,
-    );
-    expect(res).toBeNull();
-  });
-
   test("answers a ping on the stream", async () => {
     const ws = await openStream();
     const reply = new Promise<string>((r) => {

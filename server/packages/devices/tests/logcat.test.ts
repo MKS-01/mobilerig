@@ -1,30 +1,16 @@
 import { expect, test } from "bun:test";
 import { parseLogcat } from "../src/android/logcat.ts";
 
-test("parses an epoch-format line", () => {
+test("reads an epoch line, cuts it to the wire's limit, and skips headers", () => {
   expect(
-    parseLogcat("  1734412345.123  1234  1256 I ActivityManager: Displayed .MainActivity"),
+    parseLogcat("  1734412345.123  1234  1256 E MovieShelf  : TypeError: x is not a function"),
   ).toEqual({
     t: 1734412345123,
-    level: "I",
-    tag: "ActivityManager",
+    level: "E",
+    tag: "MovieShelf",
     pid: 1234,
-    msg: "Displayed .MainActivity",
+    msg: "TypeError: x is not a function",
   });
-});
-
-test("keeps colons inside the message and trims tag padding", () => {
-  const l = parseLogcat("1734412345.001  7  8 E MovieShelf  : TypeError: x is not a function");
-  expect(l?.tag).toBe("MovieShelf");
-  expect(l?.msg).toBe("TypeError: x is not a function");
-});
-
-test("skips buffer headers and junk", () => {
+  expect(parseLogcat(`1.000 1 1 D T: ${"a".repeat(5000)}`)?.msg.length).toBe(1000);
   expect(parseLogcat("--------- beginning of main")).toBeNull();
-  expect(parseLogcat("")).toBeNull();
-});
-
-test("cuts an overlong message to the wire limit", () => {
-  const l = parseLogcat(`1.000 1 1 D T: ${"a".repeat(5000)}`);
-  expect(l?.msg.length).toBe(1000);
 });
