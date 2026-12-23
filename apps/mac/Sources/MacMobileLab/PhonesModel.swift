@@ -4,7 +4,7 @@ import LabStream
 import Observation
 import SwiftUI
 
-/// The Android phones this Mac reaches over Wi-Fi itself. The rig has no part in them.
+/// The phones this Mac reaches itself: Android over Wi-Fi, and real iPhones. The rig has no part in them.
 @Observable
 final class PhonesModel {
     enum Pairing: Equatable {
@@ -26,6 +26,9 @@ final class PhonesModel {
     }
 
     private(set) var phones: [WirelessPhone] = []
+    private(set) var iPhones: [IPhone] = []
+    /// Until the first answer, an empty list is not yet "no phones".
+    private(set) var hasLooked = false
     private(set) var disconnected: [Off] = UserDefaults.standard.data(forKey: "phonesOff")
         .flatMap { try? JSONDecoder().decode([Off].self, from: $0) } ?? []
     {
@@ -33,20 +36,24 @@ final class PhonesModel {
     }
     private(set) var pairing = Pairing.idle
 
-    /// Nothing runs adb on a Mac whose owner never asked for a phone.
     @ObservationIgnored private var isWanted = UserDefaults.standard.bool(forKey: "usesPhones")
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var watchers = 0
     /// All that adb has, so none is asked for its name twice.
     @ObservationIgnored private var seen: [WirelessPhone] = []
+    /// Once one has been paired, the list is worth asking for also with no view open.
+    @ObservationIgnored private var hasIPhone = UserDefaults.standard.bool(forKey: "usesIPhones")
 
     var devices: [RigDevice] {
         phones.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api) }
             + disconnected.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api, isConnected: false) }
+            + iPhones.map { RigDevice(iPhone: $0.id, name: $0.name, os: $0.os, problem: $0.problem) }
     }
+    /// How many can be used now.
+    var connected: Int { devices.count { $0.state == .running } }
     func device(_ id: String) -> RigDevice? { devices.first { $0.avd == id } }
 
-    init() { if isWanted { poll() } }
+    init() { if isWanted || hasIPhone { poll() } }
 
     private func poll() {
         polling?.cancel()
@@ -54,6 +61,8 @@ final class PhonesModel {
             while !Task.isCancelled {
                 await self?.refresh()
                 guard let self else { return }
+                // Nothing to ask for: looking stops with the last view that lists phones.
+                if watchers == 0, !isWanted, !hasIPhone { return }
                 try? await Task.sleep(for: .seconds(watchers > 0 ? 3 : 30))
             }
         }
@@ -62,7 +71,7 @@ final class PhonesModel {
     /// Often only for as long as a view that lists the phones is on screen.
     func watch() async {
         watchers += 1
-        if isWanted { poll() }
+        poll()
         defer { watchers -= 1 }
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
     }
@@ -75,7 +84,25 @@ final class PhonesModel {
     }
 
     private func refresh() async {
-        guard let adb = Adb.find(), let found = try? await Adb.phones(adb, known: seen), !Task.isCancelled else { return }
+        async let android: Void = refreshAndroid()
+        async let apple: Void = refreshIPhones()
+        _ = await (android, apple)
+        if !Task.isCancelled { hasLooked = true }
+    }
+
+    /// Apple's own tool, and only on a Mac with Xcode. Simulators are not listed.
+    private func refreshIPhones() async {
+        guard IPhoneEngine.bundled != nil, let tool = Devicectl.find(), let found = try? await Devicectl.iPhones(tool), !Task.isCancelled else { return }
+        if found != iPhones { iPhones = found }
+        if !found.isEmpty, !hasIPhone {
+            hasIPhone = true
+            UserDefaults.standard.set(true, forKey: "usesIPhones")
+        }
+    }
+
+    private func refreshAndroid() async {
+        // Nothing runs adb on a Mac whose owner never asked for an Android phone.
+        guard isWanted, let adb = Adb.find(), let found = try? await Adb.phones(adb, known: seen), !Task.isCancelled else { return }
         seen = found
         // adb may take a switched-off one back by itself; the app still leaves it alone.
         let on = found.filter { phone in !disconnected.contains { $0.id == phone.id } }
@@ -131,6 +158,13 @@ final class PhonesModel {
     private func tookTheCode(_ id: String) {
         forget(id)
         pairing = .connecting
+    }
+
+    func install(iPhoneApp app: URL, on id: String) async -> (ok: Bool, text: String) {
+        guard let tool = Devicectl.find(), let phone = iPhones.first(where: { $0.id == id }),
+            let outcome = try? await Devicectl.install(app, on: phone, tool: tool)
+        else { return (false, "The iPhone is not connected") }
+        return outcome
     }
 
     func install(_ apk: URL, on id: String) async -> (ok: Bool, text: String) {
@@ -247,20 +281,40 @@ private struct QRCode: View {
 
 extension RigDevice {
     /// In a list of names alone, a phone of this Mac's is told from the rig's of the same model.
-    var menuName: String { kind == .wifi ? "\(name) · Wi-Fi" : name }
+    var menuName: String { kind == .wifi ? "\(name) · Wi-Fi" : kind == .iphone ? "\(name) · this Mac" : name }
 }
 
-/// Opens the pairing window: a grey button, large enough to be found.
-struct PairButton: View {
+/// Apple's own place to pair a real iPhone, over Wi-Fi or a cable. It comes with Xcode 27.
+enum DeviceHub {
+    static var app: URL? {
+        IPhoneEngine.bundled == nil ? nil : NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Devices")
+    }
+
+    static func open() {
+        guard let app else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: .init())
+    }
+}
+
+/// The two ways to pair: grey buttons, large enough to be found.
+struct PairButtons: View {
+    var fills = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Pair a phone", systemImage: "qrcode") {
-            openWindow(id: "phone")
-            NSApp.activate()
+        HStack(spacing: 8) {
+            Button("Pair Android", systemImage: "qrcode") {
+                openWindow(id: "phone")
+                NSApp.activate()
+            }
+            if DeviceHub.app != nil {
+                Button("Pair iPhone", systemImage: "iphone", action: DeviceHub.open)
+                    .help("In Device Hub: Add, then Pair Nearby Device")
+            }
         }
         .labelStyle(.titleAndIcon)
         .buttonBorderShape(.capsule)
+        .buttonSizing(fills ? .flexible : .fitted)
         .controlSize(.large)
     }
 }
@@ -274,21 +328,22 @@ struct PhoneList: View {
         let devices = rig.phones.devices
         VStack(alignment: .leading, spacing: isInPanel ? 8 : 12) {
             HStack {
-                TabHeading("Phones on Wi-Fi")
+                TabHeading("Phones")
                 Spacer()
-                if !isInPanel, !devices.isEmpty { PairButton() }
+                if !isInPanel, !devices.isEmpty { PairButtons() }
             }
             ForEach(devices) { DeviceRow(rig: rig, device: $0, isInPanel: isInPanel) }
+            if devices.isEmpty, !rig.phones.hasLooked { ProgressView("Looking for phones").controlSize(.small) }
             if isInPanel {
                 // The panel's whole width.
-                PairButton().buttonSizing(.flexible)
-            } else if devices.isEmpty {
+                PairButtons(fills: true)
+            } else if devices.isEmpty, rig.phones.hasLooked {
                 ContentUnavailableView {
-                    Label("No phones yet", systemImage: "wifi")
+                    Label("No phones yet", systemImage: "iphone.gen3")
                 } description: {
-                    Text("Pair an Android 11 or later phone on the same Wi-Fi. A paired one shows here while its Wireless debugging is on.")
+                    Text("Android 11 or later: pair it on the same Wi-Fi, and it shows while Wireless debugging is on. " + (DeviceHub.app == nil ? "iPhone: this needs Xcode 27." : "iPhone with iOS 27: pair it in Device Hub, with Developer Mode on."))
                 } actions: {
-                    PairButton()
+                    PairButtons()
                 }
                 .padding(.top, 40)
             }

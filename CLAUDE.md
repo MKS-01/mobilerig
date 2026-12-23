@@ -43,16 +43,19 @@ server/                   the TypeScript side, with its Bun files (package.json,
   packages/builds/        mml.toml parser, recipe runner
 apps/mac/                 the Mac app: Swift package, macOS 26 or later
   Sources/LabStream/      the pinned link to mmld, stream client, VideoToolbox decode, input mapping
-  Sources/LabPhone/       an Android phone over Wi-Fi with this Mac's adb: QR pairing, screen and input
-                          (scrcpy, the server file and version the rig pins)
+  Sources/LabPhone/       phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
+                          screen and input (scrcpy, the server file and version the rig pins). A real iPhone:
+                          devicectl for the list and installs, mml-iphone for the screen
   Sources/LabSetup/       the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                           steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it, mmld and
                           mml-helper to the .app
   Sources/MacMobileLab/   the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                           from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
-native/mml-helper/        Swift package: the H.264 encoder for emulators and simulators, simulator screen,
-                          HID input, memory use. Private Apple APIs live only in its SimBridge target
+native/mml-helper/        Swift package, two programs. mml-helper (the rig's): the H.264 encoder for emulators
+                          and simulators, simulator screen, HID input, memory use. mml-iphone (your Mac's):
+                          a real iPhone's screen and input through CoreDevice, with our interfaces for it in
+                          Interfaces/ and the testable wire code in PhoneWire
 design/app-icon/          the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/     NitroUI sample app + its mml.toml: the test fixture, not part of the tool
 scripts/                  check-private.sh
@@ -72,8 +75,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI is
   only the sample app.
 - **Ports and adapters.** The device contract lives in `server/packages/devices`. Private Apple
-  APIs (CoreSimulator, SimulatorKit, IndigoHID) live **only** in `native/mml-helper`,
-  never in TypeScript.
+  APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `native/mml-helper`,
+  never in TypeScript or the app.
 - **The wire contract is additive-only** within a protocol version. Every change to
   `server/packages/protocol`, or to the pairing messages (`apps/mac/Sources/LabSetup/PairMessages.swift`),
   updates `docs/PROTOCOL.md` in the same commit.
@@ -96,6 +99,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     logged, shown or written anywhere new. On the rig the app opens one port, the pairing listener,
     under the rules above, and only while pairing is open.
   - Builds and emulators run as the `_mml` standard user, never as the owner or root.
+  - For a real iPhone, `mml-iphone` takes the picture by UDP on your Mac's end of Apple's CoreDevice tunnel:
+    bound only to that private address, hearing only the phone, open only while its window is.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
     loopback. `adb` on your Mac, for a wireless phone, keeps its server on loopback: never `-a`. The one
     exception: that `adb` listens for mDNS (UDP 5353) on the local network to find the phone, and takes no
@@ -104,7 +109,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   - Signing keys live only in `_mml`'s keychain, are redacted from logs, and are never
     synced or committed.
   - Every privileged action (build, install, pair, unpair, secrets) is written to the
-    rig's audit log. A Wi-Fi phone never touches the rig, so pairing it and installing on it are not.
+    rig's audit log. A Wi-Fi phone or a real iPhone never touches
+    the rig, so pairing one and installing on it are not.
   - Memory is the device limit, enforced in `mmld` (warn past comfortable, refuse at the
     max), never by the viewer alone. `/v1/activity` names only mac-mobile-lab's own workloads.
 - **No personal details in logs or the repo.** The app's screens may show a Mac's name from
@@ -119,8 +125,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - Keep tests lean: one test per behaviour or refusal, in the file that already covers
   that area. No case matrices, no tests of what the type checker or a schema already
   proves, no test per helper. Merge assertions into an existing test before adding one.
-- **Real devices are being built** (`docs/PLAN.md`, 2026-12-23): an Android phone paired by QR code,
-  straight to the Mac you work on, then real iPhones. Don't propose `.ipa` or device signing.
+- **Real devices** (`docs/PLAN.md`, 2026-12-23): an Android phone paired by QR code and a real iPhone
+  paired in Device Hub, both straight to the Mac you work on. Don't propose `.ipa` or device signing.
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
 - Apple's system colours only, everywhere: no hue of our own (the user's call, 2026-12-23).
 - The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
@@ -134,6 +140,7 @@ make check    # tsc --noEmit in every workspace, biome check, then scripts/check
 make format   # biome check --write (markdown is excluded: Biome breaks skill frontmatter)
 make test     # bun test, in server/
 make helper   # release build of native/mml-helper, which mmld run by hand looks for
+make helper-test # its Swift tests: the iPhone stream's wire code and refusals
 make app      # the Mac app, as apps/mac/dist/mac-mobile-lab.app
 make app-test # its Swift tests; they start mmld on loopback, so run make setup first
 ```

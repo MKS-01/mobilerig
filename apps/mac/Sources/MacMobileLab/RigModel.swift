@@ -413,6 +413,11 @@ final class RigModel {
         guard let device = device(avd), device.state == .running else { return (false, "The device is not running") }
         let app = file.deletingPathExtension().lastPathComponent
         installs[avd] = Install(app: app)
+        if device.kind == .iphone {
+            defer { installs[avd] = nil }
+            installs[avd]?.words = "Installing"
+            return await phones.install(iPhoneApp: file, on: avd)
+        }
         if device.kind == .wifi {
             defer { installs[avd] = nil }
             do {

@@ -6,7 +6,7 @@
 
 <h3 align="center">Your mobile test devices, in one Mac app.</h3>
 
-<p align="center">Pair your Android phone by QR code. Run emulators and simulators on a spare Mac. Each one opens in its own window on yours.</p>
+<p align="center">Use your Android phone or iPhone from your Mac. Run emulators and simulators on a spare Mac. Each one opens in its own window.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-pre--alpha-0a0a0a?style=flat-square" alt="Pre-alpha">
@@ -32,13 +32,16 @@
 
 ## What it does
 
-mac-mobile-lab is a native app for the devices you test on. Your Android phone connects straight to
+mac-mobile-lab is a native app for the devices you test on. Your own phones connect straight to
 your Mac. Emulators and simulators take a lot of memory (a single iOS simulator can hold 8 to 12 GB),
 so they run on a second Mac, with the same app on it.
 
 - **Scan a QR code, use your phone.** An Android 11+ phone on the same Wi-Fi, with no USB cable and
   no spare Mac. Early: tried on one phone (a Galaxy S22); installing on it and the delay over Wi-Fi
   are not checked.
+- **Your iPhone, without Xcode in front.** An iPhone on iOS 27 paired in Apple's Device Hub shows in
+  the app: tap, swipe, type, take a screenshot and drop a signed `.app`. Early: the screen and
+  taps work on an iPhone 13 mini over Wi-Fi; typing, installing and the delay are not checked.
 - **A window for each device.** Tap, type, rotate, take screenshots and search the logs. Emulators
   and simulators get the real device's body where Xcode or the Android SDK on your Mac has it, and
   Android foldables fold. A phone on the spare Mac's USB shows up too. Early: a simulator boots from
@@ -61,6 +64,7 @@ so they run on a second Mac, with the same app on it.
 | For | You need |
 | --- | --- |
 | Your Android phone | One Apple silicon Mac on macOS 26 or later, with `adb` from Android Studio or `brew install android-platform-tools` |
+| Your iPhone (early) | One Apple silicon Mac on macOS 26 or later with Xcode 27, and iOS 27 on the iPhone |
 | Emulators, simulators and builds | A second Apple silicon Mac on macOS 26 or later and a Thunderbolt 4 (or newer) cable. For iOS simulators, Xcode on it |
 
 **1. Build the app** on the Mac you work on, then move it to Applications. This needs Xcode 26 or
@@ -72,10 +76,14 @@ make setup && make app              # builds apps/mac/dist/mac-mobile-lab.app
 ```
 
 **2. Pair your phone.** With no spare Mac, open the app and choose **Use this Mac with your phone**.
-If you have one, do step 3 first. Then press **Pair a phone**: the app shows a QR code.
+If you have one, do step 3 first. For an Android phone press **Pair Android**: the app shows a QR code.
 
 - On the phone, with Developer options on, open **Wireless debugging**.
 - Tap **Pair device with QR code** and scan it. The phone is listed, and opens in its own window.
+
+For an iPhone press **Pair iPhone**, which opens Device Hub. There press **+** and **Pair Nearby
+Device**, with both on the same Wi-Fi, and turn on **Developer Mode** on the iPhone (Settings › Privacy
+& Security). It is then listed in the app.
 
 **3. Add a spare Mac**, now or later. Put a copy of the app on it, for example with AirDrop. The app
 is not notarised, so the first time macOS blocks it: allow it under System Settings › Privacy &
@@ -126,7 +134,8 @@ The first build is slow, since Gradle downloads what the project needs.
 
 ## How it works
 
-The app on your Mac reaches your phone with `adb`, and a spare Mac, called **the rig**, through its
+The app on your Mac reaches an Android phone with `adb`, an iPhone with Apple's own `devicectl` and
+CoreDevice, and a spare Mac, called **the rig**, through its
 server there. Screens come back as video, and your taps and keys go the other way.
 
 The app is Swift (SwiftUI). The rig's server, `mmld`, is TypeScript on Bun, with a small Swift helper
@@ -139,8 +148,8 @@ that encodes the screens and drives the simulators. For a phone, the app downloa
 
 ## Security
 
-- **Your phone** pairs through Android's own Wireless debugging. Your Mac's `adb` takes commands from
-  your Mac only, and listens on the local network just to find the phone.
+- **Your phone** pairs through Android's own Wireless debugging or Apple's Device Hub. Your Mac's `adb`
+  takes commands from your Mac only, and listens on the local network just to find the phone.
 - **The two Macs** pair with someone at both keyboards. Everything between them is encrypted with
   pinned keys (mutual TLS 1.3), and the rig listens on the Thunderbolt link only.
 - **On the rig**, devices and builds run as a separate user with no admin rights, and device actions

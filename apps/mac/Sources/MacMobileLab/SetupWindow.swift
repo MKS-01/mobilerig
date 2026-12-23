@@ -65,12 +65,11 @@ struct SetupWindow: View {
         }
     }
 
-    /// An Android phone on Wi-Fi needs no rig. One can still be set up later, from Settings or the panel.
+    /// A phone this Mac reaches itself needs no rig. One can still be set up later, from Settings or the panel.
     private func useAlone() {
         UserDefaults.standard.removeObject(forKey: MacSetup.unfinished)
         Role.mac.save()
         openWindow(id: "all")
-        openWindow(id: "phone")
         dismissWindow(id: "setup")
     }
 }

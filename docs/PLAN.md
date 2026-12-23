@@ -3,6 +3,60 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-23 · Real iPhones, screen and input
+
+The user's call: build it now, on its own branch (`ios-real-device`). No cable if it can be helped, no memory
+taken on a Mac, Apple's own tools where they exist, and everything for mobile testing in one app, so someone
+with spare phones needs no device cloud. Built with no rig connected and no iPhone.
+
+**Tried the same day** on an iPhone 13 mini (iOS 27.2.1), paired in Device Hub, over Wi-Fi with no cable:
+CoreDevice 651.13.5 took the stream request, the first picture came after 0.7 s, then 21 a second at
+1080x2340 on a mostly still screen, and the input channel reported ready. No input was sent. The delay is not
+measured. The user then used it in the app: the picture shows and taps work.
+
+### Chosen while building, say if wrong
+
+- **The iPhone connects to the Mac you work on**, as the Android phone does. No rig is needed.
+- **Apple's tools first.** Pairing is Device Hub's (wireless with iOS 27); the list, install and launch are
+  `devicectl`'s. Only the live screen, touch and keys use private calls.
+- **CoreDevice from our own Swift, in a program of its own** (`mml-iphone`), against hand-written module
+  interfaces. No root, no entitlement: a plain signed-ad-hoc binary linked and called it here. Private Apple APIs
+  now live in two places, `SimBridge` and `mml-iphone`. It is separate from `mml-helper` so that the rig's copy
+  never links CoreDevice.
+- **The phone's H.264 is passed on as it is**, in the framing the app already reads: nothing is re-encoded or
+  queued. H.264 only, since the phone's HEVC is reported to break up in motion.
+- **A UDP socket on this Mac's end of the CoreDevice tunnel** takes the picture. It is bound only to a private
+  address on the tunnel, and hears only the phone's. This is new: until now the app opened no port on the Mac
+  you work on. The user's OK, 2026-12-23.
+- **Only an `.app` already signed for the phone is installed** (and opened). The app signs nothing, takes no
+  `.ipa`.
+- The list shows the phone's model, not the name its owner gave it.
+
+Not taken: our own tunnel to the phone (needs root); Apple's `CoreDeviceMediaStreamSupport` to draw the stream
+(reported to refuse other programs); `devicectl` screenshots as the screen (about one a second); QuickTime's
+capture (cable only); Device Hub as the screen (a second window, outside the app).
+
+Read for this: [tddworks/baguette](https://github.com/tddworks/baguette) (Apache-2.0) and
+[agrim0312/ios-remote-screen](https://github.com/agrim0312/ios-remote-screen) (MIT), credited in `NOTICE`.
+
+**Checked without a phone:** every private symbol links against CoreDevice 651.13.5; the helper refuses a phone
+CoreDevice does not list; the app, with no rig paired, lists a stand-in iPhone, shows a stand-in stream cut to
+the screen's size and sends touch and Home.
+
+**Not known:** whether typing, Home, Recent apps and installing work on a phone; what the stream does when the phone turns
+or locks (8 s of silence now ends it and starts again); the delay.
+
+**Not built:** landscape and rotate, an iPhone's logs, two fingers, iOS builds.
+
+**Done when,** on an iPhone with iOS 27, paired in Device Hub, with no rig:
+
+1. It is listed within seconds, over Wi-Fi with no cable.
+2. Its window shows its screen, live.
+3. A click taps, a drag swipes, typing types, Home and Recent apps work.
+4. Screenshot saves the screen at its own size.
+5. A dropped `.app` signed for it installs and opens.
+6. No identifier, address or owner's name of the phone is on a screen or in a log of ours.
+
 ## 2026-12-23 · What was missing from setup and the rig's panel
 
 The user's call: build what needs a rig first, the rest later. Built, tested in code and installed on both
@@ -86,7 +140,8 @@ browser viewer are removed (A6).
    - a second Mac on the cable needs its own address
 6. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
        native app**). The name goes first, before another rig is set up.
-7. [ ] Real devices, being built now (below): an Android phone by QR code, then real iPhones.
+7. [ ] Real devices: an Android phone by QR code, then real iPhones (top of this file). Both built; the iPhone's
+       screen and taps work on one.
 
 **Done the same day** (the user's call): `mmld --lan`, `packages/link` and Bonjour are removed, so `mmld` takes
 only Thunderbolt and loopback addresses. So is the TypeScript pairing (`packages/security`,

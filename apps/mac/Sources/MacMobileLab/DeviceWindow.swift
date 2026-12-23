@@ -43,7 +43,7 @@ struct DeviceWindow: View {
                 }
                 if isTargeted, model.device?.state == .running {
                     clip.fill(.black.opacity(0.6))
-                    DropHint(isIOS: model.isIOS)
+                    DropHint(isIOS: model.isIOS, handset: model.isIPhone ? model.handset : nil)
                 }
                 ScreenMessage(stream: stream, note: model.note, install: model.install, isLive: model.isLive)
             }
@@ -89,7 +89,7 @@ struct DeviceWindow: View {
         }
         .onDisappear { model.rig.windowClosed(model.avd) }
         // While there is no picture the rig's list says why.
-        .task(id: model.isLive) { if !model.isLive, !model.isWireless { await model.rig.watch() } }
+        .task(id: model.isLive) { if !model.isLive, !model.isOnThisMac { await model.rig.watch() } }
         .navigationTitle(model.name)
         .navigationSubtitle(subtitle)
         .toolbar {
@@ -112,8 +112,10 @@ struct DeviceWindow: View {
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
                 Group {
-                    Button("Rotate", systemImage: model.rotateSymbol) { model.rotate() }
-                        .help(model.isLandscape ? "Turn to portrait" : "Turn to landscape")
+                    if !model.isIPhone {
+                        Button("Rotate", systemImage: model.rotateSymbol) { model.rotate() }
+                            .help(model.isLandscape ? "Turn to portrait" : "Turn to landscape")
+                    }
                     if !model.postures.isEmpty {
                         Menu("Fold", systemImage: model.posture.symbol) { PosturePicker(model: model) }
                             .menuIndicator(.hidden)
@@ -127,7 +129,7 @@ struct DeviceWindow: View {
                     .disabled(!model.isLive)
             }
             // A narrow window has it in the Device menu.
-            if fitsTitle {
+            if fitsTitle, !model.isIPhone {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
                     Button("Logs", systemImage: "text.alignleft") { openWindow(id: "logs", value: model.avd) }
@@ -248,12 +250,14 @@ private struct BarMaterial: NSViewRepresentable {
 /// What letting go of the file does.
 private struct DropHint: View {
     let isIOS: Bool
+    /// "iPhone" or "iPad" for a real one.
+    let handset: String?
 
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: "square.and.arrow.down").font(.system(size: 34, weight: .light))
             Text("Drop to install").font(.headline)
-            Text(isIOS ? "A simulator .app or a .zip of one" : "An .apk").font(.subheadline).foregroundStyle(.secondary)
+            Text(handset.map { "An .app signed for this \($0)" } ?? (isIOS ? "A simulator .app or a .zip of one" : "An .apk")).font(.subheadline).foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
         .padding(12)
@@ -321,7 +325,9 @@ private struct EmptyScreen: View {
 
     var body: some View {
         Group {
-            if model.isWireless {
+            if model.isIPhone {
+                iPhone
+            } else if model.isOnThisMac {
                 wireless
             } else if let problem = model.rig.problem {
                 ContentUnavailableView {
@@ -360,6 +366,24 @@ private struct EmptyScreen: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .padding(12)
+    }
+
+    /// A real iPhone, which this Mac reaches itself.
+    @ViewBuilder private var iPhone: some View {
+        switch model.stream.status {
+        case .streaming: EmptyView()
+        case .connecting: ProgressView("Reaching the \(model.handset)")
+        case .waiting:
+            VStack(spacing: 12) {
+                ProgressView("Waiting for the first picture")
+                Text("Unlock the \(model.handset). The first time takes a minute.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+        case .lost(let reason):
+            ContentUnavailableView(
+                "No picture from the \(model.handset)", systemImage: "iphone.slash",
+                description: Text(reason ?? "Check that it is unlocked and near this Mac. This window keeps trying."))
+        }
     }
 
     /// A phone on Wi-Fi: the rig's troubles are not its troubles.

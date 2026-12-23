@@ -7,7 +7,7 @@ public enum Posture: String, Decodable, Sendable { case closed, half, open }
 public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public enum Platform: String, Decodable, Sendable { case android, ios }
     public enum State: String, Decodable, Sendable { case off, booting, running, stopping }
-    public enum Kind: String, Decodable, Sendable { case emulator, usb, simulator, wifi }
+    public enum Kind: String, Decodable, Sendable { case emulator, usb, simulator, wifi, iphone }
 
     public let avd: String
     public let name: String
@@ -22,13 +22,22 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public let postures: [Posture]?
 
     public var id: String { avd }
-    /// A real phone, on the rig's USB or this Mac's Wi-Fi: it is there or not, never started.
-    public var isPhone: Bool { kind == .usb || kind == .wifi }
+    /// A real phone, the rig's or this Mac's: it is there or not, never started.
+    public var isPhone: Bool { kind == .usb || isOnThisMac }
     /// A phone this Mac reaches itself; the rig knows nothing of it.
+    public var isOnThisMac: Bool { kind == .wifi || kind == .iphone }
+    /// An Android phone on this Mac's Wi-Fi.
     public init(phone id: String, name: String, api: Int?, isConnected: Bool = true) {
         (avd, self.name, platform, self.api, kind) = (id, name, .android, api, .wifi)
         state = isConnected ? .running : .off
         (os, detail, postures) = (nil, isConnected ? nil : "Disconnected", nil)
+    }
+
+    /// A real iPhone or iPad this Mac reaches itself.
+    public init(iPhone id: String, name: String, os: String?, problem: String? = nil) {
+        (avd, self.name, platform, api, kind) = (id, name, .ios, nil, .iphone)
+        (self.os, detail, postures) = (os, problem, nil)
+        state = problem == nil ? .running : .off
     }
 
     /// "iOS 27.0" or "API 36".

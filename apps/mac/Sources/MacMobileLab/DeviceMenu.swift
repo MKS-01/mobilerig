@@ -24,8 +24,10 @@ struct DeviceMenu: View {
             Button("Home", systemImage: "circle") { model?.send(.key("GoHome")) }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
             Button("Recent Apps", systemImage: "square") { model?.send(.key("AppSwitch")) }
-            Button("Rotate", systemImage: model?.rotateSymbol ?? "rotate.left") { model?.rotate() }
-                .keyboardShortcut(model?.isLandscape == true ? .rightArrow : .leftArrow)
+            if model?.isIPhone != true {
+                Button("Rotate", systemImage: model?.rotateSymbol ?? "rotate.left") { model?.rotate() }
+                    .keyboardShortcut(model?.isLandscape == true ? .rightArrow : .leftArrow)
+            }
             if let model, !model.postures.isEmpty {
                 Menu("Fold", systemImage: model.posture.symbol) { PosturePicker(model: model) }
             }
@@ -39,12 +41,12 @@ struct DeviceMenu: View {
             .disabled(model?.device?.state != .running || model?.install != nil)
         Button("Logs", systemImage: "text.alignleft") { if let model { openWindow(id: "logs", value: model.avd) } }
             .keyboardShortcut("l")
-            .disabled(model == nil)
+            .disabled(model == nil || model?.isIPhone == true)
         Divider()
-        if let model, model.isWireless {
+        if let model, model.isOnThisMac, !model.isIPhone {
             Button("Disconnect \(model.name)", systemImage: "wifi.slash") { Task { await model.rig.disconnect(model.avd) } }
                 .disabled(model.device?.state != .running)
-        } else {
+        } else if model?.isIPhone != true {
             Button("Stop \(model?.name ?? "Device")", systemImage: "stop.fill") {
                 if let model { Task { await model.rig.stop(model.avd) } }
             }
@@ -72,7 +74,8 @@ enum AppPicker {
     /// The app file the person chose for a device, or nil.
     static func file(for device: RigDevice) -> URL? {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = (device.platform == .ios ? ["app", "zip"] : ["apk"]).compactMap { UTType(filenameExtension: $0) }
+        let types = device.kind == .iphone ? ["app"] : device.platform == .ios ? ["app", "zip"] : ["apk"]
+        panel.allowedContentTypes = types.compactMap { UTType(filenameExtension: $0) }
         panel.message = "Choose an app to install on \(device.name)"
         panel.prompt = "Install"
         return panel.runModal() == .OK ? panel.url : nil

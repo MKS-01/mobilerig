@@ -17,7 +17,7 @@ struct AllDevicesView: View {
             case .status: "Status"
             case .activity: "Activity log"
             case .macs: "Macs"
-            case .phones: "Phones on Wi-Fi"
+            case .phones: "Phones"
             case .settings: "Settings"
             }
         }
@@ -90,8 +90,12 @@ struct AllDevicesView: View {
                 }
             }
             ToolbarItemGroup {
-                Button("Pair a phone", systemImage: "qrcode") { openWindow(id: "phone") }
-                    .help("Pair an Android phone over Wi-Fi")
+                Menu("Pair a phone", systemImage: "qrcode") {
+                    Button("Android, with a QR code", systemImage: "qrcode") { openWindow(id: "phone") }
+                    if DeviceHub.app != nil { Button("iPhone, in Device Hub", systemImage: "iphone", action: DeviceHub.open) }
+                }
+                .menuIndicator(.hidden)
+                .help("Pair a phone with this Mac")
                 Menu("Install an app", systemImage: "square.and.arrow.down") {
                     Section("Install an app file on") {
                         ForEach(takingApps) { device in Button(device.menuName) { install(on: device) } }
@@ -131,7 +135,7 @@ struct AllDevicesView: View {
 
     private func install(on device: RigDevice) {
         guard let file = AppPicker.file(for: device) else { return }
-        page = device.kind == .wifi ? .phones : .devices(.all)
+        page = device.isOnThisMac ? .phones : .devices(.all)
         Task {
             let outcome = await rig.install([file], on: device.avd)
             rig.say(outcome.ok ? "\(outcome.text) on \(device.name)" : outcome.text, about: device.avd, isGood: outcome.ok)
@@ -204,7 +208,7 @@ private struct Sidebar: View {
         List(selection: $page) {
             if rig.hasRig { rigDevices }
             Section(rig.hasRig ? "This Mac" : "Devices") {
-                item("Phones on Wi-Fi", "wifi", .green, .phones, count: rig.phones.phones.count)
+                item("Phones", "iphone.gen3", .blue, .phones, count: rig.phones.connected)
             }
             if rig.hasRig { rigPages }
             Section("App") { item("Settings", "gearshape", .secondary, .settings) }
