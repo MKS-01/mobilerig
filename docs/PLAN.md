@@ -72,6 +72,9 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 - Stream latency in Swift against Chrome, measured before the app is built on it.
 - What agents and scripts use once the CLI is gone. Candidate for later: an MCP server built with
   https://github.com/modelcontextprotocol/swift-sdk.
+- **A more meaningful name** (asked by the user, 2026-12-23; not picked). Recommended: Bench. Settle it before
+  a rig is first set up from the app, since the root script writes the name onto the rig (service label,
+  folders, sudo rule) and a later rename has to move them.
 
 ### Build plan (branch `native-mac-app`, proposed)
 
@@ -199,29 +202,21 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
   memory, which Macs are linked right now, and pausing the rig (boards 42, 44 and 45). "Boot your first device" is
   the last page of the setup window, not a card in the panel, and the panel has no "Add a project…" yet.
 - Found on the way: `mmld` needs `ffmpeg`, which `mml rig setup` never installs. The app installs it.
-- The design review's findings are handled. **The code and security review failed it** (2026-12-23, at `1b9e2f5`); the
-  message order, hashing, limits and refusals of pairing hold. Don't run setup on a rig before M1 to M8 are fixed.
-  Paths are in `apps/mac`; `LabSetup` and `MacMobileLab` are under `Sources`.
-  - M1: a failed or interrupted tools download can't be retried. Only `Rig/system.sh` restarts `tools.sh`, and
-    `isSystemReady()` takes any status as ready. Offer the script again, and never run two installers at once.
-  - M2: `RigTrust.key(for:)` picks an SSH key with a passphrase that isn't in the agent, so confirming always fails.
-    Skip a key that `ssh-keygen -y -P ''` can't open, and use the app's own.
-  - M3: `MacSetup.finish()` retries for ever when the rig is full or the Mac's name is taken, on a page with no way
-    out. Make those final, with Back, and a new name when the name is taken.
-  - M4: `RigPairing` ends after too many reconnects without an audit line, which `mml pair` writes. Until then the
-    "same rules" line in `CLAUDE.md` is not true. Needs a test.
-  - M5: `Shell.lastLine` lets `user@` through from SSH's errors. Needs a test.
-  - M6: `RigPairing.stop()` during `accept` says stopped while the Mac's key still goes in. Needs a test.
-  - M7: `Role.saved` only knows a rig called `rig-alpha`. Look for any pinned rig, and use its name.
-  - M8: the server's folder in `/Users/Shared` can be made first by any local account, whose file would then run as
-    `_mml`. The root script must make the folder, or better, use one outside `/Users/Shared`.
+- The design review's findings are handled. The code and security review failed it at `1b9e2f5` (M1 to M8).
+  **M1 to M8 are fixed** (2026-12-23), each refusal with a Swift test except M3's page, which was not rendered:
+  a failed or cut-short tools download is offered again and never runs twice; an SSH key locked with a
+  passphrase is passed over; a full rig ends setup with Back, and a taken name is swapped for a free one;
+  reconnect exhaustion is audited; SSH errors lose `user@`; stopping while a Mac is being let in says paired;
+  any pinned rig is found; and the server lives in `/Library/Application Support/mac-mobile-lab/server`, where
+  only root can create it. Nothing has run on the rig yet. Still open, with S1 to S5:
   - S1: after a relaunch the Mac loses the steps, since pinning already makes `Role.saved` say `.mac`.
   - S2: a finished rig falls back to the first pages when its cable or server is down at launch.
   - S3: setup replaces a server that also listens on the local network (`--lan`), which cuts off a Mac on Wi-Fi.
   - S4: FileVault, and Xcode's licence, first launch and iOS runtime, are neither checked nor mentioned.
   - S5: "Next: pair" can be pressed twice, and Return sends a code already marked wrong, which costs a try.
   - To decide: pairing a second Mac restarts `mmld`, which stops a running build. Warn first?
-- Next, in order: M1 to M8, then S1 to S5; the root script on the rig, twice, with the user there for the password; a
+  - Before several rigs (M4): a Mac has one name for all its rigs, so changing a taken one affects the others.
+- Next, in order: S1 to S5; the root script on the rig, twice, with the user there for the password; a
   new pairing from the app; a restart of the rig; a simulator under launchd. The app installed on the Mac has the
   code as reviewed.
 
@@ -252,6 +247,30 @@ To check in A1, since each could change the plan:
 - **Colours are slightly off, and the cause is on the rig:** ffmpeg encodes BT.601 and does not say so in
   the stream, and macOS assumes BT.709. The fix belongs in the encoder. Whether Chrome shows the same
   shift is not checked.
+
+### After the native app
+
+Asked for by the user (2026-12-23), to build once A1 to A6 are done.
+
+- **Add an Android phone over the network with a QR code** (the user's idea, 2026-12-23; design not agreed).
+  The user wants the phone to connect straight to the Mac they work on, not through the rig, with the app's
+  existing device list and windows. The app shows the code, and the phone scans it in Developer options ›
+  Wireless debugging (Android 11 or later). Recommended: a small `adb` and scrcpy client in Swift beside the
+  rig's stream, not a second `mmld` on the Mac, which would bring back Bun and a second process. To settle:
+  where `adb` comes from; `adb` listens on loopback only, and `CLAUDE.md`'s "no listening port" line for the
+  Mac app says so; a wireless phone's `adb` name holds its serial, so logs must mask it; the mirroring delay
+  over Wi-Fi, measured; whether it works with no rig paired. Android only; iPhones are the next item.
+- **Real iPhones, screen and input** (the user's call, 2026-12-23; supersedes "simulators only"). Possible since
+  iOS 27, as checked that day. Community projects get HEVC screen video and touch from a plugged-in iPhone through
+  CoreDevice (`screencaptureservice` or `displayservice`, and `hid.universalhidservice`), with Developer Mode and
+  the Xcode 27 disk image, and nothing installed or signed on the phone. iOS 26 and earlier refuse. These are
+  private APIs; buttons and typing are less proven than touch. `devicectl` in Xcode 27.1 installs, launches,
+  screenshots and records, but has no live stream or input. Not known: whether our own Swift can use Apple's
+  tunnel without root, which the libraries' own tunnel needs. Start with a spike on that, with one
+  iPhone on a cable: one frame and one tap, without root. The app connects to the phone from the Mac, as with
+  the Android QR code. Sources: [go-ios #849](https://github.com/danielpaulus/go-ios/pull/849),
+  [pymobiledevice3 recipes](https://github.com/doronz88/pymobiledevice3/blob/master/docs/guides/cli-recipes.md)
+  (GPL-3.0: read it, don't ship it).
 
 ## 2026-12-20 · Back, Home and Recents on the emulator
 
@@ -825,7 +844,7 @@ those numbers, and `lsimd`'s boot guard does the check. The fields stay on `/v1/
 - **M2 · builds:** lsim.toml recipes, rsync, warm Gradle, .apk/.aab, install and QR; a
   dev-server tunnel; the NitroUI sample running on the rig.
 - **M3 · iOS simulators:** the Swift helper for simulator frames and HID (built, 2026-12-18);
-  `xcodebuild` recipes follow builds. Real iOS devices are out of scope.
+  `xcodebuild` recipes follow builds. Real iPhones come after the native app (2026-12-23).
 - **M4 · reach:** LAN rigs, several rigs, MCP for agents, WebRTC,
   a React Native sample.
 

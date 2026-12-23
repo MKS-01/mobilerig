@@ -126,7 +126,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - Keep tests lean: one test per behaviour or refusal, in the file that already covers
   that area. No case matrices, no tests of what the type checker or a schema already
   proves, no test per helper. Merge assertions into an existing test before adding one.
-- **Real iOS devices are out of scope**: simulators only. Don't propose `.ipa` or device signing.
+- **Simulators only until the native app is complete.** Real iPhones (screen and input) come after it
+  (`docs/PLAN.md`, 2026-12-23). Don't propose `.ipa` or device signing.
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
 - Apple's system colours only, everywhere: no hue of our own (the user's call, 2026-12-23).
 - The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
