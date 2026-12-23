@@ -17,22 +17,30 @@ On the rig, launchd runs the app's copy of `mmld` as `_mml`. `mml` and the brows
 - [ ] The rig server after a restart of the rig.
 - [ ] An iOS simulator under launchd: it boots and stops (audit log); its picture is not confirmed.
 
-**Then, in this order (proposed):**
+**Then, in this order:**
 
-1. [ ] A1's latency readings, app against Chrome (criterion 6 below). Never measured.
-2. [ ] A2: a look with Reduce Transparency and Increase Contrast.
-3. [ ] A3: done when `samples/nitro-sample` builds and opens on a device from the app alone.
-4. [ ] Missing from setup and the rig's panel:
-   - pairing over the local network
+1. [ ] **A6: remove the older code, and `mml` from both Macs** (the user's call, 2026-12-23: this comes first).
+       Not yet possible, because the app does not do all of it:
+   - [ ] send a project's source to the rig. The app builds only the copy the rig already has; `mml build` is
+         the one way to send code.
+   - [ ] to decide: pairing over the local network is `mml` only. Build it in the app, or drop the option.
+   - [ ] to decide: what agents and scripts use instead (nothing yet).
+   - then delete `apps/cli`, `apps/viewer`, `packages/provision`, `packages/design-tokens` and `tests/e2e`, with
+     their docs and skills. `mmld` and the packages it imports stay in TypeScript.
+   - on each Mac remove the `mml` command. **Keep `~/.mml`**: it holds the keys the app pairs with.
+2. [ ] A1's latency readings, app against Chrome (criterion 6 below). Never measured, and the comparison needs
+       the viewer, so take them before it is deleted.
+3. [ ] A2: a look with Reduce Transparency and Increase Contrast.
+4. [ ] A3: done when `samples/nitro-sample` builds and opens on a device from the app alone.
+5. [ ] Missing from setup and the rig's panel:
    - the "rig is ready" notification
    - pause the rig
    - which of two Macs is linked now
    - "Boot your first device" as a card in the panel, and "Add a project…"
    - to decide: warn before pairing a second Mac, which restarts `mmld` and stops a running build
    - before several rigs: a Mac has one name for all of them
-5. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
+6. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
        native app**). The name goes first, before another rig is set up.
-6. [ ] A6: remove the CLI and the viewer, when the user says so. Decide first what agents and scripts use.
 7. [ ] After the native app: an Android phone by QR code, then real iPhones.
 
 **Small, any time:** colours are slightly off (BT.601 not declared in the stream); no test that the idle
