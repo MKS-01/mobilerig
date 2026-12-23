@@ -32,7 +32,7 @@ public struct PhonePairing: Sendable {
     /// don't announce themselves until Wireless debugging is switched off and on. Cancelling gives up.
     public func pair(
         adb: String, within limit: Duration = .seconds(120), every pause: Duration = .seconds(1),
-        paired: @Sendable (String) async -> Void = { _ in }
+        paired: @Sendable () async -> Void = {}
     ) async throws -> WirelessPhone {
         let deadline = ContinuousClock.now + limit
         guard let offer = try await Self.find(adb, name: name, type: "_adb-tls-pairing._tcp", until: deadline, every: pause) else {
@@ -44,7 +44,7 @@ public struct PhonePairing: Sendable {
             throw Problem.refused
         }
         let guid = String(found.1)
-        await paired(WirelessPhone.id(of: guid))
+        await paired()
         // adb may have connected by itself, under the name the phone announces.
         let devices = try await Shell.run(adb, ["devices"]).out
         if let serial = Self.serial(in: devices, of: guid) { return WirelessPhone(guid: guid, serial: serial) }

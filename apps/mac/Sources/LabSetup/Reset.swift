@@ -11,7 +11,8 @@ public enum Reset {
             "printf '%s\\n' \(Shell.quoted(RigDoor.auditLine("unpair", name, ok: ok))) >> \(folder)/audit.log"
         }
         // A line that can't be written stops nothing: a full disk must not keep a Mac let in.
-        return (["umask 077"] + names.map {
+        // The names go too: a Mac still paired says its own again.
+        return (["umask 077", "rm -f \(folder)/names.json"] + names.map {
             "if rm -f \(folder)/peers/\($0).crt; then \(line($0, ok: true)); else bad=1; \(line($0, ok: false)); fi"
         } + ["[ -z \"$bad\" ]"]).joined(separator: "; ")
     }

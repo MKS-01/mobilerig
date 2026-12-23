@@ -43,7 +43,8 @@ mac-mobile-lab moves them to a second Mac and shows each one in its own window o
 
 ## Get started
 
-You need two Apple silicon Macs on macOS 26 or later and a Thunderbolt 4 (or newer) cable. To build
+Emulators, simulators and builds need two Apple silicon Macs on macOS 26 or later and a Thunderbolt 4
+(or newer) cable. An Android phone on Wi-Fi needs only your Mac, with `adb`. To build
 the app you need Xcode 26 or later and [Bun](https://bun.sh). For iOS simulators, the spare Mac
 needs Xcode too.
 

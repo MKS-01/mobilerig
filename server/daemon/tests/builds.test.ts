@@ -107,6 +107,14 @@ test("builds run one at a time, keep their log and APK, and can be canceled whil
   expect(audit).toContain('"action":"build.start"');
   expect(audit).toContain('"action":"build.download"');
   expect(audit).toContain("sample #1 passed");
+
+  // Clearing takes the finished builds and their files, and their numbers are not used again.
+  expect((await call("/v1/builds/clear", { project: "sample" })).status).toBe(200);
+  expect(BuildList.parse(await (await call("/v1/builds")).json()).builds).toEqual([]);
+  expect((await call("/v1/builds/1/artifact")).status).toBe(404);
+  expect((await ask()).id).toBe(4);
+  await finished(4);
+  expect(readFileSync(auditPath, "utf8")).toContain('"action":"build.clear"');
 });
 
 test("refuses an unpaired Mac, a project that is a path, an unknown key and an oversized body", async () => {
@@ -123,6 +131,9 @@ test("refuses an unpaired Mac, a project that is a path, an unknown key and an o
   expect((await call("/v1/builds", { project: "sample", command: "id" })).status).toBe(400);
   expect((await call("/v1/builds", { project: "x".repeat(70_000) })).status).toBe(413);
   expect((await call("/v1/builds", { project: "other" })).status).toBe(409);
+  expect((await call("/v1/builds/clear", { project: ".." })).status).toBe(400);
+  const clearing = call("/v1/builds/clear", { project: "sample" }, ids.make("bravo"));
+  expect(await clearing.catch(() => null)).toBeNull();
 });
 
 test("logs name no other user, host or network address, but keep versions", () => {

@@ -120,6 +120,17 @@ also in the All devices toolbar, after the user found the grey text too small. *
 first page skips the rig; the panel and All devices then show only Wi-Fi phones, and a spare Mac can be set up
 later. Emulators, simulators and builds still need the rig.
 
+**Clearing history** (the user, 2026-12-23): a project's page deletes its finished builds from the rig
+(`POST /v1/builds/clear`, audited). The activity page's Clear only hides entries on that Mac: the audit log is
+the record of who did what, so no paired Mac can cut it.
+
+**Names and Settings** (the user, 2026-12-23): the app shows each Mac by its name in System Settings, or one
+typed in Settings. Callsigns stay the identity in certificates, the audit log and logs. Settings also clears the
+build history and the activity list.
+Layout A of three (one page, the Macs drawn with their names under them), on both Macs. Turned down: toolbar
+tabs (names a click away) and a page inside All devices (not where Macs keep settings). Each Mac sends the rig
+its System Settings name, so the rig's screen shows it too.
+
 **Chosen while building, say if wrong:** the `adb` already on the Mac is used and none is shipped; it works
 with no rig paired; `scrcpy-server` is fetched once into Application Support and checked against the rig's
 pinned SHA-256; the list shows every Wi-Fi phone `adb` has, also one paired by another tool; phones have

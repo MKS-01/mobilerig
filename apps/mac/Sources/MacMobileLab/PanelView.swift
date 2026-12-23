@@ -25,7 +25,9 @@ struct PanelView: View {
     @ViewBuilder private var alone: some View {
         HStack(spacing: 12) {
             Image(systemName: "laptopcomputer").font(.title3).frame(width: 24).accessibilityHidden(true)
-            Text("This Mac").font(.headline)
+            Text(rig.myTitle).font(.headline)
+            Spacer()
+            SettingsButton()
         }
         if let message = rig.message { MessageCard(rig: rig, message: message) }
         PhoneList(rig: rig, isInPanel: true)
@@ -57,7 +59,7 @@ struct PanelView: View {
             }
             .buttonBorderShape(.capsule)
         } else if rig.isAnswering == false {
-            Text("Check that \(rig.name) is awake and connected. This keeps trying.").foregroundStyle(.secondary)
+            Text("Check that \(rig.title) is awake and connected. This keeps trying.").foregroundStyle(.secondary)
             AllDevicesLink(rig: rig)
         } else if rig.isAnswering == true {
             Picker("Show", selection: $tab) {
@@ -86,13 +88,25 @@ struct PanelView: View {
         HStack(spacing: 12) {
             Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(rig.name).font(.headline)
+                Text(rig.title).font(.headline)
                 if rig.isAnswering == true, let link = rig.linkText {
                     Text(link).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
             Spacer()
             RigState(rig: rig).font(.subheadline)
+            SettingsButton()
+        }
+    }
+}
+
+struct SettingsButton: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        RowButton(symbol: "gearshape", label: "Settings") {
+            NSApp.activate()
+            openSettings()
         }
     }
 }

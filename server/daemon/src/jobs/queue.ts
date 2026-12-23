@@ -20,7 +20,14 @@ import {
   runStep,
   SHUTDOWN,
 } from "@mml/builds";
-import { Build, type BuildList, type BuildLog, type BuildReply, ProjectName } from "@mml/protocol";
+import {
+  type ActionReply,
+  Build,
+  type BuildList,
+  type BuildLog,
+  type BuildReply,
+  ProjectName,
+} from "@mml/protocol";
 import type { Audit } from "../audit/log.ts";
 
 export interface BuildOptions {
@@ -49,6 +56,8 @@ export interface BuildQueue {
   list(): BuildList;
   start(project: string, by?: string): BuildReply;
   cancel(id: number, by?: string): BuildReply;
+  /** Deletes a project's finished builds, with their output and APKs. */
+  clear(project: string, by?: string): ActionReply;
   log(id: number, from: number): BuildLog | null;
   /** The APK of a passed build. */
   artifact(id: number): { path: string; build: Build } | null;
@@ -123,6 +132,10 @@ export function buildQueue(o: BuildOptions): BuildQueue {
       builds.set(b.id, b);
     } catch {} // a half-written record is not a build
   }
+
+  // A cleared build's number is not given out again: the audit log still names it.
+  const lastFile = join(o.store, "last");
+  let last = existsSync(lastFile) ? Number(readFileSync(lastFile, "utf8")) || 0 : 0;
 
   const newest = () => [...builds.values()].sort((a, b) => b.id - a.id);
   const isDone = (b: Build) => b.status !== "queued" && b.status !== "running";
@@ -302,7 +315,9 @@ export function buildQueue(o: BuildOptions): BuildQueue {
       const same = waiting.find((b) => b.project === project);
       if (same) return { ok: true, text: `Already queued as #${same.id}.`, id: same.id };
       if (waiting.length >= MAX_WAITING) return { ok: false, text: "The build queue is full." };
-      const id = Math.max(0, ...builds.keys()) + 1;
+      const id = Math.max(last, ...builds.keys()) + 1;
+      last = id;
+      writeFileSync(lastFile, String(id));
       const b: Build = { id, project, status: "queued", queuedAt: Date.now() };
       if (by) b.by = by;
       rmSync(dir(id), { recursive: true, force: true });
@@ -336,6 +351,24 @@ export function buildQueue(o: BuildOptions): BuildQueue {
         prune();
       }
       return { ok: true, text: `Canceling #${id}.`, id };
+    },
+
+    clear(project, by) {
+      const done = [...builds.values()].filter((b) => b.project === project && isDone(b));
+      if (done.length === 0) return { ok: false, text: `No finished builds of ${project}.` };
+      for (const b of done) {
+        builds.delete(b.id);
+        logs.delete(b.id);
+        rmSync(dir(b.id), { recursive: true, force: true });
+      }
+      const count = `${done.length} build${done.length === 1 ? "" : "s"}`;
+      o.audit?.({
+        action: "build.clear",
+        target: `${project} (${count})`,
+        ok: true,
+        ...(by ? { by } : {}),
+      });
+      return { ok: true, text: `Cleared ${count} of ${project}.` };
     },
 
     log(id, from) {

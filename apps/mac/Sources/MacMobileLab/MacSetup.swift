@@ -284,8 +284,8 @@ struct MacSetupPages: View {
     private var ready: some View {
         let first = rig.off.first
         return message(
-            first == nil ? "\(model.rigName) is ready" : "Boot your first device",
-            first.map { "\(model.rigName) is ready. \($0.name) opens in its own window." } ?? "Its devices are in the menu bar and in the All devices window.",
+            first == nil ? "\(rig.title) is ready" : "Boot your first device",
+            first.map { "\(rig.title) is ready. \($0.name) opens in its own window." } ?? "Its devices are in the menu bar and in the All devices window.",
             "checkmark", .green
         ) {
             if first == nil { Spacer() }

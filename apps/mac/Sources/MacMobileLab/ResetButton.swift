@@ -6,6 +6,8 @@ import SwiftUI
 /// Back to the first page, on either Mac, after asking.
 struct ResetButton: View {
     let isRig: Bool
+    /// False on a Mac used on its own: there is no rig to leave.
+    var hasRig = true
     @State private var isWorking = false
 
     var body: some View {
@@ -30,6 +32,11 @@ struct ResetButton: View {
     }
 
     private func resetMac() async {
+        guard hasRig else {
+            let words = "The app forgets its settings and its list of phones. Your phones stay paired with this Mac."
+            if ask("Reset this Mac?", words) { startAgain() }
+            return
+        }
         let rig = RigModel.savedName
         let words = "\(rig) forgets this Mac, and this Mac forgets \(rig). The SSH key pairing added is removed from it. With no other Mac paired, devices and builds running there stop."
         guard ask("Reset this Mac?", words) else { return }

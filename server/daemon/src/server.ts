@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import {
   cpus,
@@ -93,6 +93,10 @@ export interface DaemonOptions {
   maxMacs?: number;
   /** Names of pinnedPeers, by index (callsigns such as "mac-bravo"). Also the names a Mac may sign its requests with. */
   peerNames?: readonly string[];
+  /** This Mac's name in System Settings, for /v1/rig. Never written to a log. */
+  computer?: string;
+  /** Where the paired Macs' own names are kept, for the two Macs' screens. Without it, in memory. */
+  namesFile?: string;
   /** What the stream shows, for /v1/rig: "emulator", "test-pattern". */
   source?: string;
   /** Newest-first audit entries, for /v1/rig. */
@@ -233,6 +237,34 @@ export function createDaemon(opts: DaemonOptions) {
     const from = req.headers.get("x-mml-from");
     return from && peerNames.has(from) ? from : null;
   };
+  // What each pinned Mac calls itself. Shown on screens, never written to a log.
+  const macNames = new Map<string, string>();
+  try {
+    if (opts.namesFile) {
+      for (const [peer, name] of Object.entries(JSON.parse(readFileSync(opts.namesFile, "utf8")))) {
+        if (peerNames.has(peer) && typeof name === "string") macNames.set(peer, name.slice(0, 64));
+      }
+    }
+  } catch {} // none yet, or half written: each Mac says it again
+  function noteName(req: Request) {
+    const peer = peerOf(req);
+    const said = req.headers.get("x-mml-computer");
+    if (!peer || !said) return;
+    let name: string;
+    try {
+      name = decodeURIComponent(said).replace(/\p{C}/gu, "").trim().slice(0, 64);
+    } catch {
+      return;
+    }
+    if (!name || macNames.get(peer) === name) return;
+    macNames.set(peer, name);
+    if (!opts.namesFile) return;
+    try {
+      writeFileSync(opts.namesFile, JSON.stringify(Object.fromEntries(macNames)), { mode: 0o600 });
+    } catch (e) {
+      console.error(`mmld: could not keep the Macs' names: ${(e as NodeJS.ErrnoException).code}`);
+    }
+  }
   const byOf = (req: Request) => {
     const by = peerOf(req);
     return by ? { by } : {};
@@ -720,6 +752,22 @@ export function createDaemon(opts: DaemonOptions) {
     return json(r, r.ok ? 200 : 409);
   }
 
+  /** The same body as a build: a project's name and nothing else. */
+  async function clearBuilds(req: Request) {
+    if (!opts.builds) return noBuilds();
+    const declared = Number(req.headers.get("content-length") ?? Number.NaN);
+    if (!Number.isInteger(declared)) {
+      return json({ ok: false, text: "Content-Length is required." }, 411);
+    }
+    if (declared > LIMITS.requestBodyBytes) {
+      return json({ ok: false, text: "Request too large." }, 413);
+    }
+    const body = BuildRequest.safeParse(await req.json().catch(() => null));
+    if (!body.success) return json({ ok: false, text: "bad build request" }, 400);
+    const r = opts.builds.clear(body.data.project, peerOf(req) ?? undefined);
+    return json(r, r.ok ? 200 : 409);
+  }
+
   async function installBuild(req: Request & { params: { id: string; avd: string } }) {
     const mgr = opts.devices?.manager;
     if (!opts.builds || !mgr) return noBuilds();
@@ -785,12 +833,13 @@ export function createDaemon(opts: DaemonOptions) {
   async function rigStatus(): Promise<RigStatus> {
     const names = opts.peerNames ?? [];
     const peers = await Promise.all(
-      opts.pinnedPeers.map(async (cert, i) => ({
-        name: /^[a-z][a-z0-9-]{0,31}$/.test(names[i] ?? "")
+      opts.pinnedPeers.map(async (cert, i) => {
+        const name = /^[a-z][a-z0-9-]{0,31}$/.test(names[i] ?? "")
           ? (names[i] as string)
-          : `peer-${i + 1}`,
-        key: await fingerprint(cert),
-      })),
+          : `peer-${i + 1}`;
+        const computer = macNames.get(name);
+        return { name, key: await fingerprint(cert), ...(computer ? { computer } : {}) };
+      }),
     );
     const total = totalmem();
     const [memory, emulators] = await Promise.all([
@@ -801,6 +850,7 @@ export function createDaemon(opts: DaemonOptions) {
       rig: opts.rig,
       version: opts.version,
       key: await fingerprint(opts.identity.cert),
+      ...(opts.computer ? { computer: opts.computer.slice(0, 64) } : {}),
       uptimeS: Math.floor((Date.now() - started) / 1000),
       source: (opts.source ?? "none").slice(0, 32),
       cpu: Math.min(1, Math.max(0, (loadavg()[0] ?? 0) / Math.max(1, cpus().length))),
@@ -825,7 +875,12 @@ export function createDaemon(opts: DaemonOptions) {
       maxRequestBodySize: LIMITS.installBytes,
       routes: {
         "/v1/hello": { GET: () => Response.json(hello) },
-        "/v1/rig": { GET: async () => json(await rigStatus()) },
+        "/v1/rig": {
+          GET: async (req: Request) => {
+            noteName(req);
+            return json(await rigStatus());
+          },
+        },
         "/v1/activity": { GET: async () => json(await activity()) },
         "/v1/devices": {
           GET: async () => {
@@ -852,6 +907,7 @@ export function createDaemon(opts: DaemonOptions) {
           GET: () => (opts.builds ? json(opts.builds.list()) : noBuilds()),
           POST: startBuild,
         },
+        "/v1/builds/clear": { POST: clearBuilds },
         "/v1/builds/:id/log": {
           GET: (req: Request & { params: { id: string } }) => {
             const from = Number(new URL(req.url).searchParams.get("from") ?? 0);

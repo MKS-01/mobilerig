@@ -115,6 +115,11 @@ public struct RigLink: Sendable {
         try await post("/v1/builds", body: JSONEncoder().encode(["project": project]))
     }
 
+    /// Deletes a project's finished builds on the rig.
+    public func clearBuilds(of project: String) async throws -> ActionReply {
+        try await post("/v1/builds/clear", body: JSONEncoder().encode(["project": project]))
+    }
+
     /// Installs a passed build on an Android device and opens it.
     public func install(build id: Int, on avd: String) async throws -> ActionReply {
         try await post("/v1/builds/\(id)/install/\(avd)", timeout: 240)
@@ -199,6 +204,10 @@ public struct RigLink: Sendable {
         var request = URLRequest(url: url.url!)
         // Names this Mac in the rig's audit log.
         request.setValue(callsign, forHTTPHeaderField: "x-mml-from")
+        // And for the screens at the rig, what System Settings calls it.
+        if url.path == "/v1/rig", let name = Host.current().localizedName?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            request.setValue(name, forHTTPHeaderField: "x-mml-computer")
+        }
         return request
     }
 

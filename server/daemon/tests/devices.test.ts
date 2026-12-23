@@ -65,6 +65,7 @@ const manager: DeviceManager = {
 let clock = 0;
 let idle = 30;
 const daemon = createDaemon({
+  computer: "Spare mini",
   idle: { minutes: () => idle, now: () => clock },
   bind: "127.0.0.1",
   port: 0,
@@ -153,6 +154,11 @@ test("install takes an APK only, onto a running device", async () => {
 test("rig status names machines by callsign and key only, with audited actions", async () => {
   const status = RigStatus.parse(await (await fetch(`${base}/rig`, { tls: tlsOpts })).json());
   expect(status.peers.map((p) => p.name)).toEqual(["primary"]);
+  expect(status.computer).toBe("Spare mini");
+  // A pinned Mac says its own name; control characters are dropped.
+  const headers = { "x-mml-from": "primary", "x-mml-computer": encodeURIComponent("Alpha\nBook") };
+  const named = await (await fetch(`${base}/rig`, { tls: tlsOpts, headers })).json();
+  expect(RigStatus.parse(named).peers[0]?.computer).toBe("AlphaBook");
   expect(status.activity.map((a) => a.action)).toContain("device.boot");
   expect(status.activity.find((a) => a.action === "install")?.target).toMatch(/^Pixel_8 \(/);
 });

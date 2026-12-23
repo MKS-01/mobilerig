@@ -69,13 +69,7 @@ struct MacMobileLabApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            Form {
-                Toggle("Show in the menu bar", isOn: $showsMenuBarIcon)
-                SetupButton()
-                ResetButton(isRig: savedRole == Role.rig.rawValue || savedRole == nil && openedPairing)
-            }
-                .padding(20)
-                .frame(width: 320)
+            SettingsView(rig: rig, thisRig: thisRig, isRig: savedRole == Role.rig.rawValue || savedRole == nil && openedPairing)
         }
     }
 
@@ -86,11 +80,6 @@ struct MacMobileLabApp: App {
         icon.accessibilityDescription = "mac-mobile-lab"
         return icon
     }()
-}
-
-private struct SetupButton: View {
-    @Environment(\.openWindow) private var openWindow
-    var body: some View { Button("Set up this Mac again…") { openWindow(id: "setup") }.buttonBorderShape(.capsule) }
 }
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {

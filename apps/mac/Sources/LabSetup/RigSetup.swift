@@ -280,6 +280,12 @@ public struct RigSetup: Sendable {
         return list.split(separator: "\n").filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }.filter(Pairing.isCallsign)
     }
 
+    /// What each paired Mac calls itself, by callsign, once it has told the server.
+    public static func macNames() async -> [String: String] {
+        let kept = (try? await Shell.script("\(RigTrust.asMml) cat \(RigTrust.rigHome)/names.json").out) ?? ""
+        return (try? JSONDecoder().decode([String: String].self, from: Data(kept.utf8))) ?? [:]
+    }
+
     public static func isServerUp() async -> Bool {
         (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
     }

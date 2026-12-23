@@ -11,6 +11,7 @@ struct ProjectPage: View {
     @State private var chosen: Int?
     @State private var lines: [String] = []
     @State private var note: String?
+    @State private var isAskingToClear = false
 
     private var builds: [RigBuilds.Build] { rig.builds.filter { $0.project == project } }
     private var shown: RigBuilds.Build? { builds.first { $0.id == chosen } ?? builds.first }
@@ -33,13 +34,17 @@ struct ProjectPage: View {
                             .buttonBorderShape(.capsule)
                             .help("With the folder on this Mac, Build sends your latest changes first")
                         }
+                        Button("Clear…") { isAskingToClear = true }
+                            .buttonBorderShape(.capsule)
+                            .disabled(!builds.contains { !$0.isGoing })
+                            .help("Delete the finished builds from \(rig.title)")
                         Button("Build") {
                             chosen = nil
                             Task { problem = await rig.build(project) }
                         }
                         .buttonBorderShape(.capsule)
                         .disabled(builds.contains(where: \.isGoing) || rig.sending != nil)
-                        .help(rig.folders[project] == nil ? "Build the copy \(rig.name) has" : "Send your latest changes to \(rig.name), then build them")
+                        .help(rig.folders[project] == nil ? "Build the copy \(rig.title) has" : "Send your latest changes to \(rig.title), then build them")
                     }
                     if let note { Text(note).foregroundStyle(.secondary) }
                     if let left = rig.leftOut[project] { Text(left).foregroundStyle(.secondary) }
@@ -55,13 +60,21 @@ struct ProjectPage: View {
             }
             .overlay {
                 if builds.isEmpty {
-                    ContentUnavailableView("Not built yet", systemImage: "shippingbox", description: Text("Its source is on \(rig.name)."))
+                    ContentUnavailableView("Not built yet", systemImage: "shippingbox", description: Text("Its source is on \(rig.title)."))
                 }
             }
             if let shown {
                 Divider()
                 BuildOutput(title: "Output of build \(shown.id)", lines: lines).frame(minHeight: 160, idealHeight: 280, maxHeight: 320)
             }
+        }
+        .confirmationDialog("Clear \(project)'s builds?", isPresented: $isAskingToClear) {
+            Button("Clear", role: .destructive) {
+                (chosen, note) = (nil, nil)
+                Task { problem = await rig.clearBuilds(of: project) }
+            }
+        } message: {
+            Text("The finished builds, their output and their .apk files are deleted from \(rig.title). Waiting and running ones stay.")
         }
         .task { await rig.watchBuilds() }
         .task(id: shown?.id) { await readLog() }

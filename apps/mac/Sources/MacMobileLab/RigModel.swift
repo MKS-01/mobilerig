@@ -17,6 +17,35 @@ final class RigModel {
 
     /// `open mac-mobile-lab.app --args -rig rig-bravo` picks another rig.
     private(set) var name = savedName
+    /// What System Settings calls the rig. The callsign stays its identity, in keys and logs.
+    private(set) var computer = UserDefaults.standard.string(forKey: "computer.\(savedName)")
+    var title: String { Self.typed(rigNickname) ?? computer ?? name }
+    /// Names typed in Settings, for this Mac's screen only; empty keeps the system's.
+    var rigNickname = UserDefaults.standard.string(forKey: "nickname.rig") ?? "" {
+        didSet { UserDefaults.standard.set(rigNickname, forKey: "nickname.rig") }
+    }
+    var nickname = UserDefaults.standard.string(forKey: "nickname") ?? "" {
+        didSet { UserDefaults.standard.set(nickname, forKey: "nickname") }
+    }
+    /// The newest activity entry at the last Clear, by the rig's clock. The rig's log itself is never cut.
+    var activityClearedUpTo = UserDefaults.standard.double(forKey: "activityClearedUpTo") {
+        didSet { UserDefaults.standard.set(activityClearedUpTo, forKey: "activityClearedUpTo") }
+    }
+
+    static func typed(_ name: String) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+    @ObservationIgnored private var hasAskedName = false
+
+    /// A Mac as the screen names it: this one by its own name, another by its callsign.
+    func title(of mac: String) -> String {
+        mac == callsign ? myTitle : mac
+    }
+    func title(of peer: RigStatus.Peer) -> String {
+        peer.name == callsign ? myTitle : peer.computer ?? peer.name
+    }
+    var myTitle: String { Self.typed(nickname) ?? Host.current().localizedName ?? "This Mac" }
     static var savedName: String {
         // One named at launch is meant, pinned or not.
         if let named = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] as? String { return named }
@@ -88,6 +117,7 @@ final class RigModel {
     func use(_ rig: String) {
         UserDefaults.standard.set(rig, forKey: "rig")
         (name, link, problem, isAnswering, hasRig) = (rig, nil, nil, nil, true)
+        (computer, hasAskedName) = (UserDefaults.standard.string(forKey: "computer.\(rig)"), false)
         poll()
     }
 
@@ -152,6 +182,11 @@ final class RigModel {
             self.activity = now
             self.reach = reach
             isAnswering = true
+            if !hasAskedName, let status = try? await link.status() {
+                hasAskedName = true
+                computer = status.computer
+                UserDefaults.standard.set(computer, forKey: "computer.\(name)")
+            }
             // Stopped from another Mac or the browser.
             for device in devices where device.state == .stopping { close[device.avd]?() }
             postures = postures.filter { device($0.key)?.state == .running }
@@ -191,7 +226,7 @@ final class RigModel {
         } catch let error as RigLink.Problem {
             message = Message(avd: avd, text: error.localizedDescription, asks: false)
         } catch {
-            message = Message(avd: avd, text: "\(name) is not answering.", asks: false)
+            message = Message(avd: avd, text: "\(title) is not answering.", asks: false)
         }
         await refresh()
         poll()
@@ -262,6 +297,29 @@ final class RigModel {
         if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
     }
 
+    /// Hides what is listed now; nil when done.
+    func clearActivity() async -> String? {
+        guard let status = try? await paired().status() else { return "\(title) is not answering." }
+        activityClearedUpTo = status.activity.compactMap { $0.time?.timeIntervalSince1970 }.max() ?? activityClearedUpTo
+        return nil
+    }
+
+    /// Every project's finished builds; nil when done.
+    func clearAllBuilds() async -> String? {
+        guard let now = try? await paired().builds() else { return "\(title) is not answering." }
+        for project in Set(now.builds.filter { !$0.isGoing }.map(\.project)).sorted() {
+            if let why = await clearBuilds(of: project) { return why }
+        }
+        return nil
+    }
+
+    /// Nil when they are gone, else why not.
+    func clearBuilds(of project: String) async -> String? {
+        guard let reply = try? await paired().clearBuilds(of: project) else { return "\(title) is not answering." }
+        if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
+        return reply.ok ? nil : reply.text
+    }
+
     /// Nil when it is queued, else why not. A project added here sends its latest changes first.
     func build(_ project: String) async -> String? {
         if let folder = folders[project] {
@@ -273,7 +331,7 @@ final class RigModel {
                 return error.localizedDescription
             }
         }
-        guard let reply = try? await paired().build(project) else { return "\(name) is not answering." }
+        guard let reply = try? await paired().build(project) else { return "\(title) is not answering." }
         if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
         return reply.ok ? nil : reply.text
     }
@@ -286,7 +344,7 @@ final class RigModel {
         installingBuild = build.id
         defer { installingBuild = nil }
         if device(avd)?.kind == .wifi { return await installOnPhone(build, on: avd) }
-        return (try? await paired().install(build: build.id, on: avd))?.text ?? "\(name) is not answering."
+        return (try? await paired().install(build: build.id, on: avd))?.text ?? "\(title) is not answering."
     }
 
     /// The rig can't reach a phone on this Mac's Wi-Fi: its build is brought here first.
@@ -299,7 +357,7 @@ final class RigModel {
             try? FileManager.default.removeItem(at: apk)
         }
         do { try await paired().download(build: build.id, to: apk) } catch {
-            return "The build did not get here from \(name)."
+            return "The build did not get here from \(title)."
         }
         installs[avd]?.words = "Installing"
         let outcome = await phones.install(apk, on: avd)
@@ -358,7 +416,7 @@ final class RigModel {
         } catch let problem as RigLink.Problem {
             return (false, problem.localizedDescription)
         } catch {
-            return (false, "\(app) did not get to \(name)")
+            return (false, "\(app) did not get to \(title)")
         }
     }
 

@@ -139,7 +139,7 @@ struct RigTab: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     TabHeading("Macs on this rig")
-                    ForEach(peers, id: \.name) { MacRow(name: $0.name, isThis: $0.name == rig.callsign) }
+                    ForEach(peers, id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) }
                 }
             }
         }

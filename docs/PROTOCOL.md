@@ -210,6 +210,7 @@ a command or a path. Android debug builds only.
 | `GET /v1/builds` | `{ projects, builds }`: the projects the rig holds (at most 32) and up to 30 builds, newest first | no |
 | `POST /v1/builds` `{ "project": "<name>" }` | Queues a build of the copy the rig has. `{ ok, text, id }`. A project already waiting keeps its place | `build.start`, then `build.end` |
 | `GET /v1/builds/:id/log?from=<n>` | `{ build, from, next, lines }`: at most 500 lines of 1000 characters, from line `n` | no |
+| `POST /v1/builds/clear` `{ "project": "<name>" }` | Deletes that project's finished builds, with their output and APKs; waiting and running ones stay. `{ ok, text }`, `409` when there is none. Build numbers are not reused | `build.clear` |
 | `POST /v1/builds/:id/cancel` | Cancels a waiting build, or stops the running one's process group (Gradle's daemon is not in it: it cancels its build, then exits after 10 idle minutes) | `build.cancel` |
 | `POST /v1/builds/:id/install/:avd` | Installs a passed build's APK on a running Android device and opens it | `build.install` |
 | `GET /v1/builds/:id/artifact` | A passed build's APK, for a phone the Mac reaches itself. `404` for any other build | `build.download` |
@@ -248,7 +249,7 @@ open. Nothing else polls it. `rig`, then:
 
 The rig's callsign, `version`, key fingerprint (`key`, SHA-256 as colon-separated hex),
 `uptimeS`, `source`, `cpu` (0–1, the 1-minute load average over all cores),
-`memUsedBytes`, `memTotalBytes`, `peers` (`{ name, key }`: callsign and fingerprint
+`memUsedBytes`, `memTotalBytes`, `computer` (optional: the rig's name in System Settings, for the screen only; never logged), `peers` (`{ name, key, computer? }`; `computer` is what that Mac calls itself, sent by it in `x-mml-computer`, percent-encoded, on `GET /v1/rig`, kept on the rig for the screens and never logged: callsign and fingerprint
 only), and `activity`: up to 50 audit entries `{ t, action, target, ok, by? }` (`by` is the pinned
 the Mac's callsign, absent on older entries), newest first.
 

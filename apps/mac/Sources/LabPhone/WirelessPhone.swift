@@ -82,12 +82,8 @@ public enum Adb {
         return try await withTaskCancellationHandler { try await asked.value } onCancel: { asked.cancel() }
     }
 
-    /// Drops adb's connection to a phone, which stays paired. Returns the address to come back by, if known.
-    public static func disconnect(_ phone: WirelessPhone, adb: String) async -> String? {
-        var address = phone.serial.contains("._adb") ? nil : phone.serial
-        if let end = phone.serial.range(of: "._adb-tls-connect._tcp"), let services = try? await ask(adb, ["mdns", "services"]) {
-            address = PhonePairing.address(in: services, name: String(phone.serial[..<end.lowerBound]), type: "_adb-tls-connect._tcp")
-        }
+    /// Drops adb's connection to a phone, which stays paired.
+    public static func disconnect(_ phone: WirelessPhone, adb: String) async {
         // adb can hold one phone twice, by its name and by its address.
         var serial: String? = phone.serial
         for _ in 0..<3 {
@@ -95,7 +91,6 @@ public enum Adb {
             _ = try? await ask(adb, ["disconnect", next])
             serial = (try? await phones(adb, known: [phone]))?.first { $0.id == phone.id }?.serial
         }
-        return address
     }
 
     /// Where a phone says it is now, by its id: the port changes when Wireless debugging is switched.

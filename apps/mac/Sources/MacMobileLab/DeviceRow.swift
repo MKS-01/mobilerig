@@ -49,6 +49,7 @@ struct DeviceRow: View {
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
             } else if device.kind == .wifi {
+                RowButton(symbol: "xmark", label: "Remove \(device.name) from the list") { rig.phones.forget(device.avd) }
                 RowButton(symbol: "wifi", label: "Connect \(device.name)") { Task { await rig.connect(device.avd) } }
             } else if !device.isPhone {
                 RowButton(symbol: "play.fill", label: "Boot \(device.name)") {

@@ -154,6 +154,8 @@ const server = createDaemon({
   idle: { minutes: idleMinutes },
   peerNames: peerFiles.map((f) => f.slice(0, -".crt".length)),
   rig: values.rig,
+  namesFile: join(values.home, "names.json"),
+  computer: Bun.spawnSync(["/usr/sbin/scutil", "--get", "ComputerName"]).stdout.toString().trim(),
   version: "0.0.0-m0",
   source: values.source,
   ...(values.source === "test-pattern"

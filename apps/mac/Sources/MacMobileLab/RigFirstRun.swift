@@ -26,6 +26,17 @@ final class RigFirstRun {
     var problem: String?
     var isAsking = false
     var macs: [String] = []
+    /// What each paired Mac calls itself.
+    var computers: [String: String] = [:]
+    /// Names typed in this Mac's Settings, for its own screen.
+    var nickname = UserDefaults.standard.string(forKey: "nickname") ?? "" {
+        didSet { UserDefaults.standard.set(nickname, forKey: "nickname") }
+    }
+    var macNicknames = UserDefaults.standard.dictionary(forKey: "nickname.macs") as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(macNicknames, forKey: "nickname.macs") }
+    }
+    var title: String { RigModel.typed(nickname) ?? Host.current().localizedName ?? Self.name }
+    func title(of mac: String) -> String { RigModel.typed(macNicknames[mac] ?? "") ?? computers[mac] ?? mac }
     var isServerUp = false
     var isCabled = true
     var typed = ""
@@ -88,6 +99,7 @@ final class RigFirstRun {
         if !system, problem == nil, case .failed(let why) = await RigSetup.toolsNow() { problem = "\(why). Press Allow to try again." }
         // Not before the password: every refused sudo goes into the system's log.
         (done, macs, isServerUp) = (now, system || isFinished ? await RigSetup.pairedMacs() : [], await up)
+        if system || isFinished { computers = await RigSetup.macNames() }
         isCabled = await Bridge.state().isConnected
         stats = await HostStats.now()
         if system { idleMinutes = await RigSetup.idleMinutes() }
@@ -236,10 +248,10 @@ struct RigSetupPages: View {
                     Button("Open pairing again") { Task { await model.openPairing() } }
                 }
             case .paired(let mac)?:
-                MessagePage(title: "Paired with \(mac)", words: "Now confirm on your Mac. Setup starts after that.", symbol: "checkmark", colour: .green) {
+                MessagePage(title: "Paired with \(model.title(of: mac))", words: "Now confirm on your Mac. Setup starts after that.", symbol: "checkmark", colour: .green) {
                     Button("Pair again") { Task { await model.openPairing() } }.help("If your Mac stopped before you confirmed")
                     Spacer()
-                    Text("Waiting for \(mac)").foregroundStyle(.secondary)
+                    Text("Waiting for \(model.title(of: mac))").foregroundStyle(.secondary)
                 }
                 .task {
                     while !Task.isCancelled {
@@ -368,7 +380,7 @@ private struct RigCode<Cancel: View>: View {
         let isWrong = refused != nil && refused == model.typed
         SetupPage(
             title: isWrong ? "That's not the code" : "Type the code from your Mac",
-            words: isWrong ? "Check the screen of your Mac and type it again." : "It is on the screen of \(mac)."
+            words: isWrong ? "Check the screen of your Mac and type it again." : "It is on the screen of \(model.title(of: mac))."
         ) {
             VStack(spacing: 18) {
                 CodeBoxes(code: model.typed, isTyping: isFocused, isWrong: isWrong)
@@ -406,7 +418,7 @@ struct RigHome: View {
     let model: RigFirstRun
 
     var body: some View {
-        SetupPage(title: RigFirstRun.name, words: "This Mac is the rig. It runs the devices and builds for your other Mac.", isCentred: false) {
+        SetupPage(title: model.title, words: "This Mac is the rig. It runs the devices and builds for your other Mac.", isCentred: false) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     RigFacts(model: model)
@@ -502,7 +514,7 @@ struct RigFacts: View {
             ForEach(model.macs, id: \.self) { mac in
                 Divider()
                 HStack(spacing: 12) {
-                    MacRow(name: mac, isThis: false)
+                    MacRow(name: model.title(of: mac), isThis: false)
                     // With two, a connection can't be put to a name.
                     if model.macs.count == 1, let connected = model.stats?.connected {
                         if connected > 0 {
@@ -566,12 +578,13 @@ struct RigPanel: View {
             HStack(spacing: 12) {
                 Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(RigFirstRun.name).font(.headline)
+                    Text(model.title).font(.headline)
                     Text(model.page == .working ? "Setting up · \(model.steps.place)" : "This Mac is the rig").font(.subheadline).foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
                 Spacer()
                 if model.page == .home { RigVerdict(isUp: model.isServerUp) }
+                SettingsButton()
             }
             switch model.page {
             case .home?: RigFacts(model: model, hasServer: false)

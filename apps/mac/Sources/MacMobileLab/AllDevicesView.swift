@@ -32,7 +32,7 @@ struct AllDevicesView: View {
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(rig: rig, page: $page)
+            Sidebar(rig: rig, page: Binding(get: { current }, set: { page = $0 }))
         } detail: {
             Group {
                 switch current {
@@ -54,7 +54,7 @@ struct AllDevicesView: View {
                         if let message = rig.message { MessageCard(rig: rig, message: message) }
                         PhoneList(rig: rig)
                     }
-                case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: $0.name, isThis: $0.name == rig.callsign) } }
+                case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) } }
                 }
             }
             // An empty page is only as wide as its scroll bar, and the message over it would be cut off.
@@ -62,7 +62,7 @@ struct AllDevicesView: View {
             .overlay { if current != .phones { RigTrouble(rig: rig) } }
         }
         .navigationTitle(current.title)
-        .navigationSubtitle(rig.hasRig ? [rig.name, rig.linkName].compactMap(\.self).joined(separator: " · ") : "This Mac")
+        .navigationSubtitle(rig.hasRig ? [rig.title, rig.linkName].compactMap(\.self).joined(separator: " · ") : "This Mac")
         .toolbar {
             // The subtitle says how it is linked; this only speaks up when it isn't.
             if rig.hasRig, rig.isAnswering != true { ToolbarItem { RigState(rig: rig).labelStyle(.titleAndIcon).padding(.horizontal, 8) } }
@@ -76,6 +76,7 @@ struct AllDevicesView: View {
                     .padding(.horizontal, 8)
                 }
             }
+            ToolbarItem { SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Names, history and reset") }
             ToolbarItemGroup {
                 Button("Pair a phone", systemImage: "qrcode") { openWindow(id: "phone") }
                     .help("Pair an Android phone over Wi-Fi")
@@ -89,7 +90,7 @@ struct AllDevicesView: View {
                 .disabled(takingApps.isEmpty)
                 if rig.hasRig {
                     Menu("Build", systemImage: "shippingbox") {
-                        Section("Build on \(rig.name)") {
+                        Section("Build on \(rig.title)") {
                             ForEach(rig.projects, id: \.self) { project in Button(project) { build(project) } }
                         }
                         Button("Add a Project…", systemImage: "folder.badge.plus") { addProject() }
@@ -257,7 +258,7 @@ private struct RigTrouble: View {
     var body: some View {
         if let problem = rig.problem {
             ContentUnavailableView {
-                Label("Can't connect to \(rig.name)", systemImage: "network.slash")
+                Label("Can't connect to \(rig.title)", systemImage: "network.slash")
             } description: {
                 Text(problem)
             } actions: {
@@ -266,7 +267,7 @@ private struct RigTrouble: View {
             .background(.background)
         } else if rig.isAnswering == false {
             ContentUnavailableView {
-                Label("\(rig.name) is not answering", systemImage: "network.slash")
+                Label("\(rig.title) is not answering", systemImage: "network.slash")
             } description: {
                 Text("Check that it is awake and connected. This window keeps trying.")
             } actions: {
@@ -275,7 +276,7 @@ private struct RigTrouble: View {
             }
             .background(.background)
         } else if rig.isAnswering == nil {
-            ProgressView("Reaching \(rig.name)")
+            ProgressView("Reaching \(rig.title)")
         }
     }
 }
@@ -353,9 +354,24 @@ private struct ActivityPage: View {
     let rig: RigModel
 
     var body: some View {
-        let events = rig.status?.activity ?? []
+        let all = rig.status?.activity ?? []
+        let events = all.filter { ($0.time?.timeIntervalSince1970 ?? .infinity) > rig.activityClearedUpTo }
         ScrollView {
             VStack(spacing: 0) {
+                if !all.isEmpty {
+                    HStack {
+                        if events.count < all.count {
+                            Text("Older entries are hidden on this Mac. \(rig.title) keeps its log.").foregroundStyle(.secondary)
+                            Button("Show all") { rig.activityClearedUpTo = 0 }.buttonBorderShape(.capsule)
+                        }
+                        Spacer()
+                        Button("Clear") { rig.activityClearedUpTo = all.compactMap { $0.time?.timeIntervalSince1970 }.max() ?? 0 }
+                            .buttonBorderShape(.capsule)
+                            .disabled(events.isEmpty)
+                            .help("Hide these entries on this Mac")
+                    }
+                    .padding(.bottom, 8)
+                }
                 ForEach(events.indices, id: \.self) { index in
                     if index > 0 { Divider() }
                     row(events[index])
@@ -380,7 +396,7 @@ private struct ActivityPage: View {
             Text(Self.words[event.action] ?? event.action).frame(width: 130, alignment: .leading)
             Text(target(of: event)).foregroundStyle(.secondary).truncationMode(.middle)
             Spacer(minLength: 8)
-            Text(event.by ?? "").foregroundStyle(.secondary)
+            Text(event.by.map(rig.title(of:)) ?? "").foregroundStyle(.secondary)
             Text(event.time.map(when) ?? "").foregroundStyle(.secondary).monospacedDigit().frame(width: 130, alignment: .trailing)
         }
         .lineLimit(1)
@@ -406,7 +422,7 @@ private struct ActivityPage: View {
         "app.stop": "Stop app", "app.clear": "Clear app data", "app.uninstall": "Uninstall app", "openUrl": "Open link",
         "rotate": "Rotate", "posture": "Fold", "build.start": "Build",
         "build.end": "Build ended", "build.cancel": "Stop build", "build.install": "Install build",
-        "build.download": "Copy build",
+        "build.download": "Copy build", "build.clear": "Clear builds",
         "pair": "Pair a Mac", "unpair": "Remove a Mac",
     ]
 }

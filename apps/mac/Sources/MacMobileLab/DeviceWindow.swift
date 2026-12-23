@@ -325,7 +325,7 @@ private struct EmptyScreen: View {
                 wireless
             } else if let problem = model.rig.problem {
                 ContentUnavailableView {
-                    Label("Can't connect to \(model.rig.name)", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
+                    Label("Can't connect to \(model.rig.title)", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
                 } description: {
                     Text(problem)
                 } actions: {
@@ -336,7 +336,7 @@ private struct EmptyScreen: View {
                 case .streaming:
                     EmptyView()
                 case .connecting:
-                    ProgressView("Reaching \(model.rig.name)")
+                    ProgressView("Reaching \(model.rig.title)")
                 case .waiting where model.stream.gaveUp:
                     ContentUnavailableView {
                         Label("No picture from \(model.name)", systemImage: "eye.slash")
@@ -351,7 +351,7 @@ private struct EmptyScreen: View {
                     notRunning
                 case .lost(let reason):
                     ContentUnavailableView(
-                        "\(model.rig.name) is not answering", systemImage: "network.slash",
+                        "\(model.rig.title) is not answering", systemImage: "network.slash",
                         description: Text(reason ?? "Check that it is awake and connected. This window keeps trying."))
                 }
             }
@@ -398,13 +398,13 @@ private struct EmptyScreen: View {
                 ContentUnavailableView {
                     Label("\(device.name) is off", systemImage: "power")
                 } description: {
-                    Text(device.detail ?? "It runs on \(model.rig.name).")
+                    Text(device.detail ?? "It runs on \(model.rig.title).")
                 } actions: {
                     if !device.isPhone { Button("Boot") { Task { await model.rig.start(model.avd) } } }
                 }
             }
         } else {
-            ProgressView("Asking \(model.rig.name)")
+            ProgressView("Asking \(model.rig.title)")
         }
     }
 }

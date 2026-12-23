@@ -84,7 +84,10 @@ public struct RigActivity: Decodable, Sendable, Equatable {
 
 /// `GET /v1/rig`: how busy the rig is, and which Macs are paired with it.
 public struct RigStatus: Decodable, Sendable, Equatable {
-    public struct Peer: Decodable, Sendable, Equatable { public let name: String }
+    public struct Peer: Decodable, Sendable, Equatable {
+        public let name: String
+        public let computer: String?
+    }
 
     /// One line of the rig's audit log.
     public struct Event: Decodable, Sendable, Equatable {
@@ -112,6 +115,8 @@ public struct RigStatus: Decodable, Sendable, Equatable {
     public let cpu: Double
     /// How long mmld has run, not the Mac.
     public let uptimeS: Int
+    /// The rig's name in System Settings; an older mmld does not say.
+    public let computer: String?
     public let peers: [Peer]
     /// Newest first.
     public let activity: [Event]

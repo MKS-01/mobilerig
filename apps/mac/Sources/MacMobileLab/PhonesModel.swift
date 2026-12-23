@@ -40,7 +40,6 @@ final class PhonesModel {
     /// All that adb has, so none is asked for its name twice.
     @ObservationIgnored private var seen: [WirelessPhone] = []
     /// Addresses to come back by, in memory only.
-    @ObservationIgnored private var addresses: [String: String] = [:]
 
     var devices: [RigDevice] {
         phones.map { RigDevice(phone: $0.id, name: $0.name, api: $0.api) }
@@ -88,22 +87,24 @@ final class PhonesModel {
         guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return }
         disconnected.append(Off(id: id, name: phone.name, api: phone.api))
         phones.removeAll { $0.id == id }
-        addresses[id] = await Adb.disconnect(phone, adb: adb)
+        await Adb.disconnect(phone, adb: adb)
     }
+
+    /// Takes a switched-off phone off the list; it stays paired, and shows again if it connects.
+    func forget(_ id: String) { disconnected.removeAll { $0.id == id } }
 
     /// Why it did not come back, or nil. Until it does, its row stays to try again.
     func connect(_ id: String) async -> String? {
-        guard let adb = Adb.find(), let row = disconnected.first(where: { $0.id == id }) else { return nil }
+        guard let row = disconnected.first(where: { $0.id == id }) else { return nil }
+        guard let adb = Adb.find() else { return "This Mac has no adb." }
         func isThere() async -> Bool { (try? await Adb.phones(adb, known: seen))?.contains { $0.id == id } == true }
         var back = await isThere()
-        // Where it says it is now first, then where it was.
-        for address in [await Adb.address(of: id, adb: adb), addresses[id]] where !back {
-            guard let address else { continue }
+        if !back, let address = await Adb.address(of: id, adb: adb) {
             await Adb.connect(address, adb: adb)
             back = await isThere()
         }
         guard back else { return "\(row.name) did not come back. Turn Wireless debugging off and on again on it." }
-        (disconnected, addresses[id]) = (disconnected.filter { $0.id != id }, nil)
+        forget(id)
         await refresh()
         poll()
         return nil
@@ -115,7 +116,9 @@ final class PhonesModel {
         let offer = PhonePairing()
         pairing = .waiting(offer.code)
         do {
-            let paired = try await offer.pair(adb: adb) { [weak self] id in await self?.tookTheCode(id) }
+            let paired = try await offer.pair(adb: adb) { [weak self] in await self?.tookTheCode() }
+            // Scanning a code is asking for it back.
+            forget(paired.id)
             want()
             await refresh()
             pairing = .done(paired.id)
@@ -127,11 +130,7 @@ final class PhonesModel {
         }
     }
 
-    /// Scanning a code is asking for it back, also when its connection then fails.
-    private func tookTheCode(_ id: String) {
-        disconnected.removeAll { $0.id == id }
-        pairing = .connecting
-    }
+    private func tookTheCode() { pairing = .connecting }
 
     func install(_ apk: URL, on id: String) async -> (ok: Bool, text: String) {
         guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }),

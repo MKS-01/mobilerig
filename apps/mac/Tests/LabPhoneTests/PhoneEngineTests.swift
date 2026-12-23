@@ -48,7 +48,7 @@ struct PhoneEngineTests {
         let installed = try await Adb.install(folder.appending(path: "a.apk"), on: phone, adb: adb)
         #expect(!installed.ok && installed.text == "Install failed: INSTALL_FAILED_OLDER_SDK")
 
-        _ = await Adb.disconnect(phone, adb: adb)
+        await Adb.disconnect(phone, adb: adb)
         #expect(try String(contentsOf: folder.appending(path: "disconnected"), encoding: .utf8).hasPrefix("adb-SERIAL-x."))
 
         // A package name ends up in the phone's shell: anything else stays here.

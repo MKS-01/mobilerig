@@ -258,6 +258,8 @@ export const RigStatus = z.strictObject({
   rig: Callsign,
   version: z.string().max(32),
   key: Fingerprint,
+  /** The rig's name in System Settings. For a paired Mac's screen only: logs keep the callsign. */
+  computer: z.string().max(64).optional(),
   uptimeS: z.number().int().nonnegative(),
   source: z.string().max(32),
   /** CPU busy as a fraction (0..1) of all cores, from the 1-minute load average. */
@@ -267,7 +269,12 @@ export const RigStatus = z.strictObject({
   /** Added in M0 step 5; absent from an older mmld. */
   memory: HostMemory.optional(),
   emulators: z.array(DeviceMemory).max(64).optional(),
-  peers: z.array(z.strictObject({ name: Callsign, key: Fingerprint })).max(32),
+  /** `computer` is what that Mac calls itself in System Settings, once it has said. For the screen only. */
+  peers: z
+    .array(
+      z.strictObject({ name: Callsign, key: Fingerprint, computer: z.string().max(64).optional() }),
+    )
+    .max(32),
   /** Newest first. */
   activity: z.array(AuditRecord).max(50),
 });

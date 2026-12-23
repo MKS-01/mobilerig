@@ -18,13 +18,15 @@ struct PhonePairingTests {
             adb-SERIAL-x\t_adb-tls-connect._tcp\t192.0.2.7:41000
             """, pair: "Successfully paired to 192.0.2.7:37000 [guid=adb-SERIAL-x]")
         // Told before it starts looking for the connection.
-        let phone = try await pairing.pair(adb: adb.path, every: .milliseconds(10)) { _ in
+        let phone = try await pairing.pair(adb: adb.path, every: .milliseconds(10)) {
             #expect(adb.arguments.last == "pair 192.0.2.7:37000")
         }
         #expect(phone.id.wholeMatch(of: /wifi-[0-9a-f]{8}/) != nil && !phone.id.contains("SERIAL"))
         #expect(phone.serial == "192.0.2.7:41000")
         #expect(adb.arguments == ["mdns services", "pair 192.0.2.7:37000", "devices", "mdns services", "connect 192.0.2.7:41000"])
         #expect(adb.input == "\(password)\n")
+        // Found again by its id alone, wherever it says it is now.
+        #expect(await Adb.address(of: phone.id, adb: adb.path) == "192.0.2.7:41000")
     }
 
     @Test func `a code nobody scans and a refused pairing fail without naming the phone`() async throws {
