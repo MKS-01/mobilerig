@@ -21,15 +21,16 @@
   <a href="#what-it-does">What it does</a> ·
   <a href="#your-own-phones">Your phones</a> ·
   <a href="#the-spare-mac">Spare Mac</a> ·
-  <a href="#the-toolbar">Toolbar</a> ·
   <a href="#get-started">Get started</a> ·
+  <a href="#build-on-the-spare-mac">Build</a> ·
+  <a href="#let-an-ai-agent-use-your-devices">Agents</a> ·
   <a href="#security">Security</a>
 </p>
 
 <p align="center">
-  <img src="docs/media/main.png" alt="The main window. A side list with All devices, Android, iOS, a project, Spare Mac and Settings; then the running emulator, your own iPhone and Android phone, and the simulators that are off.">
+  <img src="docs/media/poster.png" alt="Two Macs joined by a cable. Your Mac: the menu bar with the app's panel open, the main window with its toolbar listing every device, and a real iPhone 13 mini in its own window over Wi-Fi. Your spare Mac: its own menu bar and panel, with the linked Mac, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices. It runs the emulators, so your Mac keeps its memory.">
 </p>
-<p align="center"><sub>The pictures here are drawn from the app's code with sample data. They are not screenshots.</sub></p>
+<p align="center"><sub>A simplified drawing with sample data, not a screenshot.</sub></p>
 
 ## What it does
 
@@ -48,18 +49,14 @@ devices you already own in one app.
 
 No spare Mac needed. The phone connects straight to the Mac you work on.
 
-**Scan to pair.** The app shows a QR code, and an Android 11+ phone on the same Wi-Fi scans it.
+- **Pair once.** An Android 11+ phone on the same Wi-Fi scans a QR code in the app. An iPhone pairs in
+  Apple's Device Hub.
+- **Use the real device.** Each phone opens in its own window. Tap, swipe and type from your Mac, and
+  drop an app on the window to install it.
+- **Its buttons are at the top of the window**, when you point there: Home, Recent apps and Screenshot,
+  and on Android also Back and Rotate.
 
-<p align="center">
-  <img src="docs/media/pair.png" alt="The Pair a phone window shows a QR code with two steps, beside a phone whose camera frames the code.">
-</p>
-
-**Use the real device.** Tap, swipe and type on your phone from your Mac, take screenshots, and drop
-an app on its window to install it.
-
-<p align="center">
-  <img src="docs/media/phones.png" alt="An iPhone and an Android phone, each in its own window with its buttons above it, both showing the same sample app.">
-</p>
+What is checked so far:
 
 - **Android** (early): tried on one phone, a Galaxy S22. Installing on it and the delay over Wi-Fi
   are not checked.
@@ -70,10 +67,6 @@ an app on its window to install it.
 
 The app calls it **the rig**. The same app runs on it, sets it up and keeps watch over it.
 
-<p align="center">
-  <img src="docs/media/spare-mac.png" alt="The Spare Mac page: tabs for Status, Activity log and Macs, with memory, processor, temperature and up time.">
-</p>
-
 - **Emulators and simulators** open on your Mac, in the real device's body where Xcode or the Android
   SDK has it, and Android foldables fold. Early: a simulator boots from the app, but its picture is
   not confirmed on the current setup.
@@ -81,12 +74,6 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
 - **It looks after itself.** The menu bar shows memory and how many devices fit. Early, not tried on a
   real rig: idle devices shut down after 30 minutes (you choose), and you can pause it or stop every
   device at once.
-
-## The toolbar
-
-<p align="center">
-  <img src="docs/media/toolbar.png" alt="The main window toolbar: Pair a phone, Install an app, Ask AI, Build and Search. An Android window has Back, Home, Recent apps, Rotate, Screenshot and Logs. An iPhone window has Home, Recent apps and Screenshot.">
-</p>
 
 ## Get started
 

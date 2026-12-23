@@ -37,17 +37,20 @@ The README says why someone would use this, shows it, then gets them running (th
 
 1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line, badge row, nav row. No
    status note: the pre-alpha badge carries it.
-2. The main window, and one line saying the pictures are drawn from the code, not screenshots.
+2. **One picture, the poster**, and one line saying it is a simplified drawing, not a screenshot. No other
+   product picture anywhere: the user found one per section ruined the page (2026-12-24).
 3. **What it does**: the problem in two or three sentences, then up to five benefits, each a few
    bold words and a plain line.
-4. A picture-led section each for **your own phones** (QR pairing, their windows), **the spare Mac**
-   and **the toolbar**.
+4. A short section each for **your own phones** (pairing, their windows and buttons) and **the spare Mac**,
+   in words only.
 5. **Get started**: requirements, then three numbered steps. The only commands are the ones that build the app.
 6. **Build**, **agents**, then **How it works** (two sentences and the diagram).
 7. **Security** in a few bullets, **Contributing**, **License**.
 
-The pictures in `docs/media/` are the canvas's **Now** boards with sample data, without their board
-titles. When a screen changes, redraw its board and picture together.
+The poster, `docs/media/poster.png`, is the canvas's `LabHeroC` board at twice its size, with sample data: your Mac
+(menu bar with the app's panel open, main window, one real iPhone) joined to the spare Mac (its menu bar and panel). The
+user wants those parts always there, nothing overlapping and no emulator or simulator windows (2026-12-24). When a
+part changes, redraw the board and the picture together.
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number

@@ -3,6 +3,18 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · One poster in the README
+
+The user found the README with a picture in every section ruined, and wanted one picture at the top. Picked board
+**C** (`LabHeroC`, `docs/media/poster.png`): your Mac (its menu bar with the app's panel open, the main window with its
+toolbar, one real iPhone) joined by a cable to the spare Mac (its own menu bar and panel). The two headings say what
+other tools don't do: every phone in one app, and the emulators' memory on another Mac. The screens are simplified,
+and the README says so. The five section pictures are deleted, and the toolbar section with them.
+
+Turned down: **A**, the app as it is with every window open, and **B**, one landscape across every screen (C is A in
+B's look); on the way to C, overlapping windows and full device lists ("too messy", "too much stuff"), a bar naming
+every button, a version with no panel or menu bar, and emulator and simulator windows.
+
 ## 2026-12-24 · A short side list
 
 The user found the side list too long (ten rows in four groups) and wanted iPhone and iPad in one. Picked **A**
