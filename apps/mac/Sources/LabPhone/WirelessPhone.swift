@@ -73,9 +73,14 @@ public enum Adb {
 
     /// One hung phone must not stop the list: cancelling ends the tool.
     private static func ask(_ adb: String, _ arguments: [String]) async throws -> String {
-        let asked = Task { try await Shell.run(adb, arguments).out }
+        try await within(seconds: 10, adb, arguments).out
+    }
+
+    /// A phone that drops mid-command leaves adb waiting for good.
+    private static func within(seconds: Int, _ adb: String, _ arguments: [String]) async throws -> Shell.Result {
+        let asked = Task { try await Shell.run(adb, arguments) }
         let limit = Task {
-            try await Task.sleep(for: .seconds(10))
+            try await Task.sleep(for: .seconds(seconds))
             asked.cancel()
         }
         defer { limit.cancel() }
@@ -107,12 +112,17 @@ public enum Adb {
     public static func open(_ appId: String, on phone: WirelessPhone, adb: String) async -> Bool {
         guard appId.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil else { return false }
         let line = "monkey -p \(appId) -c android.intent.category.LAUNCHER 1"
-        return (try? await Shell.run(adb, ["-s", phone.serial, "shell", line]).ok) == true
+        return (try? await within(seconds: 20, adb, ["-s", phone.serial, "shell", line]).ok) == true
+    }
+
+    public static func setAppearance(isDark: Bool, on phone: WirelessPhone, adb: String) async -> Bool {
+        (try? await within(seconds: 20, adb, ["-s", phone.serial, "shell", "cmd uimode night \(isDark ? "yes" : "no")"]).ok) == true
     }
 
     /// Installs an .apk. Why not is said by adb's code only: the rest of its words can name the phone.
     public static func install(_ apk: URL, on phone: WirelessPhone, adb: String) async throws -> (ok: Bool, text: String) {
-        let result = try await Shell.run(adb, ["-s", phone.serial, "install", "-r", "-t", apk.path])
+        // Long enough for a large app over Wi-Fi.
+        let result = try await within(seconds: 600, adb, ["-s", phone.serial, "install", "-r", "-t", apk.path])
         if result.ok, result.out.contains("Success") { return (true, "Installed \(apk.deletingPathExtension().lastPathComponent)") }
         let code = (result.out + result.err).firstMatch(of: /Failure \[([A-Z0-9_]+)/).map { String($0.1) }
         return (false, "Install failed\(code.map { ": \($0)" } ?? "")")

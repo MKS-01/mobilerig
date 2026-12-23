@@ -91,6 +91,11 @@ struct AllDevicesView: View {
                     .padding(.horizontal, 8)
                 }
             }
+            // Words, not a button: no glass behind them.
+            ToolbarItem {
+                Text(AppVersion.short).font(.caption).foregroundStyle(.secondary).monospacedDigit().padding(.horizontal, 8).help(AppVersion.shown)
+            }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItemGroup {
                 if DeviceHub.app == nil {
                     Button("Pair an Android phone", systemImage: "qrcode") { openWindow(id: "phone") }
@@ -146,7 +151,10 @@ struct AllDevicesView: View {
             Text("That file says how the spare Mac builds the project. Your AI agent can write it. Check the commands, then add the folder again.")
         }
         .frame(minWidth: 760, minHeight: 420)
-        .onAppear { rig.showsPictures = true }
+        .onAppear {
+            rig.showsPictures = true
+            rig.agent.openWindow = { openWindow(id: "device", value: $0) }
+        }
         .onDisappear { rig.showsPictures = false }
         .task { await rig.watch() }
         // For the counts at the side; the pages about them ask more often.
@@ -240,10 +248,14 @@ private struct Sidebar: View {
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
         .safeAreaBar(edge: .bottom) {
-            if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity).padding(16) }
-            if !rig.hasRig {
-                Button("Set up a spare Mac…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).padding(16)
+            VStack(spacing: 12) {
+                if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity) }
+                if !rig.hasRig {
+                    Button("Set up a spare Mac…") { openWindow(id: "setup") }.buttonBorderShape(.capsule)
+                }
+                Text(AppVersion.short).font(.caption).foregroundStyle(.secondary).monospacedDigit().help(AppVersion.shown)
             }
+            .padding(16)
         }
     }
 

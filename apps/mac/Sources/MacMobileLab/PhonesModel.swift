@@ -88,7 +88,7 @@ final class PhonesModel {
         poll()
     }
 
-    private func refresh() async {
+    func refresh() async {
         async let android: Void = refreshAndroid()
         async let apple: Void = refreshIPhones()
         _ = await (android, apple)
@@ -177,6 +177,22 @@ final class PhonesModel {
             let outcome = try? await Adb.install(apk, on: phone, adb: adb)
         else { return (false, "The phone is not connected") }
         return outcome
+    }
+
+    func setAppearance(isDark: Bool, on id: String) async -> Bool {
+        if let phone = iPhones.first(where: { $0.id == id }), let tool = Devicectl.find() {
+            return (try? await Devicectl.setAppearance(isDark: isDark, on: phone, tool: tool)) == true
+        }
+        guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return false }
+        return await Adb.setAppearance(isDark: isDark, on: phone, adb: adb)
+    }
+
+    /// Opens an installed app, on either kind of phone.
+    func launch(_ appId: String, on id: String) async -> Bool {
+        if let phone = iPhones.first(where: { $0.id == id }), let tool = Devicectl.find() {
+            return (try? await Devicectl.launch(appId, on: phone, tool: tool)) == true
+        }
+        return await open(appId, on: id)
     }
 
     func open(_ appId: String, on id: String) async -> Bool {

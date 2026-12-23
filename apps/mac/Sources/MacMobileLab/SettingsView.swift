@@ -1,3 +1,4 @@
+import AppKit
 import LabSetup
 import LabStream
 import SwiftUI
@@ -21,6 +22,7 @@ struct SettingsView: View {
             macs.padding(.bottom, 20)
             Divider()
             if isRig { rigRows } else if rig.hasRig { historyRows }
+            if !isRig { agentRows }
             appRows
         }
         .padding(.horizontal, 28)
@@ -104,6 +106,43 @@ struct SettingsView: View {
         Divider()
         SettingRow(symbol: "xmark.octagon", colour: .red, title: "Kill all devices", detail: thisRig.killProblem ?? "Force quits emulators, simulators and builds") {
             Button(thisRig.isKilling ? "Killing…" : "Kill", role: .destructive) { Task { await thisRig.killDevices() } }.disabled(thisRig.isKilling)
+        }
+    }
+
+    @ViewBuilder private var agentRows: some View {
+        @Bindable var agent = rig.agent
+        SettingHeading("AI agents")
+        SettingRow(
+            symbol: "sparkles", colour: .secondary, title: "Let agents use your devices",
+            detail: agent.problem ?? (agent.isOn ? "Any program you run can use this while it is on" : "Screenshots, taps, typing and installs")
+        ) {
+            Toggle("Let agents use your devices", isOn: $agent.isOn).toggleStyle(.switch).labelsHidden()
+        }
+        if agent.isOn {
+            Divider()
+            SettingRow(symbol: "terminal", colour: .secondary, title: "Set up Claude Code", detail: "Run the command once in Terminal") {
+                Button("Copy Command") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(AgentAccess.setupCommand, forType: .string)
+                }
+            }
+        }
+        if !agent.recent.isEmpty {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(agent.recent) { entry in
+                        HStack(spacing: 12) {
+                            Text(entry.when, format: .dateTime.hour().minute().second()).monospacedDigit().foregroundStyle(.secondary)
+                            Text(entry.words).lineLimit(1)
+                            Spacer()
+                        }
+                        .font(.subheadline)
+                        .padding(.leading, 32)
+                        .frame(minHeight: 22)
+                    }
+                }
+            }
+            .frame(height: min(CGFloat(agent.recent.count) * 22, 154))
         }
     }
 

@@ -21,10 +21,19 @@ struct PanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if rig.agent.isOn {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles").accessibilityHidden(true)
+                    Text("Agents can control your devices").font(.subheadline)
+                    Spacer()
+                    Button("Turn Off") { rig.agent.isOn = false }.buttonBorderShape(.capsule)
+                }
+            }
             if rig.hasRig { withRig } else { alone }
         }
         .padding(16)
         .frame(width: 344)
+        .onAppear { rig.agent.openWindow = { openWindow(id: "device", value: $0) } }
         .task { await rig.watch() }
     }
 

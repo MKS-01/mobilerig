@@ -3,6 +3,61 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · AI agents use the devices, over MCP
+
+The user's call: any agent should be able to run, check and test on these devices, with more control than each
+platform's own tool gives. The app is that layer, through the Model Context Protocol. One set of tools covers
+both platforms, an agent taps a real iPhone with no signing and no helper app on the phone, the person watches
+it happen in the device's window, and it is off until switched on. Settles "what agents use once the CLI is
+gone". Not a new CLI.
+
+**Two levels** (the user's call the same day). A real phone is someone's own and gets less: see, tap, swipe,
+type, buttons, dark mode, open and install. An emulator or simulator gets rotate, logs, start and stop, but
+not yet dark mode or opening an app by name, which the rig has no message for. No
+level runs a build or a shell command: a build is a shell on the rig, and giving that to an agent needs its own
+decision.
+
+**Security** (the user's OK, 2026-12-24). The app listens on a Unix socket, never a network port, only while
+the switch is on. Its folder is 0700, the socket 0600, and the caller must be the same user. **Any program run
+by that user can use it while it is on.** Messages are size-limited and arguments checked strictly. Switching off
+stops waiting actions, typing and swipes (the finger lifts where it is); an install, launch, start or stop
+already sent still finishes. Each action on a device is listed (the last 100, until the app quits), never with the
+typed text. What the agent reads (screen, logs, phone models) goes to
+whatever service it runs on.
+
+**Chosen while building, say if wrong:** no helper program, since macOS's `nc -U` carries the messages
+(`claude mcp add --scope user mac-mobile-lab -- /usr/bin/nc -U <socket>`); the protocol by hand (about 80
+lines) in `LabAgent`, not `swift-sdk`, so the app keeps no outside packages; an agent's screen actions use the
+device's own window and open it if needed; an agent cannot confirm "more devices than are comfortable".
+
+**Checked, with no phone connected and no rig:** the socket's permissions; nothing listening with the switch
+off; Claude Code connects; devices are listed; a real iPhone is refused logs; unknown devices, tools and
+arguments are refused.
+
+**Not checked:** every action on a device, everything on the rig's devices, the Settings rows and menu banner on
+screen, and another user being refused (needs a second account).
+
+**A fresh review failed the first version** (same day), and it was fixed: a caller hanging up could end the
+app; switching off let the running action finish; non-ASCII typing dropped a rig device's stream; a closed
+window still answered "Done"; only five actions showed. Also: 32 connections instead of 4, one action at a
+time on each device, a second copy of the app leaves the socket alone, and adb installs, launches and dark
+mode have a time limit. A second review found two more, also fixed: a swipe cut off jumped to its end, and a
+hung install held its phone until the app was restarted.
+Switching off mid-action has no test (the app target has none), and was not tried on a device.
+
+**Not possible yet:** dark mode and opening an app on the rig's devices (no wire message; the agent can use the
+screen), an iPhone's logs and rotate, an element tree (screenshots only on a real iPhone).
+
+**Next, in order:** logs and crash reports from phones; performance (slow frames, memory, traces); more for
+emulators and simulators (element tree, wipe, permissions, location), which needs wire messages.
+
+**Done when:**
+
+1. Asked to open Settings on the iPhone and switch to dark mode, Claude Code does it and it is seen happening.
+2. The same kind of request works on an Android phone.
+3. On a rig: an agent starts an emulator, taps in it, reads its logs and shuts it down.
+4. Switching off refuses anything more, and ends typing or a swipe part way.
+
 ## 2026-12-24 · A prompt for writing mml.toml
 
 The user's call: AI help for a project, as a prompt to copy or a new session, on hand whenever it is needed. The
@@ -149,7 +204,7 @@ browser viewer are removed (A6).
      Thunderbolt. Supersedes the network half of **Two Macs on one rig** (2026-12-18). It leaves a second Mac
      with no address of its own: the app gives every Mac `10.0.0.2`, so two on the cable at once would clash
      (untried).
-   - nothing replaces `mml` for agents and scripts, for now.
+   - nothing replaces `mml` for agents and scripts, for now. Superseded for agents on 2026-12-24 (MCP).
 2. [ ] A1's latency readings (criterion 6 below). Never measured. The Chrome side of the comparison now needs a
        checkout of `55208f7`, the last commit with the viewer, on both Macs.
 3. [ ] A2: a look with Reduce Transparency and Increase Contrast.
@@ -324,8 +379,6 @@ reach no screen or log of ours; it works with no rig paired.
   the coloured rounds and the outline marks (not liked), and five other cut-outs (the user picked
   this one).
 - Stream latency in Swift against Chrome, measured before the app is built on it.
-- What agents and scripts use once the CLI is gone. Candidate for later: an MCP server built with
-  https://github.com/modelcontextprotocol/swift-sdk.
 - **A more meaningful name** (asked by the user, 2026-12-23; not picked). Recommended: Bench. Settle it before
   a rig is first set up from the app, since the root script writes the name onto the rig (service label,
   folders, sudo rule) and a later rename has to move them.

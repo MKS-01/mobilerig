@@ -47,7 +47,11 @@ final class DeviceModel {
             engine = StreamEngine(link: link, avd: avd, renderer: renderer)
         }
         self.engine = engine
-        defer { self.engine = nil }
+        rig.screens[avd] = self
+        defer {
+            self.engine = nil
+            if rig.screens[avd] === self { rig.screens[avd] = nil }
+        }
         async let streaming: Void = engine.run()
         async let logging: Void = follow(engine.logs)
         async let picturing: Void = sharePictures(of: engine)
@@ -111,6 +115,12 @@ final class DeviceModel {
     private func say(_ text: String, isError: Bool = false) {
         note = .init(id: (note?.id ?? 0) + 1, isError: isError, text: text)
     }
+
+    /// The picture on screen now, at its own size.
+    func picture() async -> CGImage? { await engine?.screenshot() }
+
+    /// Said over the screen, so the person sees who pressed.
+    func agentDid(_ words: String) { say(words) }
 
     /// An app on its way to the device, from here or from the list.
     var install: RigModel.Install? { rig.installs[avd] }

@@ -27,6 +27,9 @@ shell on that Mac**. These are the promises to break:
 - On the Mac you work on, the app opens no port on your network. The one port it opens is while a real iPhone's window is
   open: UDP on your Mac's end of Apple's own encrypted tunnel to that phone, hearing only the phone.
 - adb and emulator ports stay on the rig's loopback.
+- AI agents reach the app only through a Unix socket that only your user account can open, never a network
+  port, and only while you have switched it on. A real phone gets no logs, rotation, start or stop through
+  it, and no tool runs a build or a command.
 - Devices and builds run as a separate user, never as the owner or root.
 - Messages over the wire are checked for shape and size.
 - Logs and error messages don't carry personal details.
@@ -47,6 +50,11 @@ These are known, so no need to report them. A way to get further than described 
 - A real iPhone is paired and trusted by Apple's own tools (Device Hub, `devicectl`), which any
   program on your Mac can use too. Its screen and touch use private parts of Apple's CoreDevice,
   which an Xcode update can change. Nothing about it is written to the rig's audit log.
+- While agent access is on, any program running as you can use it: see your devices' screens, type, and
+  install apps. Settings lists the last 100 actions until you quit; nothing else keeps them, so it is not a
+  record to rely on afterwards.
+- A screen or log an agent reads can hold text meant to mislead it. The app marks log lines as data, but
+  cannot make an agent ignore them.
 - For an Android phone, the app downloads scrcpy-server from GitHub once and uses it only if its SHA-256
   matches the one in the source.
 

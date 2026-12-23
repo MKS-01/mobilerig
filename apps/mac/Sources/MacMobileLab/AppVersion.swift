@@ -8,6 +8,8 @@ enum AppVersion {
         else { return "Development build" }
         return "\(number), build \(build) (\(commit))"
     }
+    /// Where there is little room: "Version 0.1.0".
+    static var short: String { value("CFBundleShortVersionString").map { "Version \($0)" } ?? "Development build" }
     /// What a rig with this app's server reports.
     static var server: String? { value("MMLServer") }
 

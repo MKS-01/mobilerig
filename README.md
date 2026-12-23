@@ -21,6 +21,7 @@
   <a href="#what-it-does">What it does</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#build-on-the-spare-mac">Build</a> ·
+  <a href="#let-an-ai-agent-use-your-devices">Agents</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#security">Security</a>
 </p>
@@ -134,6 +135,22 @@ phone. Files git ignores stay on your Mac, and so do signing keys; Android's thr
 
 The first build is slow, since Gradle downloads what the project needs.
 
+## Let an AI agent use your devices
+
+Early: Claude Code connects and lists devices, but no action on a device has been tried yet.
+
+1. In the app's Settings, turn on **Let agents use your devices**.
+2. Press **Copy Command** and run it once in Terminal. For Claude Code it adds the app as an MCP server.
+3. Ask, for example, "open Settings on my iPhone and switch to dark mode". The device's window shows it.
+
+| Device | The agent can |
+| --- | --- |
+| Your phone | take screenshots, tap, swipe, type, press Home, open and install apps, switch dark mode |
+| Emulators and simulators | screenshots, tap, swipe, type, install, rotate, read logs, start and shut down. Dark mode and opening an app by name are not there yet |
+
+It cannot run a build or a command. Settings lists the last 100 actions until you quit the app. What the agent sees on a screen goes
+to the service that agent runs on.
+
 ## How it works
 
 The app on your Mac reaches an Android phone with `adb`, an iPhone with Apple's own `devicectl` and
@@ -156,6 +173,8 @@ that encodes the screens and drives the simulators. For a phone, the app downloa
   pinned keys (mutual TLS 1.3), and the rig listens on the Thunderbolt link only.
 - **On the rig**, devices and builds run as a separate user with no admin rights, and device actions
   and builds are logged. A build runs your project's own scripts, so build only code you trust.
+- **Agents** are off until you switch them on, and reach the app through a socket on your Mac, not the
+  network. While it is on, any program you run can use it.
 
 Found a flaw? [SECURITY.md](SECURITY.md) says how to report it privately, and what is already known.
 The details are in the [protocol](docs/PROTOCOL.md) and the [decision log](docs/PLAN.md).
