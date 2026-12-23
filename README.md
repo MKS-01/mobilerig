@@ -25,6 +25,11 @@
   <a href="#security">Security</a>
 </p>
 
+<p align="center">
+  <img src="docs/media/all-devices.png" alt="Design mockup of the All devices window: three running devices above a list of the ones that are off, each with its memory, and a meter showing room for one more.">
+  <br><sub>Design mockup, not a screenshot.</sub>
+</p>
+
 ## What it does
 
 mac-mobile-lab is a native app for the devices you test on. Your Android phone connects straight to
@@ -45,6 +50,11 @@ so they run on a second Mac, with the same app on it.
   and you can pause it or stop every device at once.
 - **Stays local.** No cloud and no account. Your phone talks to your Mac over Wi-Fi, and the two Macs
   talk over one Thunderbolt cable.
+
+<p align="center">
+  <img src="docs/media/device-windows.png" alt="Design mockup of a foldable's window closed, half open and open, with the Device menu and the menu bar panel.">
+  <br><sub>Design mockup: a foldable's window, the Device menu and the menu bar panel.</sub>
+</p>
 
 ## Get started
 
