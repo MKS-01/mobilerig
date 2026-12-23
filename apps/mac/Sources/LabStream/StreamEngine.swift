@@ -392,9 +392,11 @@ public actor StreamEngine: DeviceStream {
         return await Self.shrink(picture, to: height)
     }
 
-    @concurrent package static func shrink(_ picture: sending CVPixelBuffer, to height: Int) async -> CGImage? {
+    /// `showing` is the part from the top left that is the screen, for a picture that is padded.
+    @concurrent package static func shrink(_ picture: sending CVPixelBuffer, to height: Int, showing size: CGSize? = nil) async -> CGImage? {
         var whole: CGImage?
         VTCreateCGImageFromCVPixelBuffer(picture, options: nil, imageOut: &whole)
+        if let size { whole = whole?.cropping(to: CGRect(origin: .zero, size: size)) }
         guard let whole, whole.height > 0 else { return nil }
         let size = CGSize(width: whole.width * height / whole.height, height: height)
         guard let context = CGContext(

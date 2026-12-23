@@ -15,7 +15,7 @@ reason). Never imply a skipped tier passed.
    adds its own refusal test.
    Keep the suite lean: a change adds at most one test per new behaviour or refusal,
    extending an existing test where one fits. No case matrices or helper-by-helper tests.
-3. **Swift:** `make helper` when `native/` changed, then `make test` again: the encoder's test is skipped
+3. **Swift:** `make helper` and `make helper-test` when `native/` changed, then `make test` again: the encoder's test is skipped
    without a build. `make app-test` and `make app` when `apps/mac`
    changed (pairing included), or when the protocol or `mmld` did: the app has its own copy of the message shapes and
    its own refusal tests for the pinned link. A change to how the app looks also needs

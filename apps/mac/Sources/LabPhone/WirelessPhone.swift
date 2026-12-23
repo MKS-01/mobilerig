@@ -113,7 +113,7 @@ public enum Adb {
     /// Installs an .apk. Why not is said by adb's code only: the rest of its words can name the phone.
     public static func install(_ apk: URL, on phone: WirelessPhone, adb: String) async throws -> (ok: Bool, text: String) {
         let result = try await Shell.run(adb, ["-s", phone.serial, "install", "-r", "-t", apk.path])
-        if result.ok, result.out.contains("Success") { return (true, "Installed on \(phone.name)") }
+        if result.ok, result.out.contains("Success") { return (true, "Installed \(apk.deletingPathExtension().lastPathComponent)") }
         let code = (result.out + result.err).firstMatch(of: /Failure \[([A-Z0-9_]+)/).map { String($0.1) }
         return (false, "Install failed\(code.map { ": \($0)" } ?? "")")
     }

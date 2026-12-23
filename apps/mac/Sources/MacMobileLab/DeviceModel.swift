@@ -19,10 +19,13 @@ final class DeviceModel {
     }
 
     var device: RigDevice? { rig.device(avd) }
-    var name: String { device?.name ?? (isWireless ? "Phone" : "Device") }
-    var isIOS: Bool { device?.platform == .ios }
+    var name: String { device?.name ?? (isIPhone ? "iPhone" : isOnThisMac ? "Phone" : "Device") }
+    var isIOS: Bool { device?.platform == .ios || isIPhone }
+    /// A real iPhone. Turning it, and reading its logs, are not built.
+    var isIPhone: Bool { avd.hasPrefix("iphone-") }
+    var handset: String { name.hasPrefix("iPad") ? "iPad" : "iPhone" }
     /// A phone this Mac streams from itself. Known by its id, so it holds also while the phone is away.
-    var isWireless: Bool { avd.hasPrefix("wifi-") }
+    var isOnThisMac: Bool { isIPhone || avd.hasPrefix("wifi-") }
 
     var isLive: Bool { stream.status == .streaming }
     var canDrive: Bool { isLive && stream.mayDrive }
@@ -32,7 +35,10 @@ final class DeviceModel {
         // Handed over: from here only the engine's queue touches it, which AVFoundation allows.
         nonisolated(unsafe) let renderer = renderer
         let engine: any DeviceStream
-        if isWireless {
+        if isIPhone {
+            guard let tool = Devicectl.find(), let helper = IPhoneEngine.bundled else { return }
+            engine = IPhoneEngine(id: avd, devicectl: tool, helper: helper, renderer: renderer)
+        } else if isOnThisMac {
             guard let adb = Adb.find() else { return }
             engine = PhoneEngine(id: avd, adb: adb, renderer: renderer)
         } else {
@@ -77,7 +83,7 @@ final class DeviceModel {
 
     var isLandscape: Bool { stream.pictureSize.width > stream.pictureSize.height }
 
-    func rotate() { send(.rotate(isLandscape ? .portrait : .landscape)) }
+    func rotate() { if !isIPhone { send(.rotate(isLandscape ? .portrait : .landscape)) } }
 
     /// The way the body turns next: its top goes to the left, then back up.
     var rotateSymbol: String { isLandscape ? "rotate.right" : "rotate.left" }

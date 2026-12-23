@@ -22,6 +22,14 @@ APP="dist/mac-mobile-lab.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/MacMobileLab" "$APP/Contents/MacOS/"
+# The real iPhone's screen, run on this Mac only: the rig does not get it.
+# It is built only with Xcode 27; without it the app lists no iPhone.
+IPHONE="$(swift build -c release --package-path ../../native/mml-helper --show-bin-path)/mml-iphone"
+if [ -x "$IPHONE" ]; then
+  cp "$IPHONE" "$APP/Contents/MacOS/"
+  codesign --force --sign - "$APP/Contents/MacOS/mml-iphone"
+fi
+cp ../../LICENSE ../../NOTICE "$APP/Contents/Resources/"
 cp Info.plist "$APP/Contents/"
 ICONS=../../design/app-icon
 cp "$ICONS/MenuBarIcon.svg" "$APP/Contents/Resources/"

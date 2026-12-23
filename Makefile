@@ -1,4 +1,4 @@
-.PHONY: setup check format test helper app app-test
+.PHONY: setup check format test helper helper-test app app-test
 
 setup:
 	cd server && bun install
@@ -14,6 +14,9 @@ test:
 
 helper:
 	cd native/mml-helper && swift build -c release
+
+helper-test:
+	cd native/mml-helper && swift test
 
 # The native Mac app: apps/mac/dist/mac-mobile-lab.app, signed ad hoc.
 app:
