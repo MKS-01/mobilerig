@@ -26,10 +26,37 @@ public enum Reset {
             """
     }
 
-    /// The server reads its Macs when it starts, so a removed one is refused only once it has stopped.
-    /// pkill's 1 says it was not running; a refused sudo is caught by the first command.
-    private static let restart =
-        "\(RigTrust.asMml) true && { \(RigTrust.asMml) pkill -f \(Shell.quoted(RigSetup.server)); [ $? -le 1 ]; } && { \(RigTrust.asMml) pkill -f 'apps/daemon/src/index.ts'; [ $? -le 1 ]; }"
+    /// Run after the certificates are gone. With a Mac still paired, only the server starts again, to
+    /// forget the other. With none, all of `_mml`'s work stops: devices and builds outlive the server.
+    static func settleScript(asMml: String = RigTrust.asMml, peers: String = "\(RigTrust.rigHome)/peers") -> String {
+        // pkill's 1 says nothing was running; a refused sudo is caught by the first command.
+        let server = "\(asMml) pkill -f \(Shell.quoted(RigSetup.server)); [ $? -le 1 ] && { \(asMml) pkill -f 'apps/daemon/src/index.ts'; [ $? -le 1 ]; }"
+        let isPaired = Shell.quoted("ls \(peers)/*.crt >/dev/null 2>&1")
+        return "\(asMml) true && if \(asMml) sh -c \(isPaired); then \(server); else \(stopAllScript(asMml: asMml)); fi"
+    }
+
+    /// Ends all of `_mml`'s work, and fails if a device outlives it. launchd starts the server again.
+    static func stopAllScript(asMml: String = RigTrust.asMml, signal: String = "TERM") -> String {
+        let devices = "pgrep -u _mml -f 'qemu-system|launchd_sim' >/dev/null"
+        // An emulator takes a few seconds to save itself and go.
+        let wait = "i=0; while \(devices) && [ $i -lt 40 ]; do sleep 0.5; i=$((i+1)); done"
+        // A build may ignore TERM, so what is left a moment later is forced.
+        let force = signal == "KILL" ? "" : "sleep 1; \(asMml) pkill -9 -u _mml; sleep 1; "
+        let check = "! \(devices) || { echo 'A device is still running.' >&2; false; }"
+        return "\(asMml) pkill -\(signal) -u _mml; [ $? -le 1 ] && { \(wait); \(force)\(check); }"
+    }
+
+    /// pkill's 1 also means sudo refused, so that is asked first and fails the whole script.
+    static func killScript(asMml: String = RigTrust.asMml) -> String {
+        "\(asMml) true && { \(stopAllScript(asMml: asMml, signal: "KILL")); }"
+    }
+
+    /// The rig's kill switch: no saving and no asking.
+    public static func killDevices() async throws {
+        let result = try await Shell.script("cd /tmp && \(killScript())")
+        try? await RigDoor().audit("all", ok: result.ok, action: "device.stop")
+        guard result.ok else { throw Shell.Failure("Not everything stopped. \(Shell.lastLine(result.err))") }
+    }
 
     private static func unpair(_ names: [String]) -> String {
         "cd /tmp && \(RigTrust.asMml) sh -c \(Shell.quoted(unpairScript(RigTrust.rigHome, names: names)))"
@@ -57,10 +84,14 @@ public enum Reset {
         }
         let keys = (try? String(contentsOf: home.appending(path: ".ssh/authorized_keys"), encoding: .utf8)) ?? ""
         let names = Set(certificates + named(in: keys)).sorted()
-        // Restarted even with nothing to remove: an earlier try may have stopped short of it.
+        // Even with nothing to remove: an earlier try may have stopped short of this.
         if hasUser {
-            let result = try await Shell.script(names.isEmpty ? restart : "\(unpair(names)) && \(restart)")
-            guard result.ok else { throw Shell.Failure("The paired Macs could not be removed. \(Shell.lastLine(result.err))") }
+            if !names.isEmpty {
+                let removed = try await Shell.script(unpair(names))
+                guard removed.ok else { throw Shell.Failure("The paired Macs could not be removed. \(Shell.lastLine(removed.err))") }
+            }
+            let settled = try await Shell.script(settleScript())
+            guard settled.ok else { throw Shell.Failure("The reset did not finish. \(Shell.lastLine(settled.err))") }
         }
         let dropped = try await Shell.script(dropKeys(from: "\"$HOME/.ssh/authorized_keys\""))
         guard dropped.ok else { throw Shell.Failure("The Macs' keys could not be removed. \(Shell.lastLine(dropped.err))") }
@@ -77,7 +108,7 @@ public enum Reset {
         // A rig that never got its build user holds no certificate, only the key.
         let line = Shell.quoted(RigDoor.auditLine("unpair", name, ok: true))
         let noUser = "( umask 077; mkdir -p \"$HOME/.mml\" && printf '%s\\n' \(line) >> \"$HOME/.mml/pair-audit.log\" )"
-        let unpaired = "if id _mml >/dev/null 2>&1; then \(unpair([name])) && \(restart); else \(noUser); fi"
+        let unpaired = "if id _mml >/dev/null 2>&1; then \(unpair([name])) && \(settleScript()); else \(noUser); fi"
         let result = try await Shell.ssh(rig, "{ \(unpaired); } && { \(drop); }")
         guard result.ok else { throw Shell.Failure("\(rig) did not finish. \(Shell.lastLine(result.err))") }
         // Asked for real, on a connection of its own.

@@ -111,6 +111,22 @@ final class SetupTests {
         #expect(try await Shell.script(Reset.unpairScript(rigHome.path, names: ["mac-bravo"])).ok)
         #expect(try FileManager.default.contentsOfDirectory(atPath: peers.path) == ["mac-delta.crt"])
 
+        // Devices go only with the last Mac: another one may be using them.
+        let killed = home.appending(path: "killed")
+        let stubs = "pkill() { echo \"$*\" >> \(Shell.quoted(killed.path)); }; pgrep() { return 1; }; sleep() { :; };"
+        let settle = stubs + Reset.settleScript(asMml: "", peers: Shell.quoted(peers.path))
+        #expect(try await Shell.script(settle).ok)
+        #expect(try !read("killed").contains("-u _mml"))
+        try FileManager.default.removeItem(at: peers.appending(path: "mac-delta.crt"))
+        #expect(try await Shell.script(settle).ok)
+        #expect(try read("killed").contains("-u _mml"))
+        // A device that will not die is a failure, not a quiet reset.
+        #expect(try await Shell.script(stubs + "pgrep() { return 0; }; " + Reset.killScript(asMml: "")).ok == false)
+        #expect(try read("killed").contains("-KILL -u _mml"))
+        // Nor is a refused sudo, though pkill and sudo say it with the same 1.
+        #expect(try await Shell.script("refused() { return 1; }; " + stubs + Reset.killScript(asMml: "refused")).ok == false)
+        try "cert".write(to: peers.appending(path: "mac-delta.crt"), atomically: true, encoding: .utf8)
+
         let mine = "ssh-ed25519 \(String(repeating: "A", count: 68))", other = "ssh-ed25519 \(String(repeating: "B+/", count: 23))"
         let keys = "\(mine) mml-mac-bravo\n\(other) mml-mac-delta\n\(mine) added by hand\n"
         #expect(Reset.named(in: keys) == ["mac-bravo", "mac-delta"])

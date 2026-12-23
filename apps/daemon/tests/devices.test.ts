@@ -19,6 +19,9 @@ const uploads = join(dir, "uploads");
 const installed: string[] = [];
 
 const state: Record<string, Device["state"]> = { Pixel_8: "off" };
+// An install waits on this, so a test can hold one open.
+let gate = Promise.resolve();
+let installing = () => {};
 const manager: DeviceManager = {
   list: async () =>
     Object.entries(state).map(([avd, s]) => ({
@@ -53,11 +56,16 @@ const manager: DeviceManager = {
       : null,
   install: async (avd, path) => {
     installed.push(readFileSync(path, "latin1").slice(0, 2));
+    installing();
+    await gate;
     return { ok: true, text: `Installed on ${avd}.` };
   },
 };
 
+let clock = 0;
+let idle = 30;
 const daemon = createDaemon({
+  idle: { minutes: () => idle, now: () => clock },
   bind: "127.0.0.1",
   port: 0,
   identity: rig,
@@ -147,4 +155,38 @@ test("rig status names machines by callsign and key only, with audited actions",
   expect(status.peers.map((p) => p.name)).toEqual(["primary"]);
   expect(status.activity.map((a) => a.action)).toContain("device.boot");
   expect(status.activity.find((a) => a.action === "install")?.target).toMatch(/^Pixel_8 \(/);
+});
+
+test("an idle device is warned about, then shut down and audited, even when the time was just cut", async () => {
+  state.Pixel_8 = "running";
+  const after = async (minutes: number) => {
+    clock += minutes * 60_000;
+    await daemon.sweep();
+    return state.Pixel_8 as string;
+  };
+  await after(0);
+  // However long it takes, an install holds the timer.
+  const reached = new Promise<void>((resolve) => {
+    installing = resolve;
+  });
+  let finish = () => {};
+  gate = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const upload = post("Pixel_8/install", new Uint8Array([0x50, 0x4b, 3, 4]));
+  await reached;
+  expect(await after(60)).toBe("running");
+  expect(await after(5)).toBe("running");
+  finish();
+  await upload;
+  expect(await after(29)).toBe("running");
+  // Made shorter than it has already been idle: warned first, never stopped on the spot.
+  idle = 15;
+  expect(await after(0.5)).toBe("running");
+  expect(await after(1)).toBe("running");
+  expect(await after(1)).toBe("off");
+  expect(recentAudit(auditPath, 1)[0]).toMatchObject({
+    action: "device.stop",
+    target: "Pixel_8 (idle)",
+  });
 });

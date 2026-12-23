@@ -36,6 +36,9 @@ final class RigFirstRun {
     var servesNetwork = false
     var isFileVaultOn = false
     var stats: HostStats?
+    var idleMinutes = 30
+    private(set) var isKilling = false
+    private(set) var killProblem: String?
     /// Nil before it has been looked at.
     var xcode: RigSetup.Xcode?
 
@@ -87,6 +90,22 @@ final class RigFirstRun {
         (done, macs, isServerUp) = (now, system || isFinished ? await RigSetup.pairedMacs() : [], await up)
         isCabled = await Bridge.state().isConnected
         stats = await HostStats.now()
+        if system { idleMinutes = await RigSetup.idleMinutes() }
+    }
+
+    func killDevices() async {
+        guard !isKilling else { return }
+        isKilling = true
+        defer { isKilling = false }
+        killProblem = nil
+        do { try await Reset.killDevices() } catch { killProblem = error.localizedDescription }
+        stats = await HostStats.now()
+    }
+
+    func setIdle(_ minutes: Int) {
+        idleMinutes = minutes
+        // Not saved, the next look shows the old time again.
+        Task { try? await RigSetup.setIdleMinutes(minutes) }
     }
 
     /// Where a cancelled pairing goes back to.
@@ -401,6 +420,15 @@ struct RigHome: View {
         } buttons: {
             Button("Check every step again") { model.start(mayAsk: true) }.help("Also puts this app's copy of the rig server in place")
             Spacer()
+            Picker("Stop idle devices after", selection: Binding(get: { model.idleMinutes }, set: { model.setIdle($0) })) {
+                ForEach([15, 30, 60, 240], id: \.self) { minutes in
+                    Text(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))).tag(minutes)
+                }
+                Text("Never").tag(0)
+            }
+            .fixedSize()
+            .help("A device nobody taps, types on or installs to is shut down, to free this Mac's memory")
+            Spacer()
             ResetButton(isRig: true)
         }
     }
@@ -554,9 +582,23 @@ struct RigPanel: View {
                 }
             default: Text("Setup is not finished.").foregroundStyle(.secondary)
             }
-            Button(model.page == .home ? "Open" : "Show steps") {
-                openWindow(id: "setup")
-                NSApp.activate()
+            if let problem = model.killProblem {
+                Label(problem, systemImage: "exclamationmark.triangle").font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button(model.page == .home ? "Open" : "Show steps") {
+                    openWindow(id: "setup")
+                    NSApp.activate()
+                }
+                Spacer()
+                if model.page == .home {
+                    Button(model.isKilling ? "Killing…" : "Kill all devices", systemImage: "xmark.octagon", role: .destructive) {
+                        Task { await model.killDevices() }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(model.isKilling)
+                    .help("Force quits every emulator, simulator and build on this Mac, at once. The rig server starts again by itself.")
+                }
             }
             .buttonBorderShape(.capsule)
         }

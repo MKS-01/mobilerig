@@ -72,6 +72,8 @@ export interface DaemonOptions {
   };
   /** Device actions; each answers the asking viewer with a notice. Without it they are refused. */
   actions?: DeviceActions;
+  /** Shuts down devices nothing is done on. Minutes are asked for each time; 0 leaves them running. */
+  idle?: { minutes(): number; now?: () => number };
   /** Where privileged actions are recorded. */
   audit?: Audit;
   /** The build queue; without it the build routes answer 404. */
@@ -348,12 +350,92 @@ export function createDaemon(opts: DaemonOptions) {
     if (opts.devices) ws.send(JSON.stringify({ type: "device", avd }));
   }
 
+  // When each device was last used. One seen running for the first time counts from then.
+  const lastUsed = new Map<string, number>();
+  const warnedAt = new Map<string, number>();
+  const now = () => opts.idle?.now?.() ?? Date.now();
+  function used(avd: string | null | undefined) {
+    if (!avd) return;
+    lastUsed.set(avd, now());
+    warnedAt.delete(avd);
+  }
+
+  // Devices with an install under way: in use however long it takes.
+  const busy = new Map<string, number>();
+  async function inUse<T>(avd: string, work: () => Promise<T>): Promise<T> {
+    busy.set(avd, (busy.get(avd) ?? 0) + 1);
+    try {
+      return await work();
+    } finally {
+      const left = (busy.get(avd) ?? 1) - 1;
+      if (left > 0) busy.set(avd, left);
+      else busy.delete(avd);
+      used(avd);
+    }
+  }
+
+  let sweeping = false;
+  // The newest build whose leftovers have been ended.
+  let restedAt = 0;
+  /** Shuts down what has been left alone too long, to give the rig its memory back. */
+  async function sweep() {
+    const mgr = opts.devices?.manager;
+    const limit = (opts.idle?.minutes() ?? 0) * 60_000;
+    // Switched off and on again, every device starts afresh.
+    if (limit <= 0) return lastUsed.clear();
+    if (!mgr || sweeping) return;
+    sweeping = true;
+    try {
+      const builds = opts.builds?.list().builds ?? [];
+      const building = builds.some((b) => b.status === "queued" || b.status === "running");
+      // Gradle's daemons hold gigabytes long after the last build, however short it was.
+      const finishedAt = Math.max(0, ...builds.map((b) => b.finishedAt ?? 0));
+      if (!building && finishedAt > restedAt && now() - finishedAt >= limit) {
+        opts.builds?.rest();
+        restedAt = finishedAt;
+      }
+      // A real phone is never shut down.
+      const running = (await mgr.list()).filter((d) => d.state === "running" && d.kind !== "usb");
+      // One that stopped some other way starts afresh next time.
+      for (const avd of lastUsed.keys()) {
+        if (!running.some((d) => d.avd === avd)) lastUsed.delete(avd);
+      }
+      for (const { avd, name } of running) {
+        if (building || busy.has(avd) || !lastUsed.has(avd)) used(avd);
+        const left = limit - (now() - (lastUsed.get(avd) as number));
+        const warned = warnedAt.get(avd);
+        if (left > IDLE_WARNING_MS) {
+          warnedAt.delete(avd);
+        } else if (warned === undefined) {
+          warnedAt.set(avd, now());
+          const minutes = IDLE_WARNING_MS / 60_000;
+          const text = `${name} shuts down in ${minutes} min if nothing is done on it.`;
+          for (const ws of feeds.get(avd)?.viewers ?? []) say(ws, "info", text);
+        } else if (left <= 0 && now() - warned >= IDLE_WARNING_MS) {
+          // Counted from the warning too, so a time just made shorter still gives it in full.
+          lastUsed.delete(avd);
+          const watched = feeds.get(avd);
+          if (watched) {
+            const why = `${name} was shut down: nothing was done on it for ${limit / 60_000} min.`;
+            for (const ws of watched.viewers) say(ws, "info", why);
+            closeFeed(watched);
+          }
+          const r = await mgr.stop(avd);
+          opts.audit?.({ action: "device.stop", target: `${avd} (idle)`, ok: r.ok });
+        }
+      }
+    } finally {
+      sweeping = false;
+    }
+  }
+
   /** Puts a viewer on a feed and catches it up. */
   function watch(ws: ServerWebSocket<Viewer>, feed: Feed) {
     feed.viewers.add(ws);
     ws.data.feed = feed.avd ?? "";
     ws.data.needKey = true;
     if (feed.avd) lastAvd = feed.avd;
+    used(feed.avd);
     tellDevice(ws, feed.avd);
     for (const [i, bytes] of feed.gop.entries()) sendFrame(ws, i === 0, bytes);
     for (const text of logBatches(feed.history)) ws.send(text);
@@ -551,6 +633,7 @@ export function createDaemon(opts: DaemonOptions) {
           text: `${cap.running} running, ${cap.comfortable} is comfortable and ${cap.max} is the most. Booting ${device.name} leaves less than a build needs. Boot anyway?`,
         });
       }
+      used(avd);
       const r = await mgr.boot(avd);
       opts.audit?.({ action: "device.boot", target: avd, ok: r.ok, ...byOf(req) });
       return reply(r);
@@ -579,7 +662,7 @@ export function createDaemon(opts: DaemonOptions) {
       }
       return reply({ ok: true, text: `Showing ${device.name}.` });
     }
-    if (action === "install") return install(req, device);
+    if (action === "install") return inUse(avd, () => install(req, device));
     return json({ ok: false, text: "unknown action" }, 404);
   }
 
@@ -666,7 +749,7 @@ export function createDaemon(opts: DaemonOptions) {
     if (device.state !== "running") {
       return reply({ ok: false, text: `${device.name} is not running.` });
     }
-    const r = await mgr.install(avd, found.path);
+    const r = await inUse(avd, () => mgr.install(avd, found.path));
     opts.audit?.({
       action: "build.install",
       target: `${found.build.project} #${found.build.id} on ${avd}`,
@@ -819,9 +902,13 @@ export function createDaemon(opts: DaemonOptions) {
           if (m.type === "ping") ws.send(JSON.stringify({ type: "pong", id: m.id }));
           else if (m.type === "select") void show(ws, m.avd);
           else if (m.type === "touch") {
-            if (mayDrive(ws)) feedOf(ws)?.live.input?.touch(m.id, m.x, m.y, m.down);
+            if (!mayDrive(ws)) return;
+            used(feedOf(ws)?.avd);
+            feedOf(ws)?.live.input?.touch(m.id, m.x, m.y, m.down);
           } else if (m.type === "key") {
-            if (mayDrive(ws)) feedOf(ws)?.live.input?.key(m.key);
+            if (!mayDrive(ws)) return;
+            used(feedOf(ws)?.avd);
+            feedOf(ws)?.live.input?.key(m.key);
           } else if (
             m.type === "rotate" ||
             m.type === "posture" ||
@@ -843,6 +930,7 @@ export function createDaemon(opts: DaemonOptions) {
               );
               return;
             }
+            used(feedOf(ws)?.avd);
             const fold = actions.posture?.bind(actions);
             const [action, target, run] =
               m.type === "rotate"
@@ -902,6 +990,11 @@ export function createDaemon(opts: DaemonOptions) {
   }, 100);
   flush.unref(); // never what keeps the process alive
 
+  const idleCheck = setInterval(() => {
+    sweep().catch((e) => console.error(`mmld: idle check failed: ${(e as Error).message}`));
+  }, IDLE_CHECK_MS);
+  idleCheck.unref();
+
   const servers: Server<Viewer>[] = [];
   try {
     for (const bind of binds) servers.push(listen(bind));
@@ -915,7 +1008,10 @@ export function createDaemon(opts: DaemonOptions) {
     /** The first listener's port; with port 0 each listener gets its own, see `ports`. */
     port: servers[0]?.port ?? opts.port,
     ports: servers.map((s) => s.port ?? opts.port),
+    /** Run on a timer; tests call it with their own clock. */
+    sweep,
     stop: (force?: boolean) => {
+      clearInterval(idleCheck);
       clearInterval(flush);
       for (const s of servers) s.stop(force);
     },
@@ -925,6 +1021,9 @@ export function createDaemon(opts: DaemonOptions) {
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export const LOG_HISTORY = 500;
+const IDLE_CHECK_MS = 30_000;
+/** How long before a shutdown the Macs watching are told. */
+const IDLE_WARNING_MS = 2 * 60_000;
 /** Bun's longest idle limit, in seconds. */
 const INSTALL_TIMEOUT_S = 255;
 // Headroom under the control limit for the envelope and JSON escaping.

@@ -283,7 +283,8 @@ private struct ScreenMessage: View {
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.15), value: notice)
         .animation(.easeOut(duration: 0.15), value: install == nil)
-        .task(id: stream.notice?.id) { if isLive { await show(stream.notice) } }
+        // News still shows once the screen is gone: the rig says why it shut the device down.
+        .task(id: stream.notice?.id) { if isLive || stream.notice?.isError == false { await show(stream.notice) } }
         .task(id: note?.id) { await show(note) }
     }
 

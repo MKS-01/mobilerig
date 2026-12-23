@@ -37,6 +37,8 @@ const { values } = parseArgs({
     // Opt-in: listen on local-network addresses (Wi-Fi, Ethernet), not only Thunderbolt.
     lan: { type: "boolean", default: false },
     port: { type: "string", default: "7412" },
+    // A device nothing is done on is shut down after this long; 0 never. The rig's window overrides it.
+    "idle-minutes": { type: "string", default: "30" },
     home: { type: "string", default: join(homedir(), ".mml") },
     rig: { type: "string", default: "rig-alpha" },
     source: { type: "string", default: "test-pattern" },
@@ -64,6 +66,12 @@ const { values } = parseArgs({
 
 if (!values.bind?.length) {
   console.error("mmld: --bind <bridge address> is required (never a wildcard)");
+  process.exit(2);
+}
+
+// "30m" must not quietly mean never.
+if (!/^\d{1,4}$/.test(values["idle-minutes"])) {
+  console.error("mmld: --idle-minutes takes whole minutes, or 0 for never");
   process.exit(2);
 }
 
@@ -131,6 +139,15 @@ const builds = buildQueue({
     : {}),
 });
 
+// Read each time, so a change in the rig's window needs no restart.
+function idleMinutes(): number {
+  let chosen = "";
+  try {
+    chosen = readFileSync(join(values.home, "idle-minutes"), "utf8").trim();
+  } catch {}
+  return Number(/^\d{1,4}$/.test(chosen) ? chosen : values["idle-minutes"]) || 0;
+}
+
 const server = createDaemon({
   bind: values.bind,
   lan: values.lan,
@@ -141,6 +158,7 @@ const server = createDaemon({
   },
   pinnedPeers,
   maxMacs: Number(values["max-primaries"] ?? values["max-macs"]),
+  idle: { minutes: idleMinutes },
   peerNames: peerFiles.map((f) => f.slice(0, -".crt".length)),
   rig: values.rig,
   version: "0.0.0-m0",

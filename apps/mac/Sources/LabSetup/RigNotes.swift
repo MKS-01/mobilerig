@@ -6,6 +6,18 @@ extension RigSetup {
 
     private static let developer = "/Applications/Xcode.app/Contents/Developer"
 
+    /// Minutes before `mmld` shuts down a device nothing is done on; 0 never. The same default as its own.
+    public static func idleMinutes() async -> Int {
+        let chosen = try? await Shell.script("cd /tmp && \(RigTrust.asMml) cat \(RigTrust.rigHome)/idle-minutes").out
+        return chosen.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 30
+    }
+
+    public static func setIdleMinutes(_ minutes: Int) async throws {
+        let write = Shell.quoted("umask 077; echo \(minutes) > \(RigTrust.rigHome)/idle-minutes")
+        let result = try await Shell.script("cd /tmp && \(RigTrust.asMml) sh -c \(write)")
+        guard result.ok else { throw Shell.Failure("The time could not be saved. \(Shell.lastLine(result.err))") }
+    }
+
     public static func isFileVaultOn() async -> Bool {
         (try? await Shell.run("/usr/bin/fdesetup", ["status"]).out.contains("FileVault is On")) ?? false
     }

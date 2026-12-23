@@ -193,7 +193,7 @@ No body, except `install`. Every answer is `{ "ok": boolean, "text": string ≤ 
 | Action | Does | Audited |
 |---|---|---|
 | `boot` | Starts the emulator or simulator headless, as `_mml`; answers at once, `state` shows `booting` until it is up | `device.boot` |
-| `stop` | Stops it, also while it boots; if it was on the stream, the stream shows nothing. An emulator still up after 30 s is killed | `device.stop` |
+| `stop` | Stops it, also while it boots; if it was on the stream, the stream shows nothing. An emulator still up after 30 s is killed. The rig does the same on its own to an emulator or simulator nothing was done on for `--idle-minutes` (30; 0 never; the rig's window can change it), after a 2-minute warning, audited with the target `<id> (idle)` | `device.stop` |
 | `select` | The older way: shows a running device on every connected viewer, each getting a `device` message and a key frame. A viewer now chooses for itself with the stream's `select` message | no |
 | `install` | Body: one APK, or for iOS a zip holding one simulator `.app`. `Content-Length` required, at most 512 MiB, streamed to a private file, checked for the zip signature, installed with `adb install -r -t` or `simctl install`, then deleted | `install` |
 
@@ -308,7 +308,7 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 | `posture` | Mac → rig | `to`: `"closed"`, `"half"` or `"open"`. Foldables only; any other device answers with an error `notice`. Audited |
 | `openUrl` | Mac → rig | `url`: up to 2000 characters, a scheme then no whitespace, quotes, backslashes or backticks |
 | `app` | Mac → rig | `action`: `launch`, `stop`, `clear` or `uninstall`; `package`: an Android application id or iOS bundle id (≤ 128 chars; the device's adapter applies its platform's own rule). iOS refuses `clear` |
-| `notice` | rig → Mac | `level`: `info` or `error`; `text`: ≤ 500 characters. The answer to one `rotate`, `posture`, `openUrl` or `app`, sent to the viewer that asked; also sent to every viewer when the video source stops |
+| `notice` | rig → Mac | `level`: `info` or `error`; `text`: ≤ 500 characters. The answer to one `rotate`, `posture`, `openUrl` or `app`, sent to the viewer that asked; also sent to every viewer when the video source stops, and to a device's viewers before the rig shuts it down for being idle |
 | `select` | Mac → rig | `avd`: a running device to show on this connection only, or `null` for none. Others are unaffected. The answer is a `device` message; if the device is not running or can't open, a `notice` with the reason, and the viewer stays where it was |
 | `device` | rig → Mac | `avd`: the device this connection now shows, or `null`. Sent on connect (when the rig serves devices) and on every change |
 | `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Sent only when it changes (a connection may drive until told otherwise). A Mac on Thunderbolt drives a device before a Mac on the network does: while one is watching it, the others get `false`, and their `touch`, `key`, `rotate`, `posture`, `openUrl` and `app` are dropped (the actions answer with an error `notice`) |

@@ -54,6 +54,8 @@ export interface BuildQueue {
   artifact(id: number): { path: string; build: Build } | null;
   /** Stops the running build, for when mmld exits. */
   stop(): void;
+  /** Ends what builds leave behind in memory, when none is running. */
+  rest(): void;
 }
 
 /** Finished builds kept, and builds that may wait. Together they fit BuildList. */
@@ -357,6 +359,10 @@ export function buildQueue(o: BuildOptions): BuildQueue {
       if (!running) return;
       running.stop.abort(SHUTDOWN);
       o.stopLeftovers?.();
+    },
+
+    rest() {
+      if (!running) o.stopLeftovers?.();
     },
   };
 }

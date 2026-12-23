@@ -228,6 +228,18 @@ pair with each other, the refusals have Swift tests, and the bundled `mmld` answ
 `mmld` as `_mml`, the Mac paired under its old name and an Android emulator booted. Not checked yet: the server
 after a restart of the rig, and an iOS simulator under launchd.
 
+**Idle devices are shut down, and Reset frees the rig (2026-12-23, both asked for by the user).** The user reset
+and paired again, and the emulator and the simulator booted before it were still holding the rig's memory: both
+outlive `mmld`, and Reset only restarted it. With no Mac left paired, Reset now ends everything running as
+`_mml`; a Mac removing itself while another stays paired leaves that one's devices alone. `mmld` also shuts down
+an emulator or simulator nothing was done on for 30 minutes (`--idle-minutes`, or the picker in the rig's
+window: 15 min to 4 h, or never) and then ends the Gradle daemons. Opening a device, touch, keys, device actions
+and installs count, and so does a window reconnecting after a lost link; watching the screen does not, so
+whoever watches is told 2 minutes before. A build or an install holds the
+timer. A phone on USB is never shut down. The timer is in `mmld`, so it works with the other Mac asleep.
+The rig's menu bar panel also has **Kill all devices** (asked for the same day): one click, no confirmation,
+force quits all of `_mml`'s processes, running builds included, and launchd starts `mmld` again.
+
 **Reset and the rig's numbers (2026-12-23, asked for by the user after that run):**
 
 - **Reset… on both Macs** goes back to "Which Mac is this?". On the Mac it first takes itself off the rig (its

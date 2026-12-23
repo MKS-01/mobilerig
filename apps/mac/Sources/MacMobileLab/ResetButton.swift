@@ -21,7 +21,7 @@ struct ResetButton: View {
     }
 
     private func resetRig() async {
-        let words = "Every paired Mac is removed and has to pair again. A build running now stops. The tools, the devices and the build user stay."
+        let words = "Every paired Mac is removed and has to pair again. Running devices and builds stop. The tools, the devices and the build user stay."
         guard ask("Reset this rig?", words) else { return }
         do {
             try await Reset.rig()
@@ -31,7 +31,7 @@ struct ResetButton: View {
 
     private func resetMac() async {
         let rig = RigModel.savedName
-        let words = "\(rig) forgets this Mac, and this Mac forgets \(rig). The SSH key pairing added is removed from it. The tools and devices on the rig stay."
+        let words = "\(rig) forgets this Mac, and this Mac forgets \(rig). The SSH key pairing added is removed from it. With no other Mac paired, devices and builds running there stop."
         guard ask("Reset this Mac?", words) else { return }
         do {
             if try await !Reset.leave(rig) {
