@@ -9,7 +9,7 @@ Run the tiers in order and report each as **passed**, **failed** or **skipped** 
 reason). Never imply a skipped tier passed.
 
 1. **Static:** `make check` (tsc in every workspace, Biome, the personal-details scan).
-2. **Unit:** `make test` (`bun test`). A change to `packages/security`, `packages/protocol` or `mmld`
+2. **Unit:** `make test` (`bun test`). A change to `server/packages/security`, `server/packages/protocol` or `mmld`
    routes must keep the **refusal tests** green: an unpaired peer, an oversized frame and an
    out-of-scope action are all rejected. Pairing's refusals are Swift tests, in tier 3. A new control
    adds its own refusal test.
@@ -33,7 +33,7 @@ Building is not enough: colour, icon and selection faults have passed every test
 
 - **Never open test windows on the user's screen.** Compile the app's views into a throwaway program in the scratchpad,
   with a window placed far off screen, and read it back by its window number.
-- **Use made-up data** from a fake rig on 127.0.0.1: `createDaemon` in `apps/daemon/src/server.ts` with invented
+- **Use made-up data** from a fake rig on 127.0.0.1: `createDaemon` in `server/daemon/src/server.ts` with invented
   devices and throwaway keys, so the app's real requests meet the real server code.
 - Draw dark, light, the smallest window size and the first launch.
 - **Draw it as the active window too**, with `.environment(\.controlActiveState, .key)` and

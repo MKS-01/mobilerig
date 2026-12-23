@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 # What the app puts on a rig: the rig server as one file, and the helper for simulators.
 RIG="$(mktemp -d)"
 trap 'rm -rf "$RIG"' EXIT
-bun build --target bun ../daemon/src/index.ts --outfile "$RIG/mmld.js" >/dev/null &
+bun build --target bun ../../server/daemon/src/index.ts --outfile "$RIG/mmld.js" >/dev/null &
 SERVER=$!
 swift build -c release --package-path ../../native/mml-helper &
 HELPER=$!

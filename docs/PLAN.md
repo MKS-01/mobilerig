@@ -54,7 +54,14 @@ browser viewer are removed (A6).
 **Done the same day** (the user's call): `mmld --lan`, `packages/link` and Bonjour are removed, so `mmld` takes
 only Thunderbolt and loopback addresses. So is the TypeScript pairing (`packages/security`,
 `packages/protocol`, the CLI's identity script): pairing lives in Swift alone, and its tests no longer check it
-against a second implementation. A rig that still serves a network from an older build is warned about in setup.
+against a fixed value and no longer against a second implementation. A rig that still serves a network from an
+older build is warned about in setup.
+
+Supersedes what earlier entries say about `--lan` as an opt-in link. The rule that a Mac on the network only
+watches a shared device can no longer trigger. Its code is still there, and whether it goes is not decided.
+
+The TypeScript then moved into `server/` (`apps/daemon` to `server/daemon`, `packages/` to `server/packages/`), so
+the root reads as the Swift project it mostly is. Entries below use the old paths.
 
 **Small, any time:** colours are slightly off (BT.601 not declared in the stream); no test that the idle
 timer ends build daemons; the rig's time picker is blank for a value its list lacks; iPhone Duo folding (parked).

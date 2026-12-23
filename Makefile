@@ -1,16 +1,16 @@
 .PHONY: setup check format test helper app app-test
 
 setup:
-	bun install
+	cd server && bun install
 
 check:
-	bun run check
+	cd server && bun run check
 
 format:
-	bun run format
+	cd server && bun run format
 
 test:
-	bun test
+	cd server && bun test
 
 helper:
 	cd native/mml-helper && swift build

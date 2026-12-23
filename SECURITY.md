@@ -19,7 +19,8 @@ shell on that Mac**. These are the promises to break:
 - Only paired Macs connect. Every connection is mutual TLS 1.3 with pinned keys.
 - The one exception is pairing, which opens only when started at the rig, for 2 minutes, and needs
   the code typed there.
-- `mmld` listens on the Thunderbolt link and loopback only, and refuses any other network.
+- `mmld` listens on a bridge interface (the Thunderbolt link) or loopback only, and refuses Wi-Fi and
+  Ethernet addresses.
 - The Mac app connects only to the rig it was paired with, and opens no port on your Mac.
 - adb and emulator ports stay on the rig's loopback.
 - Devices and builds run as a separate user, never as the owner or root.

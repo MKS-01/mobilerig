@@ -119,7 +119,7 @@ if ! cmp -s "$new" "$plist" || ! launchctl print "system/$SERVICE" >/dev/null 2>
   install -m 0644 -o root -g wheel "$new" "$plist"
   launchctl bootout "system/$SERVICE" 2>/dev/null || true
   # One started by hand would keep the port.
-  pkill -u _mml -f 'apps/daemon/src/index.ts' || true
+  pkill -u _mml -f 'daemon/src/index.ts' || true
   for _ in 1 2 3 4 5; do launchctl bootstrap system "$plist" 2>/dev/null && break; sleep 1; done
   launchctl print "system/$SERVICE" >/dev/null 2>&1 || { echo "launchd did not take the rig server." >&2; exit 1; }
 fi

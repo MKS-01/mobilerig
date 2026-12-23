@@ -23,7 +23,7 @@ make app-test                       # its tests
 - **Framework-blind.** No code path may depend on React Native, Flutter or another app framework.
 - **Security.** Don't weaken any promise in [SECURITY.md](SECURITY.md), even behind a debug flag. A
   new security control comes with a test that shows the refusal.
-- **The wire contract only grows** within a protocol version. A change to `packages/protocol`
+- **The wire contract only grows** within a protocol version. A change to `server/packages/protocol`
   updates [PROTOCOL.md](docs/PROTOCOL.md) in the same commit.
 - **No personal details** in code, tests, logs or screenshots. Name sample machines `rig-alpha`,
   `mac-bravo` and so on.

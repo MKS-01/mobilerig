@@ -21,8 +21,8 @@ on 2026-12-23. `README.md` is the pitch and the setup steps; what is next is at 
   tune for Wi-Fi. The app pairs over Thunderbolt only (pairing over the local network was dropped on
   2026-12-23, and `mmld --lan` and Bonjour are gone with it).
 - One rig serves two Macs by default (`--max-macs`; one constant, `DEFAULT_MAX_MACS`). Each is pinned
-  under its own name (`peers/<name>.crt` on the rig). Each window picks its own device; on a shared one
-  the Mac on Thunderbolt drives and the rest watch (`mmld` enforces it). Two Macs can't be on
+  under its own name (`peers/<name>.crt` on the rig). Each window picks its own device, and every paired
+  Mac may drive a shared one (the watch-only rule for a network Mac has no effect now). Two Macs can't be on
   the cable at once yet: the app gives each `10.0.0.2`.
 - This session runs on the Mac. Anything for the rig goes there by ssh. Never assume a command ran on
   the rig because it ran here.
@@ -30,33 +30,38 @@ on 2026-12-23. `README.md` is the pitch and the setup steps; what is next is at 
 ## Layout
 
 ```
-apps/daemon/           mmld: Bun.serve, mTLS-only (rig)
-  src/jobs/            build queue (runs recipes as _mml)
-  src/audit/           append-only audit log of privileged actions
-apps/mac/              the Mac app: Swift package, macOS 26 or later
-  Sources/LabStream/   the pinned link to mmld, stream client, VideoToolbox decode, input mapping
-  Sources/LabSetup/    the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup steps,
-                       reset, the kill switch, the rig's own numbers and sending a project's source
-  Rig/system.sh        what the app runs as root on a rig, once; build-app.sh adds it, mmld and mml-helper to the .app
-  Sources/MacMobileLab/ the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
-                       from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
-packages/protocol/     the wire contract: message schemas, versions, size limits; depends on nothing
-packages/security/     mTLS pinning and key fingerprints
-packages/devices/      DeviceAdapter port; android/ (emulator gRPC + adb, USB phones via scrcpy), ios/ (simulators: simctl + mml-helper), combine, capacity, macmon sampler
-packages/stream/       encoder bridge, H.264 Annex-B framing, scrcpy packet parser (holds the pinned scrcpy-server version and SHA-256)
-packages/builds/       mml.toml parser, recipe runner
-design/app-icon/       the app icon (Icon Composer) and the menu bar icon
-native/mml-helper/     Swift package: simulator screen, H.264 encoder, HID input, memory use. Private Apple APIs live only in its SimBridge target
-samples/nitro-sample/  NitroUI sample app + its mml.toml: the test fixture, not part of the tool
-scripts/               check-private.sh
-docs/                  PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (the README's pictures)
-.claude/skills/        project skills (below)
+server/                   the TypeScript side, with its Bun files (package.json, biome.json, tsconfig)
+  daemon/                 mmld: Bun.serve, mTLS-only (rig)
+    src/jobs/             build queue (runs recipes as _mml)
+    src/audit/            append-only audit log of privileged actions
+  packages/protocol/      the wire contract: message schemas, versions, size limits; depends on nothing
+  packages/security/      mTLS pinning and key fingerprints
+  packages/devices/       DeviceAdapter port; android/ (emulator gRPC + adb, USB phones via scrcpy),
+                          ios/ (simulators: simctl + mml-helper), combine, capacity, macmon sampler
+  packages/stream/        encoder bridge, H.264 Annex-B framing, scrcpy packet parser (holds the pinned
+                          scrcpy-server version and SHA-256)
+  packages/builds/        mml.toml parser, recipe runner
+apps/mac/                 the Mac app: Swift package, macOS 26 or later
+  Sources/LabStream/      the pinned link to mmld, stream client, VideoToolbox decode, input mapping
+  Sources/LabSetup/       the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
+                          steps, reset, the kill switch, the rig's own numbers and sending a project's source
+  Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it, mmld and
+                          mml-helper to the .app
+  Sources/MacMobileLab/   the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
+                          from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
+native/mml-helper/        Swift package: simulator screen, H.264 encoder, HID input, memory use. Private
+                          Apple APIs live only in its SimBridge target
+design/app-icon/          the app icon (Icon Composer) and the menu bar icon
+samples/nitro-sample/     NitroUI sample app + its mml.toml: the test fixture, not part of the tool
+scripts/                  check-private.sh
+docs/                     PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (the README's pictures)
+.claude/skills/           project skills (below)
 ```
 
-Dependencies point one way: `apps/*` → `packages/*` → `packages/protocol`. Packages never
-import apps; the Swift helper is called as a subprocess, never linked. Tests live next to
+Dependencies point one way: `server/daemon` → `server/packages/*` → `server/packages/protocol`. Packages never
+import the daemon; the Swift helper is called as a subprocess, never linked. Tests live next to
 their code (`<package>/tests/`, `apps/mac/Tests/`); security refusal tests live in
-`packages/security/tests/`, and pairing's in `apps/mac/Tests/LabSetupTests/`.
+`server/packages/security/tests/`, and pairing's in `apps/mac/Tests/LabSetupTests/`.
 The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the rules below.
 
 ## Rules
@@ -64,11 +69,11 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - **Framework-blind.** The rig runs devices and shell recipes from `mml.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI is
   only the sample app.
-- **Ports and adapters.** The device contract lives in `packages/devices`. Private Apple
+- **Ports and adapters.** The device contract lives in `server/packages/devices`. Private Apple
   APIs (CoreSimulator, SimulatorKit, IndigoHID) live **only** in `native/mml-helper`,
   never in TypeScript.
 - **The wire contract is additive-only** within a protocol version. Every change to
-  `packages/protocol`, or to the pairing messages (`apps/mac/Sources/LabSetup/PairMessages.swift`),
+  `server/packages/protocol`, or to the pairing messages (`apps/mac/Sources/LabSetup/PairMessages.swift`),
   updates `docs/PROTOCOL.md` in the same commit.
 - **Latency is a feature.** A change to the stream path reports glass-to-glass latency
   before and after, measured, not estimated. No buffering added "to be safe".
@@ -120,10 +125,10 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 ## Commands
 
 ```bash
-make setup    # bun install
+make setup    # bun install, in server/
 make check    # tsc --noEmit in every workspace, biome check, then scripts/check-private.sh
 make format   # biome check --write (markdown is excluded: Biome breaks skill frontmatter)
-make test     # bun test
+make test     # bun test, in server/
 make helper   # swift build in native/mml-helper
 make app      # the Mac app, as apps/mac/dist/mac-mobile-lab.app
 make app-test # its Swift tests; they start mmld on loopback, so run make setup first

@@ -2,7 +2,7 @@ import Foundation
 
 /// One binary message on `/v1/stream`. The layout is in docs/PROTOCOL.md.
 struct VideoFrame {
-    /// The largest message the wire allows (LIMITS.videoFrameBytes in packages/protocol).
+    /// The largest message the wire allows (LIMITS.videoFrameBytes in server/packages/protocol).
     static let maxBytes = 2 * 1024 * 1024
     private static let headerBytes = 10
 
@@ -42,7 +42,7 @@ struct AccessUnit {
         }
     }
 
-    /// Each NAL unit without its start code, as packages/stream/src/codec.ts splits them.
+    /// Each NAL unit without its start code, as server/packages/stream/src/codec.ts splits them.
     static func nalUnits(in bytes: [UInt8]) -> [ArraySlice<UInt8>] {
         var units: [ArraySlice<UInt8>] = []
         var start: Int?

@@ -1,7 +1,8 @@
 # mac-mobile-lab wire protocol
 
 The contract between a Mac (the mac-mobile-lab app) and `mmld` (the rig). Source of truth:
-`packages/protocol/src/index.ts`. Within a protocol version every change is additive-only.
+`server/packages/protocol/src/index.ts`, and `apps/mac/Sources/LabSetup/PairMessages.swift` for
+[pairing](#pairing). Within a protocol version every change is additive-only.
 
 **Version 1.**
 
@@ -21,8 +22,8 @@ its own device; see [One session, step by step](#one-session-step-by-step).
 
 ## Transport
 
-- `mmld` listens on concrete IPs, never a wildcard: the bridge address, or loopback. It
-  refuses a Wi-Fi or Ethernet address. One listener per address, at most 4, all with the
+- `mmld` listens on concrete IPs, never a wildcard: a bridge interface's address, or loopback.
+  It refuses a Wi-Fi or Ethernet address. One listener per address, at most 4, all with the
   same TLS and the same pinned peers. One bad address stops it before any listener opens.
 - Every connection is mutual TLS 1.3. Each side trusts only the other's pinned certificate.
   The app swaps them over the SSH link that [pairing](#pairing) set up. Each Mac is pinned
@@ -101,8 +102,9 @@ Every pinned Mac is equal, except for one rule on a shared device.
 | List, start, cancel and install [builds](#builds) | yes | |
 | `touch`, `key`, `rotate`, `posture`, `openUrl`, `app` | | yes |
 
-A Mac may drive unless a Mac on Thunderbolt is on the same device and it is not. The rig
-decides this per connection and says so with `drive`; the viewer's VIEW ONLY tag only
+A Mac may drive unless a Mac on Thunderbolt is on the same device and it is not. `mmld` now
+listens on Thunderbolt and loopback only, so every Mac may drive and `drive` is not sent as
+`false`. Where it applies, the rig decides this per connection and says so with `drive`; the viewer's VIEW ONLY tag only
 reflects it. An unpinned peer cannot connect at all: the TLS handshake fails.
 
 ## Compatibility
@@ -119,7 +121,7 @@ reflects it. An unpinned peer cannot connect at all: the TLS handshake fails.
 - One exception, before any release: on 2026-12-20 the project's rename changed `hello.daemon`,
   the `x-mml-from` header, the Bonjour services (since removed) and the pairing labels, all from `lsim`. Nothing
   bridges the two: each side refuses the other at `hello`, so update both Macs together.
-- `docs/PROTOCOL.md` changes in the same commit as `packages/protocol`, or as the pairing
+- `docs/PROTOCOL.md` changes in the same commit as `server/packages/protocol`, or as the pairing
   messages in `apps/mac/Sources/LabSetup/PairMessages.swift`.
 
 ## Limits
@@ -297,7 +299,7 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 | `notice` | rig → Mac | `level`: `info` or `error`; `text`: ≤ 500 characters. The answer to one `rotate`, `posture`, `openUrl` or `app`, sent to the viewer that asked; also sent to every viewer when the video source stops, and to a device's viewers before the rig shuts it down for being idle |
 | `select` | Mac → rig | `avd`: a running device to show on this connection only, or `null` for none. Others are unaffected. The answer is a `device` message; if the device is not running or can't open, a `notice` with the reason, and the viewer stays where it was |
 | `device` | rig → Mac | `avd`: the device this connection now shows, or `null`. Sent on connect (when the rig serves devices) and on every change |
-| `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Sent only when it changes (a connection may drive until told otherwise). A Mac on Thunderbolt drives a device before a Mac on the network does: while one is watching it, the others get `false`, and their `touch`, `key`, `rotate`, `posture`, `openUrl` and `app` are dropped (the actions answer with an error `notice`) |
+| `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Sent only when it changes (a connection may drive until told otherwise). A Mac on Thunderbolt drives a device before a Mac on the network does: while one is watching it, the others get `false`, and their `touch`, `key`, `rotate`, `posture`, `openUrl` and `app` are dropped (the actions answer with an error `notice`). With no network listener left, no connection gets `false` |
 | `log` | rig → Mac | `lines`: up to 200 of `{ t, level, tag, pid, msg }`: `t` ms since the epoch (device clock), `level` one of `V D I W E F`, `tag` ≤ 64 chars, `msg` ≤ 1000 chars (the rig cuts longer ones) |
 
 Touch coordinates are fractions so the viewer needs no device size; `mmld` scales them

@@ -31,6 +31,14 @@ struct PairingTests {
         await #expect(throws: MacPairing.Problem.notOpen) { try await MacPairing.start(at: "127.0.0.1", port: 47501, as: mac) }
     }
 
+    /// Worked out from the formulas in docs/PROTOCOL.md. Both sides are this code, so only a fixed
+    /// value shows that every name and key still goes into the sums.
+    @Test func `the code and the commitment cover every name and key`() {
+        let (macNonce, rigNonce) = (String(repeating: "1", count: 64), String(repeating: "2", count: 64))
+        #expect(Pairing.commitment(mac, rig, rigNonce: rigNonce) == "69e28dd9b9119c27243314c925be733a33fb5a00fe50864b0027e8bc34c17085")
+        #expect(Pairing.code(mac, rig, macNonce: macNonce, rigNonce: rigNonce) == "692119")
+    }
+
     @Test func `three wrong codes close pairing and let nobody in`() async throws {
         let door = try await Door(rig, port: 47503)
         let session = try await MacPairing.start(at: "127.0.0.1", port: 47503, as: mac)

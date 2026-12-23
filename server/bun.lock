@@ -10,7 +10,7 @@
         "typescript": "latest",
       },
     },
-    "apps/daemon": {
+    "daemon": {
       "name": "@mml/daemon",
       "dependencies": {
         "@mml/builds": "workspace:*",
@@ -80,7 +80,7 @@
 
     "@mml/builds": ["@mml/builds@workspace:packages/builds"],
 
-    "@mml/daemon": ["@mml/daemon@workspace:apps/daemon"],
+    "@mml/daemon": ["@mml/daemon@workspace:daemon"],
 
     "@mml/devices": ["@mml/devices@workspace:packages/devices"],
 

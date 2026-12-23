@@ -32,7 +32,7 @@ final class RigLinkTests {
     @Test func `only the pinned rig and a paired Mac get through, on TLS 1_3`() async throws {
         let port = 47412
         let daemon = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../daemon/src/index.ts").standardizedFileURL.path
+            .appending(path: "../../../../server/daemon/src/index.ts").standardizedFileURL.path
         try start("/usr/bin/env", "bun", daemon, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--ffmpeg", "/usr/bin/true")
 
         let paired = try link(as: "alpha", pinning: "rig-alpha", port: port)

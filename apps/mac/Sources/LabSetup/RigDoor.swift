@@ -61,7 +61,7 @@ public struct RigDoor: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
-    /// As `packages/protocol` reads it back.
+    /// As `server/packages/protocol` reads it back.
     static func auditLine(_ action: String, _ target: String, ok: Bool) -> String {
         let time = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true))
         return "{\"t\":\"\(time)Z\",\"action\":\"\(action)\",\"target\":\"\(target)\",\"ok\":\(ok)}".replacing("ZZ", with: "Z")

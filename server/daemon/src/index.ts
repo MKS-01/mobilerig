@@ -1,5 +1,5 @@
 // mmld entry point. Runs on the rig as _mml.
-//   bun apps/daemon/src/index.ts --bind 10.0.0.1 [--port 7412] [--source test-pattern]
+//   bun server/daemon/src/index.ts --bind 10.0.0.1 [--port 7412] [--source test-pattern]
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";

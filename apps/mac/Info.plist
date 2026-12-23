@@ -27,7 +27,7 @@
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>Screenshots of your devices are saved here.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>mac-mobile-lab shows and controls the devices on your rig, the other Mac, over Thunderbolt or your network.</string>
+	<string>mac-mobile-lab shows and controls the devices on your rig, the other Mac, over Thunderbolt.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

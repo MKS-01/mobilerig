@@ -1,16 +1,26 @@
-node_modules/
-dist/
+# Swift and Xcode
 .build/
-*.log
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+dist/
+
+# The rig server
+node_modules/
+
+# This machine only
 .DS_Store
-# Keys, certificates and local rig settings never enter the repo.
+*.log
+.idea/
+.mml/
+
+# Keys, certificates and signing files never enter the repo
 *.pem
 *.key
+*.p8
 *.p12
 *.jks
 *.keystore
+*.mobileprovision
 .env*
-.mml/
-# The name before 2026-12-20; old checkouts may still have it.
-.lsim/
-.idea/

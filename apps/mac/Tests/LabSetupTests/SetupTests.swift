@@ -115,8 +115,12 @@ final class SetupTests {
         #expect(try await make(["10.0.0.1"]) == first)
         let second = try await make(["10.0.0.1", "10.0.0.3"])
         #expect(second.key == first.key && second.certificate != first.certificate)
-        // It goes into a shell script, so only an address gets that far.
-        #expect(!RigTrust.isIPv4("10.0.0.1; rm -rf ~"))
+        let shown = try await Shell.run("/usr/bin/openssl", ["x509", "-noout", "-text", "-in", folder.appending(path: "identity.crt").path]).out
+        #expect(shown.contains("IP Address:10.0.0.1, IP Address:10.0.0.3"))
+        // It goes into a shell script, so anything but an address stops the app first.
+        await #expect(processExitsWith: .failure) {
+            _ = RigTrust.identityScript("/nowhere", name: "rig-alpha", addresses: ["10.0.0.1; rm -rf ~"])
+        }
     }
 
     @Test func `a rig that serves the local network is noticed before setup replaces its server`() {
@@ -294,7 +298,7 @@ final class SetupTests {
 
     @Test func `the phone mirroring file is the one the rig server asks for`() throws {
         let repo = URL(filePath: #filePath).appending(path: "../../../../..").standardizedFileURL
-        let pinned = try String(contentsOf: repo.appending(path: "packages/stream/src/scrcpy.ts"), encoding: .utf8)
+        let pinned = try String(contentsOf: repo.appending(path: "server/packages/stream/src/scrcpy.ts"), encoding: .utf8)
         #expect(pinned.contains("SCRCPY_VERSION = \"\(RigSetup.scrcpy)\"") && pinned.contains(RigSetup.scrcpySum))
     }
 
