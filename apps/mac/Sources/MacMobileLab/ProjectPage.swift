@@ -76,7 +76,7 @@ struct ProjectPage: View {
             }
             .overlay {
                 if builds.isEmpty {
-                    ContentUnavailableView("Not built yet", systemImage: "shippingbox", description: Text("Its source is on \(rig.title)."))
+                    EmptyState(title: "Not built yet", symbol: "shippingbox", line: "Its source is on \(rig.title). Build is above.")
                 }
             }
             if let shown {

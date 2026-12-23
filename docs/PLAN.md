@@ -3,6 +3,34 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · A short side list
+
+The user found the side list too long (ten rows in four groups) and wanted iPhone and iPad in one. Picked **A**
+(`LabSideA`): **All devices**, **Android**, **iOS**, the projects, then **Spare Mac** and **Settings** at the foot.
+
+- **Phones** is gone: your phones are a section of the device pages, between what runs and what is off.
+- **Running** is the first section of All devices, not a row.
+- **Status**, **Activity log** and **Macs** are tabs on the **Spare Mac** page. Its row shows whether that Mac
+  answers, by a shape and a colour.
+
+Turned down: **B**, the list by where a thing runs, with Android and iOS as a filter on each page (every iPhone
+takes two presses); **C**, a rail of four icons (not the usual Mac side list, and custom to keep).
+
+## 2026-12-24 · Empty states, and the spare Mac being away
+
+The user found the full-page "not answering" error unfriendly and picked board **A** (`LabEmptyA`). A devices page
+now says it in one banner (**Set up…** only) and keeps listing this Mac's own phones, which work without the spare
+one; the side list counts those. **Reset** left the error: it removes the pairing, which a sleeping Mac is no
+reason for. It stays in Settings, and on the Status tab while the spare Mac answers. Until the first answer
+a page says **Reaching**, not that the Mac is away.
+
+Every other empty page in a window follows one pattern (`EmptyState`; the menu bar panel and the pairing
+window are not changed): a symbol, what is missing, one line on what to do,
+and at most one grey button (the two ways to pair count as one).
+
+Turned down: **B**, a column for each Mac (a second layout to keep, tight in a narrow window); **C**, a drawing of
+the two Macs and the broken link (the trouble still took most of the page).
+
 ## 2026-12-24 · AI agents use the devices, over MCP
 
 The user's call: any agent should be able to run, check and test on these devices, with more control than each

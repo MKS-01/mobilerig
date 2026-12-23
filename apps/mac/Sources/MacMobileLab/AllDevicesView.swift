@@ -7,32 +7,46 @@ struct AllDevicesView: View {
     enum Page: Hashable {
         case devices(DeviceGroup)
         case project(String)
-        case status, activity, macs, phones, settings
+        case spare, settings
 
         var title: String {
             switch self {
-            case .devices(.all): "All devices"
             case .devices(let group): group.rawValue
             case .project(let name): name
-            case .status: "Status"
-            case .activity: "Activity log"
-            case .macs: "Macs"
-            case .phones: "Phones"
+            case .spare: "Spare Mac"
             case .settings: "Settings"
             }
         }
     }
 
+    /// The spare Mac's page.
+    private enum SpareTab: String, CaseIterable { case status = "Status", activity = "Activity log", macs = "Macs" }
+
     let rig: RigModel
     let thisRig: RigFirstRun
+    @State private var spareTab = SpareTab.status
     @State var page: Page? = .devices(.all)
     @State private var problem: String?
     /// A folder chosen as a project that has no `mml.toml` yet.
     @State private var recipeless: URL?
     @Environment(\.openWindow) private var openWindow
 
-    /// Without a rig there are only the phones and Settings.
-    private var current: Page { rig.hasRig ? page ?? .devices(.all) : page == .settings ? .settings : .phones }
+    private var needsRig: Bool {
+        switch current {
+        case .devices, .settings: false
+        case .project, .spare: true
+        }
+    }
+
+    /// Without a rig there are only this Mac's phones and Settings.
+    private var current: Page {
+        let page = page ?? .devices(.all)
+        if rig.hasRig { return page }
+        switch page {
+        case .devices, .settings: return page
+        case .project, .spare: return .devices(.all)
+        }
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -40,32 +54,17 @@ struct AllDevicesView: View {
         } detail: {
             Group {
                 switch current {
-                case .devices(let group): DevicesPage(rig: rig, group: group)
+                case .devices(let group): DevicesPage(rig: rig, group: group) { page = $0 }
                 case .project(let name): ProjectPage(rig: rig, project: name, problem: $problem).id(name)
-                case .status:
-                    InfoPage {
-                        RigTab(rig: rig, showsMacs: false)
-                        Divider()
-                        HStack {
-                            Text("Start again from the first page, on this Mac.").foregroundStyle(.secondary)
-                            Spacer()
-                            ResetButton(isRig: false)
-                        }
-                    }
-                case .activity: ActivityPage(rig: rig)
-                case .phones:
-                    InfoPage {
-                        if let message = rig.message { MessageCard(rig: rig, message: message) }
-                        PhoneList(rig: rig)
-                    }
+                case .spare: sparePage
                 case .settings:
                     ScrollView { SettingsView(rig: rig, thisRig: thisRig, isRig: false).frame(maxWidth: .infinity) }
-                case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) } }
                 }
             }
             // An empty page is only as wide as its scroll bar, and the message over it would be cut off.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay { if current != .phones, current != .settings { RigTrouble(rig: rig) } }
+            // A devices page says it in a banner and keeps showing the phones.
+            .overlay { if needsRig { RigTrouble(rig: rig) } }
         }
         .onChange(of: rig.askedForSettings, initial: true) {
             if rig.askedForSettings { (page, rig.askedForSettings) = (.settings, false) }
@@ -162,12 +161,36 @@ struct AllDevicesView: View {
         .task { await rig.watchBuilds(every: .seconds(10)) }
     }
 
+    private var sparePage: some View {
+        VStack(spacing: 0) {
+            Picker("Show", selection: $spareTab) { ForEach(SpareTab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.top, 14)
+            switch spareTab {
+            case .status:
+                InfoPage {
+                    RigTab(rig: rig, showsMacs: false)
+                    Divider()
+                    HStack {
+                        Text("Start again from the first page, on this Mac.").foregroundStyle(.secondary)
+                        Spacer()
+                        ResetButton(isRig: false)
+                    }
+                }
+            case .activity: ActivityPage(rig: rig)
+            case .macs: InfoPage { ForEach(rig.status?.peers ?? [], id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) } }
+            }
+        }
+    }
+
     /// Everything an app file can be put on now.
     private var takingApps: [RigDevice] { (rig.running + rig.phones.devices).filter { $0.state == .running } }
 
     private func install(on device: RigDevice) {
         guard let file = AppPicker.file(for: device) else { return }
-        page = device.isOnThisMac ? .phones : .devices(.all)
+        page = .devices(.all)
         Task {
             let outcome = await rig.install([file], on: device.avd)
             rig.say(outcome.ok ? "\(outcome.text) on \(device.name)" : outcome.text, about: device.avd, isGood: outcome.ok)
@@ -189,100 +212,81 @@ struct AllDevicesView: View {
     }
 }
 
-enum DeviceGroup: String, CaseIterable, Identifiable {
-    case all = "All", running = "Running", android = "Android", iPhone, iPad
-    var id: Self { self }
-
-    var symbol: String {
-        switch self {
-        case .all: "square.grid.2x2"
-        case .running: "power"
-        case .android: "smartphone"
-        case .iPhone: "iphone"
-        case .iPad: "ipad"
-        }
-    }
-
-    /// What to say when it holds none.
-    var nothing: String {
-        switch self {
-        case .all: "No devices"
-        case .running: "Nothing is running"
-        case .android: "No Android devices"
-        case .iPhone: "No iPhones"
-        case .iPad: "No iPads"
-        }
-    }
-
-    var colour: Color {
-        switch self {
-        case .running, .android: .green
-        case .all, .iPhone, .iPad: .blue
-        }
-    }
-
-    func holds(_ device: RigDevice) -> Bool {
-        switch self {
-        case .all: true
-        case .running: device.state != .off
-        case .android: device.platform == .android
-        case .iPhone: device.platform == .ios && !device.name.contains("iPad")
-        case .iPad: device.name.contains("iPad")
-        }
-    }
-}
-
 private struct Sidebar: View {
     let rig: RigModel
     @Binding var page: AllDevicesView.Page?
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        List(selection: $page) {
-            if rig.hasRig { rigDevices }
-            Section(rig.hasRig ? "This Mac" : "Devices") {
-                item("Phones", "iphone.gen3", .blue, .phones, count: rig.phones.connected)
+        // Two lists share it. A nil is a press on the empty part of one.
+        let selection = Binding(get: { page }, set: { if let new = $0 { page = new } })
+        List(selection: selection) {
+            ForEach(DeviceGroup.allCases) { group in
+                item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.listed.count(where: group.holds))
             }
-            if rig.hasRig { rigPages }
-            Section("App") { item("Settings", "gearshape", .secondary, .settings) }
+            if rig.hasRig, !rig.projects.isEmpty {
+                Section("Projects") {
+                    ForEach(rig.projects, id: \.self) { item($0, "shippingbox", .green, .project($0)) }
+                }
+            }
         }
+        .listStyle(.sidebar)
         .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
-        .safeAreaBar(edge: .bottom) {
-            VStack(spacing: 12) {
-                if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity) }
+        // Not a safeAreaBar: it greys the rows in it.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 10) {
+                if let capacity = rig.activity?.capacity { RoomMeter(capacity: capacity).padding(.horizontal, 16) }
+                // The spare Mac and Settings stay at the foot, as a short list of their own.
+                List(selection: selection) {
+                    if rig.hasRig { SpareRow(rig: rig).tag(AllDevicesView.Page.spare) }
+                    item("Settings", "gearshape", .secondary, .settings)
+                }
+                .listStyle(.sidebar)
+                .scrollDisabled(true)
+                .scrollContentBackground(.hidden)
+                .frame(height: rig.hasRig ? 84 : 52)
                 if !rig.hasRig {
                     Button("Set up a spare Mac…") { openWindow(id: "setup") }.buttonBorderShape(.capsule)
                 }
                 Text(AppVersion.short).font(.caption).foregroundStyle(.secondary).monospacedDigit().help(AppVersion.shown)
             }
-            .padding(16)
-        }
-    }
-
-    @ViewBuilder private var rigDevices: some View {
-        Section("Devices") {
-            ForEach(DeviceGroup.allCases) { group in
-                item(group.rawValue, group.symbol, group.colour, .devices(group), count: rig.devices.count(where: group.holds))
-            }
-        }
-    }
-
-    @ViewBuilder private var rigPages: some View {
-        if !rig.projects.isEmpty {
-            Section("Projects") {
-                ForEach(rig.projects, id: \.self) { item($0, "shippingbox", .green, .project($0)) }
-            }
-        }
-        Section("Rig") {
-            item("Status", "macmini", .blue, .status)
-            item("Activity log", "clock", .orange, .activity)
-            item("Macs", "laptopcomputer", .secondary, .macs, count: rig.status?.peers.count ?? 0)
+            .padding(.bottom, 14)
         }
     }
 
     private func item(_ name: String, _ symbol: String, _ colour: Color, _ page: AllDevicesView.Page, count: Int = 0) -> some View {
         // The tag goes last: a badge outside it hides it from the list, and the row can't be selected.
         Label { Text(name) } icon: { SidebarIcon(symbol: symbol, colour: colour) }.badge(count).tag(page)
+    }
+}
+
+/// The spare Mac, and whether it answers: a shape as well as a colour.
+private struct SpareRow: View {
+    let rig: RigModel
+    @Environment(\.backgroundProminence) private var prominence
+
+    private var state: (symbol: String, colour: Color, words: String)? {
+        if rig.isReachingSpare { nil }
+        else if rig.problem != nil { ("exclamationmark.triangle.fill", .orange, "Can’t connect") }
+        else if rig.isSpareAway { ("moon.zzz.fill", .orange, "Not answering") }
+        else if rig.isPaused { ("pause.circle.fill", .orange, "Paused") }
+        else { ("checkmark.circle.fill", .green, "Answering") }
+    }
+
+    var body: some View {
+        HStack {
+            Label { Text("Spare Mac") } icon: { SidebarIcon(symbol: "macmini", colour: .blue) }
+            Spacer()
+            if let state {
+                Image(systemName: state.symbol)
+                    .symbolRenderingMode(.monochrome)
+                    .font(.caption)
+                    .foregroundStyle(prominence == .increased ? .white : state.colour)
+                    .exactColour()
+                    .help(state.words)
+                    .accessibilityLabel(state.words)
+            }
+        }
     }
 }
 
@@ -310,87 +314,15 @@ private struct RigTrouble: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        if let problem = rig.problem {
-            ContentUnavailableView {
-                // It did answer when it is only out of date.
-                Label(
-                    rig.needsUpdate ? "Update needed" : "Can't connect to \(rig.title)",
-                    systemImage: rig.needsUpdate ? "exclamationmark.triangle" : "network.slash")
-            } description: {
-                Text(problem)
-            } actions: {
-                if !rig.needsUpdate {
-                    Button("Set up…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).controlSize(.large)
-                }
-            }
-            .background(.background)
-        } else if rig.isAnswering == false {
-            ContentUnavailableView {
-                Label("\(rig.title) is not answering", systemImage: "network.slash")
-            } description: {
-                Text("Check that it is awake and connected. This window keeps trying.")
-            } actions: {
-                Button("Set up…") { openWindow(id: "setup") }.buttonBorderShape(.capsule).controlSize(.large)
-                ResetButton(isRig: false).controlSize(.large)
-            }
-            .background(.background)
-        } else if rig.isAnswering == nil {
+        if rig.isReachingSpare {
             ProgressView("Reaching \(rig.title)")
-        }
-    }
-}
-
-private struct DevicesPage: View {
-    let rig: RigModel
-    let group: DeviceGroup
-    @State private var search = ""
-
-    private var found: [RigDevice] {
-        rig.devices.filter { group.holds($0) && (search.isEmpty || $0.name.localizedStandardContains(search)) }
-    }
-
-    var body: some View {
-        let running = found.filter { $0.state != .off }, off = found.filter { $0.state == .off }
-        // Not a List: it cuts rows to 24 points when they all arrive at once, as on launch.
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                if let message = rig.message { MessageCard(rig: rig, message: message) }
-                if rig.isPaused { PausedNote(rig: rig) }
-                if !running.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        TabHeading("Running").accessibilityAddTraits(.isHeader)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 20)], alignment: .leading, spacing: 20) {
-                            ForEach(running) { DeviceRow(rig: rig, device: $0) }
-                        }
-                    }
-                }
-                if !off.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        TabHeading("Off").padding(.bottom, 8).accessibilityAddTraits(.isHeader)
-                        ForEach(off) { device in
-                            Divider()
-                            DeviceRow(rig: rig, device: device).padding(.vertical, 3).disabled(rig.isPaused)
-                        }
-                    }
-                }
+        } else if rig.isSpareAway {
+            let trouble = rig.spareTrouble
+            EmptyState(title: trouble.title, symbol: trouble.symbol, line: trouble.line) {
+                if !rig.needsUpdate { Button("Set up…") { openWindow(id: "setup") } }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 20)
+            .background(.background)
         }
-        // With no rows it is only as wide as its scroll bar, and the message over it would wrap to nothing.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
-            if rig.isAnswering == true, found.isEmpty {
-                if search.isEmpty {
-                    ContentUnavailableView(
-                        group.nothing, systemImage: group.symbol,
-                        description: group == .running && !rig.isPaused ? Text("Boot a device from All.") : nil)
-                } else {
-                    ContentUnavailableView.search(text: search)
-                }
-            }
-        }
-        .searchable(text: $search, prompt: "Search")
     }
 }
 
@@ -443,7 +375,7 @@ private struct ActivityPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if rig.status != nil, events.isEmpty {
-                ContentUnavailableView("Nothing yet", systemImage: "clock", description: Text("Boots, installs and builds are listed here."))
+                EmptyState(title: "Nothing has happened yet", symbol: "clock", line: "Boots, installs and builds are listed here.")
             }
         }
         .task { await rig.watchStatus() }

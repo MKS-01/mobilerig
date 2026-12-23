@@ -2,8 +2,8 @@
 
 Open-source (Apache-2.0) tool that turns a spare Mac (**the rig**) into an emulator,
 simulator and build machine, driven live from a native app on the main Mac
-(**the Mac**). Decisions and the roadmap are in `docs/PLAN.md`. The plan
-canvas (brief, architecture, wireframes) is at
+(**the Mac**). Decisions and the roadmap are in `docs/PLAN.md`. The
+canvas (the app as it is now, older designs archived below) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
 Status: **pre-alpha.**
