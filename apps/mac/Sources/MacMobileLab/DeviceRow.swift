@@ -5,10 +5,8 @@ import SwiftUI
 struct DeviceRow: View {
     let rig: RigModel
     let device: RigDevice
-    /// The panel has less room, so there an off device's button is only its word. The window has
-    /// columns for what is off, and a picture for what runs.
+    /// The window has columns for what is off, and a picture for what runs. The panel has less room.
     var isInPanel = false
-    @State private var isPointedAt = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
@@ -18,7 +16,6 @@ struct DeviceRow: View {
         }
         .lineLimit(1)
         .contentShape(.rect)
-        .onHover { isPointedAt = $0 }
         .contextMenu { if canStop { Button("Stop \(device.name)", systemImage: "stop.fill", action: stop) } }
         .accessibilityElement(children: .contain)
     }
@@ -39,12 +36,10 @@ struct DeviceRow: View {
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
             } else if !device.isPhone {
-                Button("Boot") {
+                RowButton(symbol: "play.fill", label: "Boot \(device.name)") {
                     show()
                     Task { await rig.start(device.avd) }
                 }
-                .buttonBorderShape(.capsule)
-                .accessibilityLabel("Boot \(device.name)")
             }
         }
         .frame(minHeight: 32)
@@ -59,7 +54,7 @@ struct DeviceRow: View {
                     status.font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                actions.buttonBorderShape(.capsule)
+                actions
             }
             if device.state == .booting { WaitingBar() }
         }
@@ -77,7 +72,7 @@ struct DeviceRow: View {
                         InstallProgress(install: install).font(.subheadline)
                     } else {
                         if device.state == .booting { WaitingBar().padding(.vertical, 2) }
-                        actions.buttonBorderShape(.capsule)
+                        actions
                     }
                 }
                 .padding(.top, 5)
@@ -134,18 +129,12 @@ struct DeviceRow: View {
         if rig.busy.contains(device.avd) || device.state == .stopping {
             ProgressView().controlSize(.small)
         } else if device.state == .booting {
-            if canStop { Button("Stop", action: stop).accessibilityLabel("Stop \(device.name)") }
+            if canStop { stopButton }
         } else {
             HStack(spacing: 6) {
                 // At the edge the row lines up on: the right in the panel, the left under a name.
                 if !isInPanel { showOrHide }
-                if canStop {
-                    // Only while the pointer is on the row; it is in the row's menu and the Device menu too.
-                    Button("Stop", action: stop)
-                        .help("Shut \(device.name) down")
-                        .accessibilityLabel("Stop \(device.name)")
-                        .opacity(isPointedAt ? 1 : 0)
-                }
+                if canStop { stopButton }
                 if isInPanel { showOrHide }
             }
         }
@@ -153,12 +142,16 @@ struct DeviceRow: View {
 
     @ViewBuilder private var showOrHide: some View {
         if rig.shown.contains(device.avd) {
-            Button("Hide") { dismissWindow(id: "device", value: device.avd) }
-                .help("Close its window. The device keeps running.")
-                .accessibilityLabel("Hide \(device.name)")
+            RowButton(symbol: "eye.slash", label: "Hide \(device.name)", help: "Hide its window. \(device.name) keeps running.") {
+                dismissWindow(id: "device", value: device.avd)
+            }
         } else {
-            Button("Show", action: show).accessibilityLabel("Show \(device.name)")
+            RowButton(symbol: "eye", label: "Show \(device.name)", action: show)
         }
+    }
+
+    private var stopButton: some View {
+        RowButton(symbol: "stop.fill", label: "Stop \(device.name)", help: "Shut \(device.name) down", action: stop)
     }
 
     private var canStop: Bool { !device.isPhone && (device.state == .running || device.state == .booting) }
@@ -180,6 +173,30 @@ struct DeviceRow: View {
     private var tint: Color {
         if device.state == .off { return .secondary }
         return device.platform == .ios ? .blue : .green
+    }
+}
+
+/// A row's action: its symbol on a soft grey square, named to the pointer and to VoiceOver.
+struct RowButton: View {
+    let symbol: String
+    let label: String
+    var help: String?
+    let action: () -> Void
+    @State private var isPointedAt = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .background(.primary.opacity(isPointedAt ? 0.2 : 0.1), in: shape)
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { isPointedAt = $0 }
+        .help(help ?? label)
+        .accessibilityLabel(label)
     }
 }
 

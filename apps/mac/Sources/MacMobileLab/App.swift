@@ -11,6 +11,7 @@ struct MacMobileLabApp: App {
     /// Read once: which windows open at launch can't change later.
     private let role = Role.saved
     @AppStorage("role") private var savedRole: String?
+    @AppStorage(RigFirstRun.openedPairing) private var openedPairing = false
     /// macOS can hide menu bar icons too, so nothing is only there.
     @AppStorage("showsMenuBarIcon") private var showsMenuBarIcon = true
 
@@ -65,7 +66,7 @@ struct MacMobileLabApp: App {
             Form {
                 Toggle("Show in the menu bar", isOn: $showsMenuBarIcon)
                 SetupButton()
-                ResetButton(isRig: savedRole == Role.rig.rawValue)
+                ResetButton(isRig: savedRole == Role.rig.rawValue || savedRole == nil && openedPairing)
             }
                 .padding(20)
                 .frame(width: 320)

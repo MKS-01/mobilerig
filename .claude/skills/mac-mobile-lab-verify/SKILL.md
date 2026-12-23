@@ -42,8 +42,11 @@ Building is not enough: colour, icon and selection faults have passed every test
 - **Use made-up data** from a fake rig on 127.0.0.1: `createDaemon` in `apps/daemon/src/server.ts` with invented
   devices and throwaway keys, so the app's real requests meet the real server code.
 - Draw dark, light, the smallest window size and the first launch.
-- **Draw it as the active window too.** A window that never becomes active hides faults in the selected row, which
-  is grey there and solid blue for the user.
+- **Draw it as the active window too**, with `.environment(\.controlActiveState, .key)` and
+  `.environment(\.appearsActive, true)`. Without them a tinted button draws grey here and blue for the user, which
+  let blue buttons through. The selected side row still draws wrong off screen: ask for a screenshot of it.
+- **Draw each empty state** (no devices, none running, a silent rig): a scroll view with no rows is only as wide
+  as its scroll bar, and a message laid over it wraps a letter at a time.
 - **Measure colours**, don't judge them by eye:
   `swift .claude/skills/mac-mobile-lab-verify/scripts/colours.swift shot.png`. It prints Apple's values, then the picture's.
   One step off is rounding.

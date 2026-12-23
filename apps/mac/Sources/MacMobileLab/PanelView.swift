@@ -42,7 +42,6 @@ struct PanelView: View {
         }
         .padding(16)
         .frame(width: 344)
-        .tint(.blue)
         .task { await rig.watch() }
     }
 

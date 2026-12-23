@@ -165,6 +165,10 @@ blue like the icons, not the accent blue.
 **No blue buttons (2026-12-23, the user's call: they looked bad).** Every action, Boot and Build included, is the
 system's grey capsule. Turned down: blue words for "Boot" and "All" in the panel (as on board 35), which looked like
 web links beside the capsules, and a filled blue Build. Blue stays on icons, bars and the selected row.
+**Row buttons are symbols on grey rounded squares (2026-12-23, the user picked board B1 "for now").** Boot, Stop,
+Show and Hide, in All devices and in the panel; Stop no longer waits for the pointer. The capsules had still come out
+blue on the real window, since each window set `.tint(.blue)`; no window does now. Not picked: word capsules (A), a
+button only on hover (C), clear glass (D), and B's circle, short capsule, joined pair and thin ring.
 The side list's icons are plain outlines, smaller than the system's own (too big, the user said), all in one
 width, and white on the selected row of the active window, where a blue icon would vanish.
 
@@ -229,6 +233,8 @@ after a restart of the rig, and an iOS simulator under launchd.
 - **Reset… on both Macs** goes back to "Which Mac is this?". On the Mac it first takes itself off the rig (its
   certificate and SSH key, audited); on the rig it removes every paired Mac. The tools, devices, build user and
   accepted terms stay, so setting up again needs no password. Uninstalling is a different thing, not built.
+  A key added to the rig by hand is not touched, and the Mac says when it can still log in. Open at login is
+  switched off. The reviewer's first pass failed it for reporting success with a Mac still let in; fixed.
 - **The rig's window and menu bar panel** show memory with macOS's pressure, processor load, what is running and
   whether the Mac is linked (board 44). The rig holds no key to ask its own server, so the app reads `vm_stat`,
   `ps` and `netstat` itself, splitting memory as `packages/devices/src/host.ts` does. "Pause the rig" is not built.

@@ -1,5 +1,6 @@
 import AppKit
 import LabSetup
+import ServiceManagement
 import SwiftUI
 
 /// Back to the first page, on either Mac, after asking.
@@ -30,13 +31,17 @@ struct ResetButton: View {
 
     private func resetMac() async {
         let rig = RigModel.savedName
-        let words = "\(rig) forgets this Mac, and this Mac forgets \(rig). SSH to it stops working until you pair again. The tools and devices on the rig stay."
+        let words = "\(rig) forgets this Mac, and this Mac forgets \(rig). The SSH key pairing added is removed from it. The tools and devices on the rig stay."
         guard ask("Reset this Mac?", words) else { return }
-        do { try await Reset.leave(rig) } catch {
-            let words = "\(error.localizedDescription) Reset this Mac anyway, and use Reset on the rig to remove it there."
-            guard ask("\(rig) still lets this Mac in", words, do: "Reset anyway") else { return }
+        do {
+            if try await !Reset.leave(rig) {
+                tell("This Mac can still log in to \(rig)", "It has a key there that pairing did not add. Remove it on \(rig) if you don't want that.")
+            }
+        } catch {
+            let words = "\(error.localizedDescription) Reset this Mac anyway, then use Reset on the rig to remove it there."
+            guard ask("\(rig) may still let this Mac in", words, do: "Reset anyway") else { return }
         }
-        Reset.forgetRigs()
+        Reset.forget(rig)
         startAgain()
     }
 
@@ -56,6 +61,7 @@ struct ResetButton: View {
 
     /// Forgets the app's settings and opens it afresh, so nothing in memory outlives the reset.
     private func startAgain() {
+        try? SMAppService.mainApp.unregister()
         if let name = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: name) }
         let next = Process()
         next.executableURL = URL(filePath: "/bin/sh")

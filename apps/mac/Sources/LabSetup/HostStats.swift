@@ -58,8 +58,10 @@ public struct HostStats: Sendable, Equatable {
         var from: Set<Substring> = []
         for line in netstat.split(separator: "\n") {
             let words = line.split(whereSeparator: \.isWhitespace)
-            guard words.count > 5, words[5] == "ESTABLISHED", words[3].hasSuffix(".\(port)"), let dot = words[4].lastIndex(of: ".") else { continue }
-            from.insert(words[4][..<dot])
+            guard words.count > 5, words[5] == "ESTABLISHED", words[3].hasSuffix(".\(port)"),
+                let dot = words[4].lastIndex(of: "."), let own = words[3].lastIndex(of: ".") else { continue }
+            // The rig asking itself whether its server is up is no Mac.
+            if words[4][..<dot] != words[3][..<own] { from.insert(words[4][..<dot]) }
         }
         return from.count
     }

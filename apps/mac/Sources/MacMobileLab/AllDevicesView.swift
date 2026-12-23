@@ -79,8 +79,6 @@ struct AllDevicesView: View {
             Text(problem ?? "")
         }
         .frame(minWidth: 760, minHeight: 420)
-        // The same blue as the icons and bars; the default for buttons is another.
-        .tint(.blue)
         .onAppear { rig.showsPictures = true }
         .onDisappear { rig.showsPictures = false }
         .task { await rig.watch() }
@@ -115,6 +113,17 @@ enum DeviceGroup: String, CaseIterable, Identifiable {
         case .android: "smartphone"
         case .iPhone: "iphone"
         case .iPad: "ipad"
+        }
+    }
+
+    /// What to say when it holds none.
+    var nothing: String {
+        switch self {
+        case .all: "No devices"
+        case .running: "Nothing is running"
+        case .android: "No Android devices"
+        case .iPhone: "No iPhones"
+        case .iPad: "No iPads"
         }
     }
 
@@ -255,10 +264,14 @@ private struct DevicesPage: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 20)
         }
+        // With no rows it is only as wide as its scroll bar, and the message over it would wrap to nothing.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if rig.isAnswering == true, found.isEmpty {
                 if search.isEmpty {
-                    ContentUnavailableView("Nothing here", systemImage: group.symbol)
+                    ContentUnavailableView(
+                        group.nothing, systemImage: group.symbol,
+                        description: group == .running ? Text("Boot a device from All.") : nil)
                 } else {
                     ContentUnavailableView.search(text: search)
                 }

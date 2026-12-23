@@ -375,6 +375,5 @@ struct SettingUpPanel: View {
         }
         .padding(16)
         .frame(width: 344)
-        .tint(.blue)
     }
 }

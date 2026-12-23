@@ -40,6 +40,8 @@ final class RigFirstRun {
     var xcode: RigSetup.Xcode?
 
     private static let finished = "rigFinished"
+    /// Pairing was opened here, so this Mac is a rig even before its setup has started.
+    static let openedPairing = "rigOpenedPairing"
 
     /// The rig's name on its Macs.
     static let name = "rig-alpha"
@@ -115,6 +117,7 @@ final class RigFirstRun {
         problem = nil
         typed = ""
         RigSetup.forgetConfirmation()
+        UserDefaults.standard.set(true, forKey: Self.openedPairing)
         do {
             let pairing = try await RigDoor().open(as: Self.name)
             (self.pairing, isOpening) = (pairing, false)
@@ -559,7 +562,6 @@ struct RigPanel: View {
         }
         .padding(16)
         .frame(width: 344)
-        .tint(.blue)
         .task { await model.watch() }
     }
 }

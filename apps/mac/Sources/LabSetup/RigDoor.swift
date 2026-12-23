@@ -68,8 +68,8 @@ public struct RigDoor: Sendable {
     }
 
     /// One line in the rig's audit log. Until _mml exists it waits in the owner's home; `RigTrust.pin` moves it.
-    func audit(_ target: String, ok: Bool) async throws {
-        let line = Self.auditLine("pair", target, ok: ok) + "\n"
+    func audit(_ target: String, ok: Bool, action: String = "pair") async throws {
+        let line = Self.auditLine(action, target, ok: ok) + "\n"
         let log = "\(RigTrust.asMml) sh -c 'umask 077; cat >> \(RigTrust.rigHome)/audit.log'"
         if home == .homeDirectory, try await Shell.script(log, input: line).ok { return }
         let folder = home.appending(path: ".mml"), file = folder.appending(path: "pair-audit.log")

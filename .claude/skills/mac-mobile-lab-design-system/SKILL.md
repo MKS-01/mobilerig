@@ -52,10 +52,11 @@ Code in `apps/mac/Sources/MacMobileLab/`. Build to the chosen boards on the canv
 **Colour**
 
 - Take colours from SwiftUI (`.blue`, `.green`, `.orange`), never as hex: they differ in light and dark.
-- One blue. Icons and bars are `.blue`. The default `.tint` is another, the accent (`#007aff`), so a root view sets
-  `.tint(.blue)`. The one exception is the selected row's fill, which macOS draws in the accent.
-- **No blue buttons**, filled or as words: the user found them bad. Every action is the system's grey button with
-  `.buttonBorderShape(.capsule)`. A way to another window ("All 10") is small grey text with a chevron.
+- One blue. Icons and bars say `.blue` themselves. The selected row's fill is the accent, which macOS draws.
+- **No blue buttons**, filled or as words: the user found them bad. Never set `.tint` on a root view: it colours
+  every button under it. An action on a device's row is a `RowButton` (its symbol on a soft grey rounded square,
+  named in a tooltip and to VoiceOver); any other is the system's grey button with `.buttonBorderShape(.capsule)`.
+  A way to another window ("All 10") is small grey text with a chevron.
 - A coloured symbol gets `.exactColour()` (`Bars.swift`). Without it a sidebar's material brightens the symbol, and
   Apple's green comes out neon. Naming the right colour is not enough: measure it (the verify skill says how).
 - Colour the symbol and keep the word grey (`Verdict`). A large fill in dark mode uses the colour's dimmer levels.

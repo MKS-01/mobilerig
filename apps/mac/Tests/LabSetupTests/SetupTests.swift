@@ -102,22 +102,31 @@ final class SetupTests {
         #expect(RigSetup.servesNetwork(certificate: "", commands: byHand + " --lan"))
     }
 
-    @Test func `a reset removes only the named Mac and only the keys that pairing added`() async throws {
+    @Test func `a reset removes only the named Mac and its keys, and fails when it cannot`() async throws {
         let rigHome = home.appending(path: "rig home"), peers = rigHome.appending(path: "peers")
         try FileManager.default.createDirectory(at: peers, withIntermediateDirectories: true)
         for name in ["mac-bravo", "mac-delta"] { try "cert".write(to: peers.appending(path: "\(name).crt"), atomically: true, encoding: .utf8) }
         #expect(try await Shell.script(Reset.unpairScript(rigHome.path, names: ["mac-bravo"])).ok)
         #expect(try FileManager.default.contentsOfDirectory(atPath: peers.path) == ["mac-delta.crt"])
-        let log = try read("rig home/audit.log")
-        #expect(log.contains(#""action":"unpair","target":"mac-bravo","ok":true"#))
 
         let mine = "ssh-ed25519 \(String(repeating: "A", count: 68))", other = "ssh-ed25519 \(String(repeating: "B+/", count: 23))"
         let keys = "\(mine) mml-mac-bravo\n\(other) mml-mac-delta\n\(mine) added by hand\n"
-        for (only, left) in [(mine, "\(other) mml-mac-delta\n\(mine) added by hand\n"), (nil, "\(mine) added by hand\n")] {
+        #expect(Reset.named(in: keys) == ["mac-bravo", "mac-delta"])
+        let authorized = Shell.quoted(file(".ssh/authorized_keys").path)
+        for (held, left) in [([mine], "\(other) mml-mac-delta\n\(mine) added by hand\n"), (nil, "\(mine) added by hand\n"), ([], keys)] {
             try keys.write(to: file(".ssh/authorized_keys"), atomically: true, encoding: .utf8)
-            #expect(try await Shell.script(Reset.dropKeys(only, from: Shell.quoted(file(".ssh/authorized_keys").path))).ok)
+            #expect(try await Shell.script(Reset.dropKeys(held, from: authorized)).ok)
             #expect(try read(".ssh/authorized_keys") == left)
         }
+
+        // Neither folder can be written: both say so, and nothing is lost.
+        for folder in [peers, file(".ssh")] { try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path) }
+        defer { for folder in [peers, file(".ssh")] { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) } }
+        #expect(try await !Shell.script(Reset.unpairScript(rigHome.path, names: ["mac-delta"])).ok)
+        #expect(try await !Shell.script(Reset.dropKeys(from: authorized)).ok)
+        #expect(try read(".ssh/authorized_keys") == keys)
+        let log = try read("rig home/audit.log")
+        #expect(log.contains(#""action":"unpair","target":"mac-bravo","ok":true"#) && log.contains(#""target":"mac-delta","ok":false"#))
     }
 
     @Test func `the rig's own numbers are read as the server reads them`() throws {
@@ -136,6 +145,7 @@ final class SetupTests {
         let netstat = """
             tcp4  0  0  10.0.0.1.7412   10.0.0.2.51000  ESTABLISHED
             tcp4  0  0  10.0.0.1.7412   10.0.0.2.51001  ESTABLISHED
+            tcp4  0  0  10.0.0.1.7412   10.0.0.1.52111  ESTABLISHED
             tcp4  0  0  10.0.0.1.7412   *.*             LISTEN
             tcp4  0  0  10.0.0.1.52000  10.0.0.2.7412   ESTABLISHED
             """

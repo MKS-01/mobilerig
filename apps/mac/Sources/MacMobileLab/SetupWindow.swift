@@ -30,7 +30,6 @@ struct SetupWindow: View {
             }
         }
         .frame(width: 660, height: 540)
-        .tint(.blue)
     }
 
     private var picker: some View {
