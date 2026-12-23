@@ -32,15 +32,22 @@ once the user says they checked it on hardware.
 
 ## README style
 
-The README says why someone would use this, then gets them running (the user's call, 2026-12-20). Reference detail lives elsewhere. In this order:
+The README says why someone would use this, shows it, then gets them running (the user's calls,
+2026-12-20 and 2026-12-24). Reference detail lives elsewhere. In this order:
 
 1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line, badge row, nav row. No
    status note: the pre-alpha badge carries it.
-2. **What it does**: the problem in two or three sentences, then up to five benefits, each a few
+2. The main window, and one line saying the pictures are drawn from the code, not screenshots.
+3. **What it does**: the problem in two or three sentences, then up to five benefits, each a few
    bold words and a plain line.
-3. **Get started**: requirements, then three numbered steps. The only commands are the ones that build the app.
-4. **How it works**: two sentences and the diagram. Experiments go in a `<details>`.
-5. **Security** in three bullets, **Contributing**, **License**.
+4. A picture-led section each for **your own phones** (QR pairing, their windows), **the spare Mac**
+   and **the toolbar**.
+5. **Get started**: requirements, then three numbered steps. The only commands are the ones that build the app.
+6. **Build**, **agents**, then **How it works** (two sentences and the diagram).
+7. **Security** in a few bullets, **Contributing**, **License**.
+
+The pictures in `docs/media/` are the canvas's **Now** boards with sample data, without their board
+titles. When a screen changes, redraw its board and picture together.
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number

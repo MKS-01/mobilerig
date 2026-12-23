@@ -4,9 +4,9 @@
 
 <h1 align="center">mac-mobile-lab</h1>
 
-<h3 align="center">Your mobile test devices, in one Mac app.</h3>
+<h3 align="center">Every phone you test on, in one Mac app.</h3>
 
-<p align="center">Use your Android phone or iPhone from your Mac. Run emulators and simulators on a spare Mac. Each one opens in its own window.</p>
+<p align="center">Your own Android phone and iPhone over Wi-Fi, with no USB cable. Emulators and simulators on a spare Mac, so yours keeps its memory. No cloud and no account.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-pre--alpha-0a0a0a?style=flat-square" alt="Pre-alpha">
@@ -19,45 +19,73 @@
 
 <p align="center">
   <a href="#what-it-does">What it does</a> ·
+  <a href="#your-own-phones">Your phones</a> ·
+  <a href="#the-spare-mac">Spare Mac</a> ·
+  <a href="#the-toolbar">Toolbar</a> ·
   <a href="#get-started">Get started</a> ·
-  <a href="#build-on-the-spare-mac">Build</a> ·
-  <a href="#let-an-ai-agent-use-your-devices">Agents</a> ·
-  <a href="#how-it-works">How it works</a> ·
   <a href="#security">Security</a>
 </p>
 
 <p align="center">
-  <img src="docs/media/all-devices.png" alt="Design mockup of the All devices window: three devices running on the spare Mac, then two of your own phones, then the ones that are off with their memory. The side list has All devices, Android, iOS, a project, a meter showing room for one more, Spare Mac and Settings.">
-  <br><sub>Design mockup, not a screenshot.</sub>
+  <img src="docs/media/main.png" alt="The main window. A side list with All devices, Android, iOS, a project, Spare Mac and Settings; then the running emulator, your own iPhone and Android phone, and the simulators that are off.">
 </p>
+<p align="center"><sub>The pictures here are drawn from the app's code with sample data. They are not screenshots.</sub></p>
 
 ## What it does
 
-mac-mobile-lab is a native app for the devices you test on. Your own phones connect straight to
-your Mac. Emulators and simulators take a lot of memory (a single iOS simulator can hold 8 to 12 GB),
-so they run on a second Mac, with the same app on it.
+Testing a mobile app usually means a phone on a cable, emulators eating your Mac's memory (a single iOS
+simulator can hold 8 to 12 GB), and a paid cloud when that is not enough. mac-mobile-lab puts the
+devices you already own in one app.
 
-- **Scan a QR code, use your phone.** An Android 11+ phone on the same Wi-Fi, with no USB cable and
-  no spare Mac. Early: tried on one phone (a Galaxy S22); installing on it and the delay over Wi-Fi
-  are not checked.
-- **Your iPhone, without Xcode in front.** An iPhone on iOS 27 paired in Apple's Device Hub shows in
-  the app: tap, swipe, type, take a screenshot and drop a signed `.app`. Early: the screen and
-  taps work on an iPhone 13 mini over Wi-Fi; typing, installing and the delay are not checked.
-- **A window for each device.** Tap, type, rotate, take screenshots and search the logs. Emulators
-  and simulators get the real device's body where Xcode or the Android SDK on your Mac has it, and
-  Android foldables fold. A phone on the spare Mac's USB shows up too. Early: a simulator boots from
-  the app, but its picture is not confirmed on the current setup.
-- **Install or build, with any framework.** Drop an `.apk`, a simulator `.app` or its `.zip` on a
-  device's window. Or add your project and let the spare Mac build the Android app (early).
-- **Keeps the spare Mac in check.** The menu bar shows its devices, builds and memory, and how many
-  devices fit. Early, not tried on a real rig: idle devices shut down after 30 minutes (you choose),
-  and you can pause it or stop every device at once.
-- **Stays local.** No cloud and no account. Your phone talks to your Mac over Wi-Fi, and the two Macs
-  talk over one Thunderbolt cable.
+- **One place for every device.** Your real phones, emulators and simulators in one list, each in
+  its own window.
+- **No USB cable for your phones.** Scan a QR code for Android. Pair an iPhone once in Apple's Device Hub.
+- **Your Mac keeps its memory.** Emulators, simulators and builds run on a second Mac, over one Thunderbolt cable.
+- **Your own hardware.** A spare Mac instead of a rented device cloud, with nothing to sign up for.
+- **Ready for AI agents.** Switch it on and your agent can see, tap and type on your devices (early).
+
+## Your own phones
+
+No spare Mac needed. The phone connects straight to the Mac you work on.
+
+**Scan to pair.** The app shows a QR code, and an Android 11+ phone on the same Wi-Fi scans it.
 
 <p align="center">
-  <img src="docs/media/device-windows.png" alt="Design mockup of a foldable's window closed, half open and open, with the Device menu and the menu bar panel.">
-  <br><sub>Design mockup: a foldable's window, the Device menu and the menu bar panel.</sub>
+  <img src="docs/media/pair.png" alt="The Pair a phone window shows a QR code with two steps, beside a phone whose camera frames the code.">
+</p>
+
+**Use the real device.** Tap, swipe and type on your phone from your Mac, take screenshots, and drop
+an app on its window to install it.
+
+<p align="center">
+  <img src="docs/media/phones.png" alt="An iPhone and an Android phone, each in its own window with its buttons above it, both showing the same sample app.">
+</p>
+
+- **Android** (early): tried on one phone, a Galaxy S22. Installing on it and the delay over Wi-Fi
+  are not checked.
+- **iPhone** (early): needs iOS 27 and Xcode 27. The screen and taps work on an iPhone 13 mini over
+  Wi-Fi; typing, installing a signed `.app` and the delay are not checked.
+
+## The spare Mac
+
+The app calls it **the rig**. The same app runs on it, sets it up and keeps watch over it.
+
+<p align="center">
+  <img src="docs/media/spare-mac.png" alt="The Spare Mac page: tabs for Status, Activity log and Macs, with memory, processor, temperature and up time.">
+</p>
+
+- **Emulators and simulators** open on your Mac, in the real device's body where Xcode or the Android
+  SDK has it, and Android foldables fold. Early: a simulator boots from the app, but its picture is
+  not confirmed on the current setup.
+- **Builds** run there too, as a separate user ([below](#build-on-the-spare-mac)).
+- **It looks after itself.** The menu bar shows memory and how many devices fit. Early, not tried on a
+  real rig: idle devices shut down after 30 minutes (you choose), and you can pause it or stop every
+  device at once.
+
+## The toolbar
+
+<p align="center">
+  <img src="docs/media/toolbar.png" alt="The main window toolbar: Pair a phone, Install an app, Ask AI, Build and Search. An Android window has Back, Home, Recent apps, Rotate, Screenshot and Logs. An iPhone window has Home, Recent apps and Screenshot.">
 </p>
 
 ## Get started
