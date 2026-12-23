@@ -292,6 +292,11 @@ Asked for by the user (2026-12-23), to build once A1 to A6 are done.
   where `adb` comes from; `adb` listens on loopback only, and `CLAUDE.md`'s "no listening port" line for the
   Mac app says so; a wireless phone's `adb` name holds its serial, so logs must mask it; the mirroring delay
   over Wi-Fi, measured; whether it works with no rig paired. Android only; iPhones are the next item.
+- **Names from the system, marked by role** (the user's idea, 2026-12-23; nice to have). Show each Mac by the
+  computer name in its system settings, with a prefix or suffix saying rig or paired Mac, in place of
+  `rig-alpha` and `mac-alpha`. A computer name often holds a person's name, so it is shown in the two apps only:
+  logs, the audit log, Bonjour and the rig's files keep the callsign. The name would cross the pinned link as an
+  added field. To settle: prefix or suffix, and its wording. Goes with the app's new name.
 - **Real iPhones, screen and input** (the user's call, 2026-12-23; supersedes "simulators only"). Possible since
   iOS 27, as checked that day. Community projects get HEVC screen video and touch from a plugged-in iPhone through
   CoreDevice (`screencaptureservice` or `displayservice`, and `hid.universalhidservice`), with Developer Mode and
