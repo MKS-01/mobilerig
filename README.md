@@ -4,9 +4,9 @@
 
 <h1 align="center">mac-mobile-lab</h1>
 
-<h3 align="center">Every phone you test on, in one Mac app.</h3>
+<p align="center"><b>Every phone you test on, in one Mac app.</b></p>
 
-<p align="center">Your own Android phone and iPhone over Wi-Fi, with no USB cable. Emulators and simulators on a spare Mac, so yours keeps its memory. No cloud and no account.</p>
+<p align="center">Your own phones over Wi-Fi, emulators and simulators on a spare Mac. No cloud, no account.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
