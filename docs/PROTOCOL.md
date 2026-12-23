@@ -21,11 +21,9 @@ its own device; see [One session, step by step](#one-session-step-by-step).
 
 ## Transport
 
-- `mmld` listens on concrete IPs, never a wildcard: the bridge address, and only with
-  `--lan` the rig's local-network addresses too (it refuses them otherwise). One listener
-  per address, at most 4, all with the same TLS and the same pinned peers, so a Mac on the
-  Thunderbolt and a Mac on the network can both connect. One bad address stops it before any
-  listener opens.
+- `mmld` listens on concrete IPs, never a wildcard: the bridge address, or loopback. It
+  refuses a Wi-Fi or Ethernet address. One listener per address, at most 4, all with the
+  same TLS and the same pinned peers. One bad address stops it before any listener opens.
 - Every connection is mutual TLS 1.3. Each side trusts only the other's pinned certificate.
   The app swaps them over the SSH link that [pairing](#pairing) set up. Each Mac is pinned
   under its own callsign, so several can share one rig.
@@ -33,8 +31,7 @@ its own device; see [One session, step by step](#one-session-step-by-step).
   the audit log records it as `by`. It is a label from a peer that already passed mutual
   TLS, not a second proof of identity; a name that is not a pinned peer's is dropped.
 - A rig serves at most `--max-macs` pinned Macs (default 2); more pinned certificates
-  stop `mmld`. With `--lan` it announces `_mml._tcp` over Bonjour with TXT `rig=<callsign>`
-  and `v=1` and its port, nothing else. An announcement only says where to look.
+  stop `mmld`. It announces itself nowhere.
 - The rig's certificate names every address it is reached at (`subjectAltName`).
 
 ## Pairing
@@ -120,9 +117,10 @@ reflects it. An unpinned peer cannot connect at all: the TLS handshake fails.
 - A change that cannot be additive makes version 2, and `hello.protocol` says which. The app does
   not check it yet, so it must before there is a version 2.
 - One exception, before any release: on 2026-12-20 the project's rename changed `hello.daemon`,
-  the `x-mml-from` header, the Bonjour services and the pairing labels, all from `lsim`. Nothing
+  the `x-mml-from` header, the Bonjour services (since removed) and the pairing labels, all from `lsim`. Nothing
   bridges the two: each side refuses the other at `hello`, so update both Macs together.
-- `docs/PROTOCOL.md` changes in the same commit as `packages/protocol`.
+- `docs/PROTOCOL.md` changes in the same commit as `packages/protocol`, or as the pairing
+  messages in `apps/mac/Sources/LabSetup/PairMessages.swift`.
 
 ## Limits
 

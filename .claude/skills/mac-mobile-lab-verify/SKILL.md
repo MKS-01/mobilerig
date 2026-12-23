@@ -10,12 +10,13 @@ reason). Never imply a skipped tier passed.
 
 1. **Static:** `make check` (tsc in every workspace, Biome, the personal-details scan).
 2. **Unit:** `make test` (`bun test`). A change to `packages/security`, `packages/protocol` or `mmld`
-   routes must keep the **refusal tests** green: an unpaired peer, an `Origin` at pairing, an oversized frame and
-   an out-of-scope action are all rejected. A new control adds its own refusal test.
+   routes must keep the **refusal tests** green: an unpaired peer, an oversized frame and an
+   out-of-scope action are all rejected. Pairing's refusals are Swift tests, in tier 3. A new control
+   adds its own refusal test.
    Keep the suite lean: a change adds at most one test per new behaviour or refusal,
    extending an existing test where one fits. No case matrices or helper-by-helper tests.
 3. **Swift:** `make helper` when `native/` changed. `make app-test` and `make app` when `apps/mac`
-   changed, or when the protocol or `mmld` did: the app has its own copy of the message shapes and
+   changed (pairing included), or when the protocol or `mmld` did: the app has its own copy of the message shapes and
    its own refusal tests for the pinned link. A change to how the app looks also needs
    **The Mac app's look**, below.
 4. **Run it (manual handoff):** anything touching a device, the link or the stream runs

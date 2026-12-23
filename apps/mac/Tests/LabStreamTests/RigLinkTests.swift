@@ -13,7 +13,7 @@ final class RigLinkTests {
         try FileManager.default.createDirectory(
             at: home.appending(path: "peers"), withIntermediateDirectories: true)
         for name in ["rig-alpha", "rig-bravo", "alpha", "bravo"] {
-            // The same two steps as identityScript in packages/security.
+            // The same two steps as RigTrust.identityScript.
             try run("/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", path("\(name).key"))
             try run("/usr/bin/openssl", "req", "-new", "-x509", "-key", path("\(name).key"), "-out", path("\(name).crt"),
                 "-days", "3650", "-subj", "/CN=\(name)")

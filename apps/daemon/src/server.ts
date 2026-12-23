@@ -46,14 +46,8 @@ import type { Audit } from "./audit/log.ts";
 import type { BuildQueue } from "./jobs/queue.ts";
 
 export interface DaemonOptions {
-  /**
-   * Concrete IPs to listen on: the bridge address (or loopback in tests), and with `lan` the
-   * rig's network addresses too, so a Mac on Thunderbolt and one on the network both reach it.
-   * Never a wildcard.
-   */
+  /** Concrete Thunderbolt or loopback addresses to listen on; never a wildcard. */
   bind: string | readonly string[];
-  /** Allow addresses on the local network (Wi-Fi, Ethernet), not only Thunderbolt. */
-  lan?: boolean;
   port: number;
   identity: Identity;
   /** Certificates of paired Macs. */
@@ -130,13 +124,9 @@ export interface DeviceActions {
 
 const WILDCARDS = new Set(["0.0.0.0", "::", "::0", "0:0:0:0:0:0:0:0"]);
 
-/**
- * Thunderbolt (a bridge, bridgeN) and loopback are always allowed. Any other
- * interface is the user's network: only with --lan, the explicit opt-in.
- */
+/** Only Thunderbolt (a bridge, bridgeN) and loopback: never Wi-Fi or Ethernet. */
 export function assertLinkAllowed(
   bind: string,
-  lan: boolean,
   interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces(),
 ): void {
   const owner = Object.entries(interfaces).find(([, addrs]) =>
@@ -145,11 +135,7 @@ export function assertLinkAllowed(
   // Network addresses stay out of messages and logs; only the interface is named.
   if (!owner) throw new Error("mmld: the bind address is not an address of this Mac");
   if (owner === "lo0" || owner.startsWith("bridge")) return;
-  if (!lan) {
-    throw new Error(
-      `mmld: the bind address is on ${owner}, the local network, not Thunderbolt; start with --lan to allow it`,
-    );
-  }
+  throw new Error(`mmld: the bind address is on ${owner}, not Thunderbolt`);
 }
 
 /** Past this much unsent data a viewer is lagging: drop, never queue (latency is a feature). */
@@ -222,7 +208,7 @@ export function sendFrame(ws: ServerWebSocket<Viewer>, key: boolean, bytes: Uint
   return true;
 }
 
-/** The most addresses one mmld listens on: Thunderbolt plus a few network ports. */
+/** The most addresses one mmld listens on. */
 export const MAX_LISTENERS = 4;
 
 export function createDaemon(opts: DaemonOptions) {
@@ -232,7 +218,7 @@ export function createDaemon(opts: DaemonOptions) {
   }
   for (const bind of binds) {
     assertSingleInterface(bind);
-    assertLinkAllowed(bind, opts.lan ?? false);
+    assertLinkAllowed(bind);
   }
   const maxMacs = opts.maxMacs ?? DEFAULT_MAX_MACS;
   if (opts.pinnedPeers.length > maxMacs) {

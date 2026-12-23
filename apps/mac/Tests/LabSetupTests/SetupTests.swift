@@ -103,6 +103,22 @@ final class SetupTests {
         #expect(Role.resolve(saved: "rig", unfinished: "rig-alpha", isPinned: false) == .rig)
     }
 
+    @Test func `a new address re-issues the certificate from the same key`() async throws {
+        let folder = try RigTrust.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func make(_ addresses: [String]) async throws -> (key: Data, certificate: Data) {
+            let script = RigTrust.identityScript(folder.path, name: "rig-alpha", addresses: addresses)
+            #expect(try await Shell.run("/bin/sh", ["-c", script]).ok)
+            return (try Data(contentsOf: folder.appending(path: "identity.key")), try Data(contentsOf: folder.appending(path: "identity.crt")))
+        }
+        let first = try await make(["10.0.0.1"])
+        #expect(try await make(["10.0.0.1"]) == first)
+        let second = try await make(["10.0.0.1", "10.0.0.3"])
+        #expect(second.key == first.key && second.certificate != first.certificate)
+        // It goes into a shell script, so only an address gets that far.
+        #expect(!RigTrust.isIPv4("10.0.0.1; rm -rf ~"))
+    }
+
     @Test func `a rig that serves the local network is noticed before setup replaces its server`() {
         let byHand = "/opt/homebrew/bin/bun apps/daemon/src/index.ts --bind 10.0.0.1"
         #expect(!RigSetup.servesNetwork(certificate: "IP:10.0.0.1", commands: byHand))

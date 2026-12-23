@@ -16,6 +16,6 @@ let package = Package(
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "LabStreamTests", dependencies: ["LabStream"]),
-        .testTarget(name: "LabSetupTests", dependencies: ["LabSetup"], exclude: ["peer.ts"]),
+        .testTarget(name: "LabSetupTests", dependencies: ["LabSetup"]),
     ]
 )

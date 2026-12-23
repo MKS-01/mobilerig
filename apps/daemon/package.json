@@ -12,7 +12,6 @@
   "dependencies": {
     "@mml/builds": "workspace:*",
     "@mml/devices": "workspace:*",
-    "@mml/link": "workspace:*",
     "@mml/protocol": "workspace:*",
     "@mml/security": "workspace:*",
     "@mml/stream": "workspace:*"

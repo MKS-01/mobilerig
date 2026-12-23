@@ -1,46 +1,34 @@
 import Foundation
+import Network
 import Synchronization
 import Testing
 
 @testable import LabSetup
 
-/// Both sides of pairing, against each other and against the TypeScript reference in packages/security.
+/// Both sides of pairing, against each other.
 @Suite(.timeLimit(.minutes(1)))
 struct PairingTests {
     private static func key(_ letter: String) -> String { "ssh-ed25519 \(String(repeating: letter, count: 68))" }
     private let mac = PairMac(name: "mac-alpha", sshKey: key("A"))!
     private let rig = PairRig(name: "rig-alpha", account: "alpha", hostKey: key("B"))!
 
-    @Test func `the app pairs with the TypeScript rig`() async throws {
-        let peer = try Peer("rig", port: 47501)
-        #expect(await peer.next() == "open")
+    @Test func `only the typed code lets the Mac in, and the port closes after`() async throws {
+        let door = try await Door(rig, port: 47501)
         let session = try await MacPairing.start(at: "127.0.0.1", port: 47501, as: mac)
         #expect(session.rig == rig)
-        peer.type(wrong(session.code))
-        #expect(await peer.next() == "wrong")
-        peer.type(session.code)
-        #expect(await peer.next() == "accepted \(mac.name) \(mac.sshKey)")
-        #expect(try await session.result().ok)
-        #expect(await peer.next() == "paired")
-    }
-
-    @Test func `the TypeScript Mac pairs with the app, and only after the right code`() async throws {
-        let door = try await Door(rig, port: 47502)
-        let peer = try Peer("mac", port: 47502)
-        let code = try #require(await peer.next())
         #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 3, wasWrong: false))
-        await door.pairing.type(wrong(code))
+        await door.pairing.type(wrong(session.code))
         #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 2, wasWrong: true))
         #expect(door.accepted.isEmpty)
         // Return pressed again on the refused code costs nothing.
-        await door.pairing.type(wrong(code))
+        await door.pairing.type(wrong(session.code))
         #expect(door.refused == ["mac-alpha"])
-        await door.pairing.type("\(code.prefix(3)) \(code.suffix(3))")
-        #expect(await peer.next() == "paired")
+        await door.pairing.type("\(session.code.prefix(3)) \(session.code.suffix(3))")
+        #expect(try await session.result().ok)
         #expect(await door.next() == .ended(.paired("mac-alpha")))
         #expect(door.accepted == [mac] && door.refused == ["mac-alpha"])
         // The port closes with it.
-        await #expect(throws: MacPairing.Problem.notOpen) { try await MacPairing.start(at: "127.0.0.1", port: 47502, as: mac) }
+        await #expect(throws: MacPairing.Problem.notOpen) { try await MacPairing.start(at: "127.0.0.1", port: 47501, as: mac) }
     }
 
     @Test func `three wrong codes close pairing and let nobody in`() async throws {
@@ -110,9 +98,9 @@ struct PairingTests {
     }
 
     @Test func `the Mac refuses a rig that reveals a nonce it did not commit to`() async throws {
-        let peer = try Peer("liar", port: 47508)
-        #expect(await peer.next() == "open")
+        let liar = try await Liar(rig, port: 47508)
         await #expect(throws: MacPairing.Problem.changedAnswer) { try await MacPairing.start(at: "127.0.0.1", port: 47508, as: mac) }
+        liar.stop()
     }
 
     @Test func `a web page, an unknown message, an oversized one and a wildcard address are refused`() async throws {
@@ -197,24 +185,41 @@ private final class Door {
     func next() async -> RigPairing.Event? { await events.next(isolation: #isolation) }
 }
 
-/// peer.ts, one line at a time.
-private final class Peer {
-    private let process = Process()
-    private let input = Pipe()
-    private var lines: AsyncLineSequence<FileHandle.AsyncBytes>.AsyncIterator
+/// A rig that commits to one nonce and then reveals another. The app's own rig can't be made to.
+private final class Liar: Sendable {
+    private let listener: NWListener
 
-    init(_ mode: String, port: Int) throws {
-        let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "peer.ts").path
-        let output = Pipe()
-        process.executableURL = URL(filePath: "/usr/bin/env")
-        process.arguments = ["bun", script, mode, "\(port)"]
-        (process.standardInput, process.standardOutput) = (input, output)
-        lines = output.fileHandleForReading.bytes.lines.makeAsyncIterator()
-        try process.run()
+    init(_ rig: PairRig, port: UInt16) async throws {
+        let identity = try await RigDoor.throwaway(rig.name)
+        let tls = NWProtocolTLS.Options()
+        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, sec_identity_create(identity)!)
+        let parameters = NWParameters(tls: tls)
+        parameters.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0)
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!)
+        parameters.allowLocalEndpointReuse = true
+        listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            Self.answer(connection, with: [.offer(rig, commit: String(repeating: "0", count: 64)), .reveal(String(repeating: "1", count: 64))])
+        }
+        let states = AsyncStream<NWListener.State> { continuation in listener.stateUpdateHandler = { continuation.yield($0) } }
+        listener.start(queue: .global())
+        for await state in states {
+            if case .ready = state { return }
+            if case .failed(let error) = state { throw error }
+        }
     }
 
-    deinit { process.terminate() }
+    /// One answer for each message heard.
+    private static func answer(_ connection: NWConnection, with messages: [PairMessage]) {
+        guard let next = messages.first else { return }
+        connection.receiveMessage { _, _, _, error in
+            guard error == nil else { return }
+            let context = NWConnection.ContentContext(identifier: "pair", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
+            connection.send(content: Data(next.json.utf8), contentContext: context, completion: .contentProcessed { _ in })
+            answer(connection, with: Array(messages.dropFirst()))
+        }
+    }
 
-    func next() async -> String? { try? await lines.next(isolation: #isolation) }
-    func type(_ line: String) { input.fileHandleForWriting.write(Data("\(line)\n".utf8)) }
+    func stop() { listener.cancel() }
 }

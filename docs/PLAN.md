@@ -51,8 +51,12 @@ browser viewer are removed (A6).
        native app**). The name goes first, before another rig is set up.
 7. [ ] After the native app: an Android phone by QR code, then real iPhones.
 
-**Small, any time:** take out `mmld --lan`, `packages/link` and the Bonjour side of the protocol, which nothing
-sets up now; colours are slightly off (BT.601 not declared in the stream); no test that the idle
+**Done the same day** (the user's call): `mmld --lan`, `packages/link` and Bonjour are removed, so `mmld` takes
+only Thunderbolt and loopback addresses. So is the TypeScript pairing (`packages/security`,
+`packages/protocol`, the CLI's identity script): pairing lives in Swift alone, and its tests no longer check it
+against a second implementation. A rig that still serves a network from an older build is warned about in setup.
+
+**Small, any time:** colours are slightly off (BT.601 not declared in the stream); no test that the idle
 timer ends build daemons; the rig's time picker is blank for a value its list lacks; iPhone Duo folding (parked).
 
 ## 2026-12-23 · A native Mac app replaces the CLI and the browser viewer

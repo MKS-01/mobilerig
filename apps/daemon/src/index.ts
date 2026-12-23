@@ -12,7 +12,6 @@ import {
   type RawFrame,
   usbDevices,
 } from "@mml/devices";
-import { advertise } from "@mml/link";
 import { DEFAULT_MAX_MACS } from "@mml/security";
 import {
   encoderArgs,
@@ -28,14 +27,12 @@ import { createDaemon } from "./server.ts";
 
 const { values } = parseArgs({
   options: {
-    // Repeat for each address: Thunderbolt's, and with --lan the rig's network ones.
+    // May be repeated; only Thunderbolt and loopback addresses are accepted.
     bind: { type: "string", multiple: true },
     // One rig and two Macs by default; raise it to serve more.
     "max-macs": { type: "string", default: String(DEFAULT_MAX_MACS) },
     // The old name for --max-macs, still accepted.
     "max-primaries": { type: "string" },
-    // Opt-in: listen on local-network addresses (Wi-Fi, Ethernet), not only Thunderbolt.
-    lan: { type: "boolean", default: false },
     port: { type: "string", default: "7412" },
     // A device nothing is done on is shut down after this long; 0 never. The rig's window overrides it.
     "idle-minutes": { type: "string", default: "30" },
@@ -150,7 +147,6 @@ function idleMinutes(): number {
 
 const server = createDaemon({
   bind: values.bind,
-  lan: values.lan,
   port: Number(values.port),
   identity: {
     key: readFileSync(join(values.home, "identity.key"), "utf8"),
@@ -180,13 +176,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   });
 }
 
-// Only a rig opted onto the network announces itself, as a callsign and a port.
-if (values.lan) {
-  const announce = advertise(values.rig, server.port);
-  process.on("exit", () => announce.stop());
-}
-
 // Callsign and counts only: no usernames, hostnames or paths in logs.
 console.log(
-  `mmld ${values.rig}: ${server.ports.length} listener(s)${values.lan ? " (Thunderbolt and local network)" : ""}, port ${server.port}, ${pinnedPeers.length} pinned peer(s), source ${values.source}`,
+  `mmld ${values.rig}: ${server.ports.length} listener(s), port ${server.port}, ${pinnedPeers.length} pinned peer(s), source ${values.source}`,
 );

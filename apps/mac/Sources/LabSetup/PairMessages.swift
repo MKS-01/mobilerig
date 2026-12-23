@@ -1,8 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Pairing by a typed code. The messages, limits and sums are those of packages/protocol/src/pairing.ts
-/// and packages/security/src/pairing.ts, and docs/PROTOCOL.md says why they come in this order.
+/// Pairing by a typed code: the messages, limits and sums. docs/PROTOCOL.md says why they come in this order.
 public enum Pairing {
     /// The pairing listener's own port, never mmld's.
     public static let port: UInt16 = 7413

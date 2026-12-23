@@ -442,5 +442,3 @@ export function decodeVideoFrame(buf: ArrayBuffer | Uint8Array): ParseResult<Vid
     },
   };
 }
-
-export * from "./pairing.ts";

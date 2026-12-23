@@ -19,7 +19,7 @@ on 2026-12-23. `README.md` is the pitch and the setup steps; what is next is at 
 
 - Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet, or
   tune for Wi-Fi. The app pairs over Thunderbolt only (pairing over the local network was dropped on
-  2026-12-23). `mmld` still has `--lan`, which nothing sets up.
+  2026-12-23, and `mmld --lan` and Bonjour are gone with it).
 - One rig serves two Macs by default (`--max-macs`; one constant, `DEFAULT_MAX_MACS`). Each is pinned
   under its own name (`peers/<name>.crt` on the rig). Each window picks its own device; on a shared one
   the Mac on Thunderbolt drives and the rest watch (`mmld` enforces it). Two Macs can't be on
@@ -41,8 +41,7 @@ apps/mac/              the Mac app: Swift package, macOS 26 or later
   Sources/MacMobileLab/ the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                        from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
 packages/protocol/     the wire contract: message schemas, versions, size limits; depends on nothing
-packages/security/     mTLS pinning, pairing (now only the reference the Swift pairing tests run against)
-packages/link/         Bonjour announcement (_mml._tcp), used by mmld with --lan
+packages/security/     mTLS pinning and key fingerprints
 packages/devices/      DeviceAdapter port; android/ (emulator gRPC + adb, USB phones via scrcpy), ios/ (simulators: simctl + mml-helper), combine, capacity, macmon sampler
 packages/stream/       encoder bridge, H.264 Annex-B framing, scrcpy packet parser (holds the pinned scrcpy-server version and SHA-256)
 packages/builds/       mml.toml parser, recipe runner
@@ -56,7 +55,8 @@ docs/                  PLAN.md (decision log), PROTOCOL.md (wire contract), medi
 
 Dependencies point one way: `apps/*` → `packages/*` → `packages/protocol`. Packages never
 import apps; the Swift helper is called as a subprocess, never linked. Tests live next to
-their code (`<package>/tests/`, `apps/mac/Tests/`); security refusal tests live in `packages/security/tests/`.
+their code (`<package>/tests/`, `apps/mac/Tests/`); security refusal tests live in
+`packages/security/tests/`, and pairing's in `apps/mac/Tests/LabSetupTests/`.
 The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the rules below.
 
 ## Rules
@@ -68,14 +68,15 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   APIs (CoreSimulator, SimulatorKit, IndigoHID) live **only** in `native/mml-helper`,
   never in TypeScript.
 - **The wire contract is additive-only** within a protocol version. Every change to
-  `packages/protocol` updates `docs/PROTOCOL.md` in the same commit.
+  `packages/protocol`, or to the pairing messages (`apps/mac/Sources/LabSetup/PairMessages.swift`),
+  updates `docs/PROTOCOL.md` in the same commit.
 - **Latency is a feature.** A change to the stream path reports glass-to-glass latency
   before and after, measured, not estimated. No buffering added "to be safe".
 - **Security is a hard invariant** (model in `docs/PLAN.md` and the canvas's Security
   board). Recipes are shell commands, so controlling `mmld` means a shell on the rig.
   Never weaken any of these, even temporarily or behind a debug flag:
-  - `mmld` binds to the bridge interface only (LAN only when the user enables it),
-    never `0.0.0.0`.
+  - `mmld` binds to the bridge interface only (and loopback), never Wi-Fi, Ethernet or
+    `0.0.0.0`.
   - Every connection is mutual TLS 1.3 with keys pinned at pairing. No unauthenticated
     endpoint exists, health checks included. The one exception is the pairing listener below.
   - Pairing opens only at the rig (the app's pairing listener, its own port, never `mmld`), for 2

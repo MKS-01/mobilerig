@@ -196,7 +196,7 @@ public struct RigTrust: Sendable {
     }
 
     /// A P-256 key and its own certificate for 10 years, unless they are there. A new list of addresses
-    /// makes a new certificate from the same key. The same steps as identityScript in packages/security.
+    /// makes a new certificate from the same key.
     static func identityScript(_ folder: String, name: String, addresses: [String] = []) -> String {
         precondition(Pairing.isCallsign(name) && addresses.allSatisfy(isIPv4))
         let names = addresses.map { "IP:\($0)" }.joined(separator: ",")

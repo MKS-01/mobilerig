@@ -45,19 +45,18 @@ describe("bind", () => {
     expect(() => assertSingleInterface("10.0.0.1")).not.toThrow();
   });
 
-  test("listens on the local network only with --lan", () => {
+  test("listens on Thunderbolt and loopback only", () => {
     const at = (address: string) => [{ address }] as never;
     const ifs = { lo0: at("127.0.0.1"), bridge0: at("10.0.0.1"), en0: at("192.168.1.20") };
-    expect(() => assertLinkAllowed("10.0.0.1", false, ifs)).not.toThrow();
-    expect(() => assertLinkAllowed("192.168.1.20", false, ifs)).toThrow(/--lan/);
-    expect(() => assertLinkAllowed("192.168.1.20", true, ifs)).not.toThrow();
-    expect(() => assertLinkAllowed("192.168.9.9", true, ifs)).toThrow(/not an address/);
+    expect(() => assertLinkAllowed("10.0.0.1", ifs)).not.toThrow();
+    expect(() => assertLinkAllowed("192.168.1.20", ifs)).toThrow(/not Thunderbolt/);
+    expect(() => assertLinkAllowed("192.168.9.9", ifs)).toThrow(/not an address/);
   });
 });
 
 describe("several addresses", () => {
   test("a Mac on each address is served, and an unpinned one is refused on both", async () => {
-    // Loopback v4 and v6 stand in for Thunderbolt and the network.
+    // Loopback v4 and v6 stand in for two Thunderbolt addresses.
     const rigTwo = ids.make("rig-bravo");
     const two = createDaemon({
       bind: ["127.0.0.1", "::1"],
@@ -96,7 +95,6 @@ describe("several addresses", () => {
     const attempt = () =>
       createDaemon({
         bind: ["127.0.0.1", "203.0.113.9"],
-        lan: true,
         port: 0,
         identity: rig,
         pinnedPeers: [alpha.cert],

@@ -15,7 +15,6 @@
       "dependencies": {
         "@mml/builds": "workspace:*",
         "@mml/devices": "workspace:*",
-        "@mml/link": "workspace:*",
         "@mml/protocol": "workspace:*",
         "@mml/security": "workspace:*",
         "@mml/stream": "workspace:*",
@@ -37,9 +36,6 @@
         "@mml/stream": "workspace:*",
       },
     },
-    "packages/link": {
-      "name": "@mml/link",
-    },
     "packages/protocol": {
       "name": "@mml/protocol",
       "dependencies": {
@@ -48,9 +44,6 @@
     },
     "packages/security": {
       "name": "@mml/security",
-      "dependencies": {
-        "@mml/protocol": "workspace:*",
-      },
     },
     "packages/stream": {
       "name": "@mml/stream",
@@ -90,8 +83,6 @@
     "@mml/daemon": ["@mml/daemon@workspace:apps/daemon"],
 
     "@mml/devices": ["@mml/devices@workspace:packages/devices"],
-
-    "@mml/link": ["@mml/link@workspace:packages/link"],
 
     "@mml/protocol": ["@mml/protocol@workspace:packages/protocol"],
 
