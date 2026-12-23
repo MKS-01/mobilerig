@@ -92,6 +92,8 @@ final class SetupTests {
         #expect(Role.resolve(saved: nil, unfinished: "rig-alpha", isPinned: true) == nil)
         #expect(Role.resolve(saved: "mac", unfinished: "rig-alpha", isPinned: true) == nil)
         #expect(Role.resolve(saved: nil, unfinished: nil, isPinned: true) == .mac)
+        // Reset with a second rig still pinned: it asks again.
+        #expect(Role.resolve(saved: nil, unfinished: nil, isPinned: true, wasReset: true) == nil)
         #expect(Role.resolve(saved: "rig", unfinished: "rig-alpha", isPinned: false) == .rig)
     }
 
@@ -118,6 +120,13 @@ final class SetupTests {
             #expect(try await Shell.script(Reset.dropKeys(held, from: authorized)).ok)
             #expect(try read(".ssh/authorized_keys") == left)
         }
+
+        // A file that is only read-only still loses the key.
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file(".ssh/authorized_keys").path)
+        #expect(try await Shell.script(Reset.dropKeys(from: authorized)).ok)
+        #expect(try read(".ssh/authorized_keys") == "\(mine) added by hand\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file(".ssh/authorized_keys").path)
+        try keys.write(to: file(".ssh/authorized_keys"), atomically: true, encoding: .utf8)
 
         // Neither folder can be written: both say so, and nothing is lost.
         for folder in [peers, file(".ssh")] { try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path) }

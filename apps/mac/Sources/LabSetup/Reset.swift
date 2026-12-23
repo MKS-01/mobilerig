@@ -22,7 +22,7 @@ public enum Reset {
         let keep = keys == nil ? "$3 !~ /^mml-/" : "!($3 ~ /^mml-/ && index(k, \" \" $2 \" \"))"
         // A copy with the same owner and mode takes the lines, then the file's place: it is never half written.
         return """
-            f=\(file); if [ -f "$f" ]; then f=$(readlink -f "$f") && cp -p "$f" "$f.mml" && awk -v k=\(Shell.quoted(held)) '\(keep)' "$f" > "$f.mml" && mv -f "$f.mml" "$f"; fi
+            f=\(file); if [ -f "$f" ]; then f=$(readlink -f "$f") && rm -f "$f.mml" && cp -p "$f" "$f.mml" && chmod u+w "$f.mml" && awk -v k=\(Shell.quoted(held)) '\(keep)' "$f" > "$f.mml" && mv -f "$f.mml" "$f"; fi
             """
     }
 
@@ -57,8 +57,9 @@ public enum Reset {
         }
         let keys = (try? String(contentsOf: home.appending(path: ".ssh/authorized_keys"), encoding: .utf8)) ?? ""
         let names = Set(certificates + named(in: keys)).sorted()
-        if hasUser, !names.isEmpty {
-            let result = try await Shell.script("\(unpair(names)) && \(restart)")
+        // Restarted even with nothing to remove: an earlier try may have stopped short of it.
+        if hasUser {
+            let result = try await Shell.script(names.isEmpty ? restart : "\(unpair(names)) && \(restart)")
             guard result.ok else { throw Shell.Failure("The paired Macs could not be removed. \(Shell.lastLine(result.err))") }
         }
         let dropped = try await Shell.script(dropKeys(from: "\"$HOME/.ssh/authorized_keys\""))
@@ -73,7 +74,11 @@ public enum Reset {
         guard let name = trust.callsign else { return true }
         // Every key this Mac holds: the one SSH would pick today need not be the one pairing added.
         let drop = dropKeys(try await trust.publicKeys(for: rig), from: "\"$HOME/.ssh/authorized_keys\"")
-        let result = try await Shell.ssh(rig, "\(unpair([name])) && \(restart) && { \(drop); }")
+        // A rig that never got its build user holds no certificate, only the key.
+        let line = Shell.quoted(RigDoor.auditLine("unpair", name, ok: true))
+        let noUser = "( umask 077; mkdir -p \"$HOME/.mml\" && printf '%s\\n' \(line) >> \"$HOME/.mml/pair-audit.log\" )"
+        let unpaired = "if id _mml >/dev/null 2>&1; then \(unpair([name])) && \(restart); else \(noUser); fi"
+        let result = try await Shell.ssh(rig, "{ \(unpaired); } && { \(drop); }")
         guard result.ok else { throw Shell.Failure("\(rig) did not finish. \(Shell.lastLine(result.err))") }
         // Asked for real, on a connection of its own.
         let login = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ControlPath=none", rig, "true"]

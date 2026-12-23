@@ -63,6 +63,7 @@ struct ResetButton: View {
     private func startAgain() {
         try? SMAppService.mainApp.unregister()
         if let name = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: name) }
+        UserDefaults.standard.set(true, forKey: Role.wasReset)
         let next = Process()
         next.executableURL = URL(filePath: "/bin/sh")
         // Once this one has gone, and without its windows.

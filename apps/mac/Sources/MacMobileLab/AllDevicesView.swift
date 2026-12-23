@@ -312,6 +312,7 @@ private struct ActivityPage: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if rig.status != nil, events.isEmpty {
                 ContentUnavailableView("Nothing yet", systemImage: "clock", description: Text("Boots, installs and builds are listed here."))
@@ -353,5 +354,6 @@ private struct ActivityPage: View {
         "app.stop": "Stop app", "app.clear": "Clear app data", "app.uninstall": "Uninstall app", "openUrl": "Open link",
         "rotate": "Rotate", "posture": "Fold", "build.start": "Build",
         "build.end": "Build ended", "build.cancel": "Stop build", "build.install": "Install build",
+        "pair": "Pair a Mac", "unpair": "Remove a Mac",
     ]
 }

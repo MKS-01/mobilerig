@@ -4,10 +4,12 @@ import SwiftUI
 typealias SetupStep = RigSetup.Step
 
 extension Role {
+    static let wasReset = "wasReset"
+
     static var saved: Role? {
         resolve(
             saved: UserDefaults.standard.string(forKey: "role"), unfinished: UserDefaults.standard.string(forKey: MacSetup.unfinished),
-            isPinned: RigTrust().isPinned(RigModel.savedName))
+            isPinned: RigTrust().isPinned(RigModel.savedName), wasReset: UserDefaults.standard.bool(forKey: Role.wasReset))
     }
 
     func save() { UserDefaults.standard.set(rawValue, forKey: "role") }
