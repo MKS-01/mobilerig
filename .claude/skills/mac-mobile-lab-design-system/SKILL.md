@@ -16,8 +16,11 @@ README's copy, made from the built app with `sips`. `docs/media/how-it-works.svg
 
 ## The Mac app
 
-Code in `apps/mac/Sources/MacMobileLab/`. Build to the chosen boards on the canvas (35 the panel, 36 its tabs,
-37 All devices, 38 glass settings) and put your picture beside the board before saying it matches.
+Code in `apps/mac/Sources/MacMobileLab/`. Build to the boards under **Now** on the canvas and put your picture
+beside the board before saying it matches.
+
+**Before you propose a design**, read the canvas's **Archive** section and the "Turned down" notes in
+`docs/PLAN.md`. Don't offer one of those again unless the user asks.
 
 **Colour**
 
@@ -41,7 +44,9 @@ Code in `apps/mac/Sources/MacMobileLab/`. Build to the chosen boards on the canv
   big. Mac symbols are far wider than phones, so they get a smaller size still.
 - The selected row of the active window is filled with blue, so its icon turns white (`backgroundProminence`). A blue
   icon would vanish there.
-- Running is a power symbol, not a play triangle, which the user disliked.
+- A power symbol means running, not a play triangle, which the user disliked.
+- The side list stays short: the device pages, the projects, then Spare Mac and Settings at the foot. A new thing
+  about the spare Mac is a tab on its page, not a row.
 
 **Bars and lists**
 
@@ -49,6 +54,12 @@ Code in `apps/mac/Sources/MacMobileLab/`. Build to the chosen boards on the canv
   system's linear progress bar.
 - A pane whose rows all arrive at once is a `ScrollView` with a stack, not a `List`, which cuts them to 24 points.
 - In a side list the `.tag` goes last. A `.badge` outside it hides the tag, and the row can't be selected.
+
+**Empty and trouble states**
+
+- Every empty page in a window is an `EmptyState` (not the menu bar panel or the pairing window): a symbol, what is missing, one line on what to do, at most one grey button.
+- A spare Mac that is away never takes over a devices page: one banner, then this Mac's phones (`SpareAway.swift`).
+  Nothing that removes the pairing is offered there.
 
 **Windows and words**
 

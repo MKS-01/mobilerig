@@ -330,11 +330,7 @@ private struct EmptyScreen: View {
             } else if model.isOnThisMac {
                 wireless
             } else if let problem = model.rig.problem {
-                ContentUnavailableView {
-                    Label("Can't connect to \(model.rig.title)", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
-                } description: {
-                    Text(problem)
-                } actions: {
+                EmptyState(title: "Can’t connect to \(model.rig.title)", symbol: "exclamationmark.triangle", line: problem) {
                     Button("Try again", action: retry)
                 }
             } else {
@@ -344,11 +340,7 @@ private struct EmptyScreen: View {
                 case .connecting:
                     ProgressView("Reaching \(model.rig.title)")
                 case .waiting where model.stream.gaveUp:
-                    ContentUnavailableView {
-                        Label("No picture from \(model.name)", systemImage: "eye.slash")
-                    } description: {
-                        Text("It is running, but nothing arrives from it.")
-                    } actions: {
+                    EmptyState(title: "No picture from \(model.name)", symbol: "eye.slash", line: "It is running, but nothing arrives from it.") {
                         Button("Try again", action: retry)
                     }
                 case .waiting where model.stream.isOpen:
@@ -356,9 +348,13 @@ private struct EmptyScreen: View {
                 case .waiting:
                     notRunning
                 case .lost(let reason):
-                    ContentUnavailableView(
-                        "\(model.rig.title) is not answering", systemImage: "network.slash",
-                        description: Text(reason ?? "Check that it is awake and connected. This window keeps trying."))
+                    EmptyState(
+                        title: reason == nil ? "\(model.rig.title) isn’t answering" : "No picture from \(model.name)",
+                        symbol: reason == nil ? "moon.zzz" : "exclamationmark.triangle",
+                        line: reason ?? "Check that it is awake and connected. This window keeps trying."
+                    ) {
+                        Button("Try again", action: retry)
+                    }
                 }
             }
         }
@@ -380,9 +376,9 @@ private struct EmptyScreen: View {
             }
             .multilineTextAlignment(.center)
         case .lost(let reason):
-            ContentUnavailableView(
-                "No picture from the \(model.handset)", systemImage: "iphone.slash",
-                description: Text(reason ?? "Check that it is unlocked and near this Mac. This window keeps trying."))
+            EmptyState(title: "No picture from the \(model.handset)", symbol: "iphone.slash", line: reason ?? "Check that it is unlocked and near this Mac. This window keeps trying.") {
+                Button("Try again", action: retry)
+            }
         }
     }
 
@@ -398,9 +394,9 @@ private struct EmptyScreen: View {
             }
             .multilineTextAlignment(.center)
         case .lost(let reason):
-            ContentUnavailableView(
-                "The phone is not answering", systemImage: "wifi.slash",
-                description: Text(reason ?? "Check that Wireless debugging is on and it is on this Wi-Fi. This window keeps trying."))
+            EmptyState(title: "The phone isn’t answering", symbol: "wifi.slash", line: reason ?? "Check that Wireless debugging is on and it is on this Wi-Fi. This window keeps trying.") {
+                Button("Try again", action: retry)
+            }
         }
     }
 
@@ -419,11 +415,7 @@ private struct EmptyScreen: View {
                 }
             case .stopping: ProgressView("Stopping \(device.name)")
             case .off:
-                ContentUnavailableView {
-                    Label("\(device.name) is off", systemImage: "power")
-                } description: {
-                    Text(device.detail ?? "It runs on \(model.rig.title).")
-                } actions: {
+                EmptyState(title: "\(device.name) is off", symbol: "power", line: device.detail ?? "It runs on \(model.rig.title).") {
                     if !device.isPhone { Button("Boot") { Task { await model.rig.start(model.avd) } } }
                 }
             }

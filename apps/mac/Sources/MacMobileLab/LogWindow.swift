@@ -9,6 +9,7 @@ struct LogWindow: View {
     @State private var selected: [DeviceLog.Entry] = []
     @State private var isAtEnd = true
     @FocusState private var isSearching: Bool
+    @Environment(\.openWindow) private var openWindow
 
     private var name: String { rig.device(avd)?.name ?? "Device" }
 
@@ -57,18 +58,16 @@ struct LogWindow: View {
 
     @ViewBuilder private func empty(_ log: DeviceLog) -> some View {
         if log.count > 0 {
-            ContentUnavailableView(
-                "No lines match", systemImage: "line.3.horizontal.decrease",
-                description: Text("Search for something else, or show less serious lines."))
+            EmptyState(title: "No lines match", symbol: "line.3.horizontal.decrease", line: "Search for something else, or show less serious lines.") {
+                Button("Show all lines") { (log.search, log.minimum) = ("", .verbose) }
+            }
         } else if !log.isFollowing {
-            ContentUnavailableView(
-                "No logs", systemImage: "text.alignleft",
-                description: Text("Lines arrive while \(name)'s window is open and the device is running."))
+            EmptyState(title: "No logs yet", symbol: "text.alignleft", line: "Lines arrive while \(name)’s window is open and the device is running.") {
+                Button("Open the window") { openWindow(id: "device", value: avd) }
+            }
         } else {
-            ContentUnavailableView(
-                "Waiting for logs", systemImage: "text.alignleft",
-                description: Text(rig.device(avd)?.platform == .ios
-                    ? "Only apps you install are shown. os_log and NSLog get here, print() does not." : "Nothing logged yet."))
+            EmptyState(title: "Waiting for logs", symbol: "text.alignleft", line: rig.device(avd)?.platform == .ios
+                ? "Only apps you install are shown. os_log and NSLog get here, print() does not." : "Nothing logged yet.")
         }
     }
 

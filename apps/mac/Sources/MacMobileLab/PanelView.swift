@@ -46,7 +46,7 @@ struct PanelView: View {
             SettingsButton(open: showSettings)
         }
         if let message = rig.message { MessageCard(rig: rig, message: message) }
-        PhoneList(rig: rig, isInPanel: true)
+        PhoneList(rig: rig)
         Divider()
         HStack {
             Button {
@@ -98,7 +98,7 @@ struct PanelView: View {
             Divider()
             // The Devices tab has it when the rig answers; without one a phone's news is said here.
             if rig.isAnswering != true || rig.problem != nil, let message = rig.message { MessageCard(rig: rig, message: message) }
-            PhoneList(rig: rig, isInPanel: true)
+            PhoneList(rig: rig)
         }
     }
 

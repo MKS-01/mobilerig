@@ -340,35 +340,20 @@ struct PairButtons: View {
     }
 }
 
-/// The phones, under their own heading, with the way to add one.
+/// The phones in the menu bar panel, with the ways to pair one.
 struct PhoneList: View {
     let rig: RigModel
-    var isInPanel = false
 
     var body: some View {
         let devices = rig.phones.devices
-        VStack(alignment: .leading, spacing: isInPanel ? 8 : 12) {
-            HStack {
-                TabHeading("Phones")
-                Spacer()
-                if !isInPanel, !devices.isEmpty { PairButtons() }
-            }
-            ForEach(devices) { DeviceRow(rig: rig, device: $0, isInPanel: isInPanel) }
+        VStack(alignment: .leading, spacing: 8) {
+            TabHeading("Phones")
+            ForEach(devices) { DeviceRow(rig: rig, device: $0, isInPanel: true) }
             if devices.isEmpty, !rig.phones.hasLooked { ProgressView("Looking for phones").controlSize(.small) }
-            if isInPanel {
-                // The panel's whole width.
-                PairButtons(fills: true)
-            } else if devices.isEmpty, rig.phones.hasLooked {
-                ContentUnavailableView {
-                    Label("No phones yet", systemImage: "iphone.gen3")
-                } description: {
-                    Text("Android 11 or later: pair it on the same Wi-Fi, and it shows while Wireless debugging is on. " + (DeviceHub.app == nil ? "iPhone: this needs Xcode 27." : "iPhone with iOS 27: pair it in Device Hub, with Developer Mode on."))
-                } actions: {
-                    PairButtons()
-                }
-                .padding(.top, 40)
-            }
+            // The panel's whole width.
+            PairButtons(fills: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .task { await rig.phones.watch() }
     }
 }
