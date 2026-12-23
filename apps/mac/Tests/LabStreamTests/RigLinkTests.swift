@@ -46,7 +46,9 @@ final class RigLinkTests {
         #expect(try await paired.builds().builds.map(\.id) == [1])
         #expect(throws: RigLink.Problem.self) { try RigLink.check(version: 2, of: "rig-alpha") }
         // Loopback is no Thunderbolt Bridge.
-        #expect(try await !paired.reach().isThunderbolt)
+        let reach = try await paired.reach()
+        // An mmld run from source has no build stamp.
+        #expect(!reach.isThunderbolt && reach.server == "0.0.0-dev")
         // An upload goes over the same pinned link, and the rig's refusal comes back in words.
         let apk = home.appending(path: "a.apk")
         try Data(repeating: 1, count: 300_000).write(to: apk)

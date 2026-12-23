@@ -24,6 +24,9 @@ import { fileAudit, recentAudit } from "./audit/log.ts";
 import { aapt2AppId, buildQueue } from "./jobs/queue.ts";
 import { createDaemon } from "./server.ts";
 
+// build-app.sh puts the app's version and the server's last commit here.
+declare const MML_VERSION: string | undefined;
+
 const { values } = parseArgs({
   options: {
     // May be repeated; only Thunderbolt and loopback addresses are accepted.
@@ -159,7 +162,7 @@ const server = createDaemon({
   rig: values.rig,
   namesFile: join(values.home, "names.json"),
   computer: Bun.spawnSync(["/usr/sbin/scutil", "--get", "ComputerName"]).stdout.toString().trim(),
-  version: "0.0.0-m0",
+  version: typeof MML_VERSION === "string" ? MML_VERSION : "0.0.0-dev",
   source: values.source,
   ...(values.source === "test-pattern"
     ? { video: ffmpegFrames(encoderArgs(testPatternInput()), values.ffmpeg) }

@@ -82,9 +82,11 @@ public actor IPhoneEngine: DeviceStream {
             let data = handle.availableData
             guard !data.isEmpty else { return handle.readabilityHandler = nil }
             for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
-                guard line.hasPrefix("mml-iphone: "), line.hasSuffix(".") else { continue }
-                let words = String(line.dropFirst("mml-iphone: ".count)).replacingOccurrences(of: "iPhone", with: phone.kind)
-                said.withLock { $0 = words }
+                guard line.hasPrefix("mml-iphone"), let colon = line.firstIndex(of: ":"), line.hasSuffix(".") else { continue }
+                let words = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                    .replacingOccurrences(of: "iPhone", with: phone.kind)
+                // A notice is about the picture still up, so it is never why it ended.
+                if !line.hasPrefix("mml-iphone notice:") { said.withLock { $0 = words } }
                 Task { await self?.tell(words) }
             }
         }

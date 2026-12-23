@@ -7,21 +7,34 @@ final class Touch: @unchecked Sendable {
     private let queue = DispatchQueue(label: "mml.iphone.input", qos: .userInteractive)
     private var digitizer: (any HIDDigitizer)?
     private var button: (any HIDButton)?
+    private var isConnecting = false
+    private let identifier: UUID
 
-    init(_ device: RemoteDevice) {
+    init(_ identifier: UUID) {
+        self.identifier = identifier
+        queue.async { self.connect() }
+    }
+
+    private func connect() {
+        guard !isConnecting else { return }
+        (isConnecting, digitizer, button) = (true, nil, nil)
         Task {
             // Offered a moment after the tunnel is up.
             for _ in 0..<20 {
                 do {
+                    // Read again each time: the one held may be from a connection that is gone.
+                    guard let device = DeviceManager.shared.allDevices().first(where: { $0.deviceIdentifier == identifier })
+                    else { throw CancellationError() }
                     let digitizer = try await device.getImplementation(for: .hid.digitizer)
                     let button = try await device.getImplementation(for: .hid.button)
-                    queue.sync { (self.digitizer, self.button) = (digitizer, button) }
+                    queue.sync { (self.digitizer, self.button, self.isConnecting) = (digitizer, button, false) }
                     return note("input ready")
                 } catch {
                     try? await Task.sleep(for: .milliseconds(500))
                 }
             }
-            note("The iPhone's screen shows, but it takes no touch or keys.")
+            queue.sync { self.isConnecting = false }
+            warn("The iPhone's screen shows, but it takes no touch or keys.")
         }
     }
 
@@ -30,6 +43,8 @@ final class Touch: @unchecked Sendable {
     }
 
     private func perform(_ command: Command) {
+        // A round that failed is tried again at the next tap or key.
+        guard digitizer != nil else { return connect() }
         do {
             switch command {
             case .touch(let phase, let x, let y):
@@ -50,7 +65,8 @@ final class Touch: @unchecked Sendable {
                 try home()
             }
         } catch {
-            note("The iPhone did not take that.")
+            warn("The iPhone did not take that. Try again.")
+            connect()
         }
     }
 

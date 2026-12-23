@@ -27,6 +27,8 @@ struct AllDevicesView: View {
     let thisRig: RigFirstRun
     @State var page: Page? = .devices(.all)
     @State private var problem: String?
+    /// A folder chosen as a project that has no `mml.toml` yet.
+    @State private var recipeless: URL?
     @Environment(\.openWindow) private var openWindow
 
     /// Without a rig there are only the phones and Settings.
@@ -90,12 +92,17 @@ struct AllDevicesView: View {
                 }
             }
             ToolbarItemGroup {
-                Menu("Pair a phone", systemImage: "qrcode") {
-                    Button("Android, with a QR code", systemImage: "qrcode") { openWindow(id: "phone") }
-                    if DeviceHub.app != nil { Button("iPhone, in Device Hub", systemImage: "iphone", action: DeviceHub.open) }
+                if DeviceHub.app == nil {
+                    Button("Pair an Android phone", systemImage: "qrcode") { openWindow(id: "phone") }
+                        .help("Pair an Android phone with this Mac")
+                } else {
+                    Menu("Pair a phone", systemImage: "plus") {
+                        Button("Android, with a QR code", systemImage: "qrcode") { openWindow(id: "phone") }
+                        Button("iPhone, in Device Hub", systemImage: "iphone", action: DeviceHub.open)
+                    }
+                    .menuIndicator(.hidden)
+                    .help("Pair a phone with this Mac")
                 }
-                .menuIndicator(.hidden)
-                .help("Pair a phone with this Mac")
                 Menu("Install an app", systemImage: "square.and.arrow.down") {
                     Section("Install an app file on") {
                         ForEach(takingApps) { device in Button(device.menuName) { install(on: device) } }
@@ -104,6 +111,14 @@ struct AllDevicesView: View {
                 .menuIndicator(.hidden)
                 .help("Install an app file on a running device")
                 .disabled(takingApps.isEmpty)
+                Menu("Ask AI", systemImage: "sparkles") {
+                    Section("Run a project on your phone") { AskAI(prompt: rig.phones.runPrompt, folder: nil) }
+                    if rig.hasRig {
+                        Section("Set up a build on \(rig.title)") { AskAI(prompt: AIPrompt.writeRecipe, folder: nil) }
+                    }
+                }
+                .menuIndicator(.hidden)
+                .help("Hand a project to your own AI agent")
                 if rig.hasRig {
                     Menu("Build", systemImage: "shippingbox") {
                         Section("Build on \(rig.title)") {
@@ -120,6 +135,15 @@ struct AllDevicesView: View {
         .alert("That did not work", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
         } message: {
             Text(problem ?? "")
+        }
+        .alert(
+            "No mml.toml in \(recipeless?.lastPathComponent ?? "that folder")",
+            isPresented: Binding(get: { recipeless != nil }, set: { if !$0 { recipeless = nil } }), presenting: recipeless
+        ) { folder in
+            AskAI(prompt: AIPrompt.writeRecipe, folder: folder)
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("That file says how the spare Mac builds the project. Your AI agent can write it. Check the commands, then add the folder again.")
         }
         .frame(minWidth: 760, minHeight: 420)
         .onAppear { rig.showsPictures = true }
@@ -144,6 +168,7 @@ struct AllDevicesView: View {
 
     private func addProject() {
         guard let folder = AppPicker.projectFolder() else { return }
+        guard FileManager.default.fileExists(atPath: folder.appending(path: "mml.toml").path) else { return recipeless = folder }
         Task {
             problem = await rig.add(folder)
             if problem == nil, let added = try? Project(folder: folder).name { page = .project(added) }

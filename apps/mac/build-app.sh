@@ -7,7 +7,18 @@ cd "$(dirname "$0")"
 # and shows simulators.
 RIG="$(mktemp -d)"
 trap 'rm -rf "$RIG"' EXIT
-bun build --target bun ../../server/daemon/src/index.ts --outfile "$RIG/mmld.js" >/dev/null &
+# The number is Info.plist's; commits come from git, with "+" for work not committed. The server is stamped
+# with the last commit under its own folders, so a change to the app alone doesn't replace it on a rig.
+VERSION="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+stamp() {
+  local commit
+  commit="$(git log -1 --format=%h -- "$@" 2>/dev/null || true)"
+  [ -z "$(git status --porcelain -- "$@" 2>/dev/null)" ] || commit="$commit+"
+  echo "${commit:-nogit}"
+}
+COMMIT="$(stamp ../..)"
+SERVED="$VERSION+$(stamp ../../server ../../native/mml-helper/Sources/mml-helper ../../native/mml-helper/Sources/SimBridge ../../native/mml-helper/Package.swift)"
+bun build --target bun --define "MML_VERSION=\"$SERVED\"" ../../server/daemon/src/index.ts --outfile "$RIG/mmld.js" >/dev/null &
 SERVER=$!
 swift build -c release --package-path ../../native/mml-helper &
 HELPER=$!
@@ -31,6 +42,9 @@ if [ -x "$IPHONE" ]; then
 fi
 cp ../../LICENSE ../../NOTICE "$APP/Contents/Resources/"
 cp Info.plist "$APP/Contents/"
+plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD 2>/dev/null || echo 1)" "$APP/Contents/Info.plist"
+plutil -replace MMLCommit -string "$COMMIT" "$APP/Contents/Info.plist"
+plutil -replace MMLServer -string "$SERVED" "$APP/Contents/Info.plist"
 ICONS=../../design/app-icon
 cp "$ICONS/MenuBarIcon.svg" "$APP/Contents/Resources/"
 mkdir "$APP/Contents/Resources/Rig"

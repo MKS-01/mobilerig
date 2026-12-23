@@ -175,6 +175,8 @@ public struct RigReach: Sendable, Equatable {
     public let isThunderbolt: Bool
     /// One small question to the rig and its answer.
     public let ms: Double
+    /// The version of the server that answered.
+    public let server: String
 }
 
 /// The rig's answer to starting or stopping a device.

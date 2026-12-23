@@ -120,7 +120,9 @@ artifact = "app/build/outputs/apk/debug/*.apk"
 ```
 
 The commands can be anything your project builds with. `artifact` is where the APK ends up, inside
-`dir`.
+`dir`. **Ask AI** hands the work to your own agent: it opens Claude Code in your project's folder with a
+prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
+`mml.toml`, or fixes a failed build (early). The app itself runs no AI.
 
 **2. Add the project** in the app: All devices › the Build button › **Add a Project…**, and pick its
 folder.

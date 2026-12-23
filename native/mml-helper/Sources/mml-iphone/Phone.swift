@@ -37,7 +37,7 @@ struct Phone {
         guard let session = Session(answer: answer) else { throw Failure(what: "The iPhone's answer was not understood.") }
         note("started")
 
-        let touch = Touch(device)
+        let touch = Touch(identifier)
         Thread.detachNewThread {
             while let line = readLine() { Command(line).map(touch.send) }
             Screen.end()

@@ -24,10 +24,9 @@ struct DeviceMenu: View {
             Button("Home", systemImage: "circle") { model?.send(.key("GoHome")) }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
             Button("Recent Apps", systemImage: "square") { model?.send(.key("AppSwitch")) }
-            if model?.isIPhone != true {
-                Button("Rotate", systemImage: model?.rotateSymbol ?? "rotate.left") { model?.rotate() }
-                    .keyboardShortcut(model?.isLandscape == true ? .rightArrow : .leftArrow)
-            }
+            Button("Rotate", systemImage: model?.rotateSymbol ?? "rotate.left") { model?.rotate() }
+                .keyboardShortcut(model?.isLandscape == true ? .rightArrow : .leftArrow)
+                .disabled(model?.isIPhone == true)
             if let model, !model.postures.isEmpty {
                 Menu("Fold", systemImage: model.posture.symbol) { PosturePicker(model: model) }
             }
@@ -42,7 +41,8 @@ struct DeviceMenu: View {
         Button("Logs", systemImage: "text.alignleft") { if let model { openWindow(id: "logs", value: model.avd) } }
             .keyboardShortcut("l")
             .disabled(model == nil || model?.isIPhone == true)
-        Divider()
+        // Nothing follows it for an iPhone.
+        if model?.isIPhone != true { Divider() }
         if let model, model.isOnThisMac, !model.isIPhone {
             Button("Disconnect \(model.name)", systemImage: "wifi.slash") { Task { await model.rig.disconnect(model.avd) } }
                 .disabled(model.device?.state != .running)
@@ -63,11 +63,11 @@ struct DeviceMenu: View {
 
 enum AppPicker {
     /// The project folder the person chose, or nil.
-    static func projectFolder() -> URL? {
+    static func projectFolder(_ message: String = "Choose a project's folder. It needs a git repository and a mml.toml.") -> URL? {
         let panel = NSOpenPanel()
         (panel.canChooseDirectories, panel.canChooseFiles) = (true, false)
-        panel.message = "Choose a project's folder. It needs a mml.toml and a git repository."
-        panel.prompt = "Add"
+        panel.message = message
+        panel.prompt = "Choose"
         return panel.runModal() == .OK ? panel.url : nil
     }
 
