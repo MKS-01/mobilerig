@@ -155,6 +155,7 @@ the code it runs lands, and keep every line here runnable.
 - `mac-mobile-lab-verify`: the verify recipe in tiers, including the security refusal tests, the Mac app's look and the latency handoff
 - `mac-mobile-lab-design-system`: tokens and colour rules, and how the Mac app looks
 - `mac-mobile-lab-docs`: which file owns which fact, the README's house style, and the checks after a change
+- `mac-mobile-lab-platform-check`: what an Xcode or Android update can break, with a check script, and how to fix it
 - `rig-ops`: reaching the rig, what the app installs there, macOS traps (openrsync, `_mml`)
 
 ## Verification
