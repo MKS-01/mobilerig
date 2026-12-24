@@ -134,7 +134,7 @@ private struct HomePage: View {
         if rig.problem != nil { return "Can’t connect" }
         switch rig.isAnswering {
         case nil: return "Connecting"
-        case false?: return "Not answering"
+        case false?: return rig.isUnplugged ? "Unplugged" : "Not answering"
         case true?: return rig.isPaused ? "Paused" : rig.linkText
         }
     }
@@ -144,11 +144,24 @@ private struct HomePage: View {
         if let problem = rig.problem {
             PanelSign(title: rig.needsUpdate ? "Update needed" : "Can’t connect", line: problem, symbol: "exclamationmark.triangle")
             if !rig.needsUpdate { Button("Set up…") { panel.page = .setup }.buttonBorderShape(.capsule).frame(maxWidth: .infinity) }
+        } else if rig.isUnplugged {
+            PanelSign(title: "The cable is unplugged", line: "Connect the Thunderbolt cable to the spare Mac. This page comes back by itself.", symbol: "cable.connector", colour: .secondary)
+            leftRunning
         } else if rig.isAnswering == false {
             PanelSign(title: "The spare Mac is away", line: "Check that it is awake and connected. If it was reset, set it up again.", symbol: "moon.zzz")
             Button("Set up…") { panel.page = .setup }.buttonBorderShape(.capsule).frame(maxWidth: .infinity)
+            leftRunning
         } else {
             ProgressView("Reaching \(rig.title)").controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+        }
+    }
+
+    @ViewBuilder private var leftRunning: some View {
+        if let build = rig.buildLeftRunning {
+            Divider()
+            PanelLink(symbol: "shippingbox", title: "\(build.project), build \(build.id)", detail: rig.isUnplugged ? "Was building. It goes on without the cable." : "Was building when last seen") {
+                panel.page = .project(build.project)
+            }
         }
     }
 

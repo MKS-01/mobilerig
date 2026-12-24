@@ -59,6 +59,12 @@ final class RigModel {
     private(set) var problem: String?
     /// Nil until the first answer.
     private(set) var isAnswering: Bool?
+    /// No Mac is at the other end of the Thunderbolt cable, so the rig itself may be fine.
+    private(set) var isUnplugged = false
+    /// Why something asked of the rig came to nothing.
+    var noAnswer: String { isUnplugged ? "The Thunderbolt cable is unplugged." : "\(title) is not answering." }
+    /// A build that went on when the rig was last heard. It needs no Mac connected.
+    var buildLeftRunning: RigBuilds.Build? { isAnswering == false ? builds.first(where: \.isGoing) : nil }
     /// The problem is the rig's version, which setting up again would not mend.
     private(set) var needsUpdate = false
     /// Someone at the rig paused it: it takes no boot, build or install.
@@ -83,6 +89,8 @@ final class RigModel {
     private(set) var folders = UserDefaults.standard.dictionary(forKey: "projectFolders") as? [String: String] ?? [:]
     /// The project whose source is on its way to the rig.
     private(set) var sending: String?
+    /// The last copy to the rig was started and did not end well.
+    @ObservationIgnored private var sendFailed = false
     /// What the last send of a project left behind.
     private(set) var leftOut: [String: String] = [:]
     /// This Mac's name on the rig.
@@ -190,7 +198,9 @@ final class RigModel {
             additions = list.additions
             self.activity = now
             self.reach = reach
-            isAnswering = true
+            (isAnswering, isUnplugged) = (true, false)
+            // Also how one ended that ran on while the rig was away.
+            if builds.contains(where: \.isGoing) { await loadProjects() }
             if !hasAskedName, let status = try? await link.status() {
                 hasAskedName = true
                 computer = status.computer
@@ -207,7 +217,9 @@ final class RigModel {
             if case .otherVersion = error { needsUpdate = true }
         } catch {
             guard !Task.isCancelled else { return }
-            isAnswering = false
+            let cable = await Bridge.state()
+            guard !Task.isCancelled else { return }
+            (isAnswering, isUnplugged) = (false, !cable.isConnected)
             activity = nil
         }
     }
@@ -235,7 +247,7 @@ final class RigModel {
     func catalog() async -> (catalog: RigCatalog?, problem: String?) {
         do { return (try await paired().catalog(), nil) } catch let error as URLError where error.code == .badServerResponse {
             return (nil, oldServer)
-        } catch { return (nil, "\(title) is not answering.") }
+        } catch { return (nil, noAnswer) }
     }
 
     /// Nil when it is on its way, else why not.
@@ -267,7 +279,7 @@ final class RigModel {
         message = nil
         do { deleting = (device, try await paired().belongings(of: device.avd)) } catch let error as URLError where error.code == .badServerResponse {
             message = Message(avd: device.avd, text: "\(device.name) can't be deleted now. If it is still there, update the app on both Macs.", asks: false)
-        } catch { message = Message(avd: device.avd, text: "\(title) is not answering.", asks: false) }
+        } catch { message = Message(avd: device.avd, text: noAnswer, asks: false) }
     }
 
     func delete(_ device: RigDevice, key: String) async {
@@ -285,7 +297,7 @@ final class RigModel {
         } catch let error as RigLink.Problem {
             message = Message(avd: avd, text: error.localizedDescription, asks: false)
         } catch {
-            message = Message(avd: avd, text: "\(title) is not answering.", asks: false)
+            message = Message(avd: avd, text: noAnswer, asks: false)
         }
         await refresh()
         poll()
@@ -336,28 +348,40 @@ final class RigModel {
             UserDefaults.standard.set(folders, forKey: "projectFolders")
             return nil
         } catch {
-            return error.localizedDescription
+            return await why(error)
         }
+    }
+
+    /// A pulled cable shows as many different errors.
+    private func why(_ error: Error) async -> String {
+        guard !(error is URLError) else {
+            await refresh()
+            return noAnswer
+        }
+        guard sendFailed, await !Bridge.state().isConnected else { return error.localizedDescription }
+        return "The Thunderbolt cable was unplugged before everything was sent. Connect it and try again."
     }
 
     private func send(_ project: Project) async throws {
         guard sending == nil else { throw Shell.Failure("\(sending!) is still being sent.") }
         guard !isPaused else { throw Shell.Failure("\(title) is paused. Resume it there.") }
-        sending = project.name
+        (sending, sendFailed) = (project.name, false)
         defer { sending = nil }
         // A copy under a running build would change the files it is reading.
         let now = try await paired().builds()
         guard !now.builds.contains(where: { $0.project == project.name && $0.isGoing }) else {
             throw Shell.Failure("\(project.name) is being built. Wait for it, or stop it.")
         }
+        sendFailed = true
         let submodules = try await project.send(to: name)
+        sendFailed = false
         leftOut[project.name] = submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", "))."
         if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
     }
 
     /// Nil when they are gone, else why not.
     func clearBuilds(of project: String) async -> String? {
-        guard let reply = try? await paired().clearBuilds(of: project) else { return "\(title) is not answering." }
+        guard let reply = try? await paired().clearBuilds(of: project) else { return noAnswer }
         if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
         return reply.ok ? nil : reply.text
     }
@@ -370,10 +394,10 @@ final class RigModel {
                 guard found.name == project else { throw Shell.Failure("That folder now holds \(found.name). Add \(project)'s folder again.") }
                 try await send(found)
             } catch {
-                return error.localizedDescription
+                return await why(error)
             }
         }
-        guard let reply = try? await paired().build(project) else { return "\(title) is not answering." }
+        guard let reply = try? await paired().build(project) else { return noAnswer }
         if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
         return reply.ok ? nil : reply.text
     }
@@ -386,7 +410,7 @@ final class RigModel {
         installingBuild = build.id
         defer { installingBuild = nil }
         if device(avd)?.kind == .wifi { return await installOnPhone(build, on: avd) }
-        return (try? await paired().install(build: build.id, on: avd))?.text ?? "\(title) is not answering."
+        return (try? await paired().install(build: build.id, on: avd))?.text ?? noAnswer
     }
 
     /// The rig can't reach a phone on this Mac's Wi-Fi: its build is brought here first.

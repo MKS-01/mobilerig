@@ -350,6 +350,10 @@ private struct EmptyScreen: View {
                     ProgressView("Waiting for the first picture")
                 case .waiting:
                     notRunning
+                case .lost where model.rig.isUnplugged:
+                    EmptyState(title: "The cable is unplugged", symbol: "cable.connector", line: "Connect the Thunderbolt cable to the spare Mac. This window keeps trying.") {
+                        Button("Try again", action: retry)
+                    }
                 case .lost(let reason):
                     EmptyState(
                         title: reason == nil ? "\(model.rig.title) isn’t answering" : "No picture from \(model.name)",

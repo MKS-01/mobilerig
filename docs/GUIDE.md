@@ -97,7 +97,8 @@ output; **Open output** gives it a window of its own. Press **Install** on a pas
 phone. Files git ignores stay on your Mac, and so do signing keys; Android's throwaway
 `debug.keystore` does go.
 
-The first build is slow, since Gradle downloads what the project needs.
+The first build is slow, since Gradle downloads what the project needs. You can unplug the cable while it builds: it goes on, and the
+result shows once you are back.
 
 ## Let an AI agent use your devices
 

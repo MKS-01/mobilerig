@@ -12,6 +12,7 @@ struct OutputWindow: View {
 
     private var status: String {
         switch build?.status {
+        case .queued, .running where rig.isAnswering == false: rig.isUnplugged ? "Was building · cable unplugged" : "Was building · \(rig.title) is not answering"
         case .queued: "Waiting"
         case .running: "Building"
         case .passed: "Passed"

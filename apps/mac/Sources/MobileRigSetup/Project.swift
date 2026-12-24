@@ -124,7 +124,7 @@ public struct Project: Sendable {
             "-a",
             // A folder that became a file or a link is replaced, whatever the rig left in it.
             "--force", "--from0", "--files-from=-",
-            "--rsh=/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=5",
+            "--rsh=/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=5 \(Shell.alive.joined(separator: " "))",
             "--rsync-path=\(asMobileRig) /opt/homebrew/bin/rsync",
             "./", "\(rig):\(there)/",
         ], input: list, in: folder.path)

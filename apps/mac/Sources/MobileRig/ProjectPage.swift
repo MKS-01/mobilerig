@@ -16,6 +16,8 @@ struct ProjectPage: View {
     private var builds: [RigBuilds.Build] { rig.builds.filter { $0.project == project } }
     private var shown: RigBuilds.Build? { builds.first { $0.id == chosen } ?? builds.first }
 
+    private var isAway: Bool { rig.isAnswering == false }
+
     var body: some View {
         PanelPage(title: project, detail: "On \(rig.title)", back: { (panel.page, panel.tab) = (.home, .builds) }) {
             Button("Build") {
@@ -46,14 +48,14 @@ struct ProjectPage: View {
                     Task { rig.buildProblem = await rig.add(folder, as: project) }
                 }
                 .fixedSize()
-                .disabled(rig.isPaused)
+                .disabled(rig.isPaused || isAway)
                 .help("With the folder on this Mac, Build sends your latest changes first")
             }
             askAI
             Spacer(minLength: 0)
             Button("Clear…") { isAskingToClear = true }
                 .fixedSize()
-                .disabled(!builds.contains { !$0.isGoing })
+                .disabled(isAway || !builds.contains { !$0.isGoing })
                 .help("Delete the finished builds from \(rig.title)")
         }
         .task { await rig.watchBuilds() }
@@ -65,7 +67,11 @@ struct ProjectPage: View {
 
     @ViewBuilder private var cards: some View {
         if rig.isAnswering == false {
-            Label("\(rig.title) is not answering. This keeps trying.", systemImage: "moon.zzz").font(.subheadline).foregroundStyle(.secondary)
+            Label(
+                rig.isUnplugged ? "The cable is unplugged. A build goes on without it, and its result shows here once you are back." : "\(rig.title) is not answering. This keeps trying.",
+                systemImage: rig.isUnplugged ? "cable.connector" : "moon.zzz"
+            )
+            .fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(.secondary)
         }
         if rig.isPaused { PausedNote(rig: rig) }
         if rig.sending == project {
@@ -103,13 +109,13 @@ struct ProjectPage: View {
 
     /// The build whose output is shown, with what can be done with it.
     @ViewBuilder private func current(_ build: RigBuilds.Build) -> some View {
-        BuildRow(title: "Build \(build.id)", build: build) { BuildResult(build: build).font(.subheadline) }
-        if build.status == .running { WaitingBar() }
+        BuildRow(title: "Build \(build.id)", build: build, isAway: isAway) { BuildResult(build: build).font(.subheadline) }
+        if build.status == .running, !isAway { WaitingBar() }
         HStack(spacing: 8) {
             if build.isGoing {
-                Button("Stop") { Task { await rig.cancel(build) } }.accessibilityLabel("Stop build \(build.id)")
+                Button("Stop") { Task { await rig.cancel(build) } }.accessibilityLabel("Stop build \(build.id)").disabled(isAway)
             } else if build.status == .passed, build.artifact != nil {
-                InstallBuildMenu(rig: rig, build: build)
+                InstallBuildMenu(rig: rig, build: build).disabled(isAway)
             } else if build.status == .failed {
                 Menu("Ask AI to fix") {
                     AskAI(folder: rig.folders[project].map { URL(filePath: $0) }) {
@@ -136,7 +142,7 @@ struct ProjectPage: View {
 
     private func row(_ build: RigBuilds.Build) -> some View {
         Button { chosen = build.id } label: {
-            BuildRow(title: "Build \(build.id)", build: build) {
+            BuildRow(title: "Build \(build.id)", build: build, isAway: isAway) {
                 BuildResult(build: build).font(.subheadline)
                 Image(systemName: "chevron.up").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
             }

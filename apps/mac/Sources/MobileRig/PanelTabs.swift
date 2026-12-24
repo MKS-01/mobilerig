@@ -63,6 +63,8 @@ struct BuildRow<Trailing: View>: View {
     let title: String
     /// Nil for a project that was never built.
     let build: RigBuilds.Build?
+    /// The rig can't be asked, so a running time would be a guess.
+    var isAway = false
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
@@ -83,6 +85,7 @@ struct BuildRow<Trailing: View>: View {
     private var detail: Text {
         guard let build else { return Text("Not built yet") }
         switch build.status {
+        case .queued, .running where isAway: return Text(build.status == .queued ? "Was waiting" : "Was building")
         case .queued: return Text("Waiting")
         case .running: return Text("Building · \(Text(build.began, style: .timer))")
         case .passed, .failed, .canceled:
