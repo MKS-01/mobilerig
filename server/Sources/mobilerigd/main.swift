@@ -72,10 +72,14 @@ private let buildSDK = value("build-sdk", "\(userHome)/android-sdk")
 
 private let jdk = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
 
+private func androidDevices() -> AndroidDevices {
+    AndroidDevices(home: userHome, sdk: sdk, box: box, notes: "\(home)/emulators.json", java: value("java-home", jdk))
+}
+
 // The rig's devices: AVDs, USB phones and, with Xcode, iOS simulators. None runs until a Mac boots one.
-private func deviceManager() -> CombinedDevices {
+private func deviceManager(_ android: AndroidDevices = androidDevices()) -> CombinedDevices {
     CombinedDevices(
-        AndroidDevices(home: userHome, sdk: sdk, box: box, notes: "\(home)/emulators.json", java: value("java-home", jdk)),
+        android,
         [
             ("usb-", UsbDevices(sdk: sdk, jar: value("phone-jar", URL(filePath: ownPath()).deletingLastPathComponent().appending(path: "mobilerig-android.jar").path))),
             ("ios-", SimulatorDevices(developerDir: value("developer-dir", xcode), mirror: ownPath(), box: box, notes: "\(home)/simulators.json")),
@@ -169,7 +173,9 @@ daemonOptions.namesFile = "\(home)/names.json"
 daemonOptions.computer = computerName()
 
 if given["no-devices"] == nil {
-    let manager = deviceManager()
+    let android = androidDevices()
+    DispatchQueue.global().async { android.tidy() }
+    let manager = deviceManager(android)
     daemonOptions.devices = .init(manager: manager, uploads: "\(home)/uploads")
     daemonOptions.sampler = MacmonSampler(value("macmon", "/opt/homebrew/bin/macmon"))
     daemonOptions.source = "emulator"

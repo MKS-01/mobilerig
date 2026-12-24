@@ -11,7 +11,7 @@ C, making one from Search.
 **As built**
 - **The sheet:** Android, iPhone or iPad; the model, newest first; a name; the system; about how much memory and disk it takes. The device then shows
   under "Being added" until it is there.
-- **Delete** is in a row's own menu and always asks: what goes, how much it frees, which other Mac has it open. A running device is stopped first. It
+- **Delete** is in a row's own menu and always asks: what goes, how much it frees, which other Mac has it open (not in the rig's own window, which can't know). A running device is stopped first. It
   goes with a key of the very device asked about, because a simulator's id passes to its namesake.
 - **On the rig**, its window has a Devices page, largest first, for making room.
 - Real phones have no Delete. AI agents have no tool for either. Creating is never refused for memory; booting is, as before.

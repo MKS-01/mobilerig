@@ -328,10 +328,11 @@ enum DeleteWords {
 
     static func line(_ takes: RigBelongings, isRunning: Bool, on place: String) -> String {
         // One that never booted has nothing of anyone's in it.
-        if !isRunning, takes.system == nil, takes.bytes < 50_000_000 { return "It has no apps or data yet. This can’t be undone." }
+        if !isRunning, takes.system == nil, let bytes = takes.bytes, bytes < 50_000_000 { return "It has no apps or data yet. This can’t be undone." }
         let open = takes.openOn.isEmpty ? "" : "\(takes.openOn.formatted(.list(type: .and))) \(takes.openOn.count == 1 ? "has" : "have") it open. "
         let start = isRunning ? "It is stopped first, then its apps and their data go." : "Its apps and their data go too."
         let system = takes.system.map { " So does \($0), which no other device uses." } ?? ""
-        return "\(open)\(start)\(system) This frees \(takes.bytes.formatted(.byteCount(style: .file))) \(place) and can’t be undone."
+        let frees = takes.bytes.map { "frees \($0.formatted(.byteCount(style: .file))) \(place) and " } ?? ""
+        return "\(open)\(start)\(system) This \(frees)can’t be undone."
     }
 }

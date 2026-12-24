@@ -244,6 +244,15 @@ final class AndroidImages: @unchecked Sendable {
         return name
     }
 
+    /// What a server that was stopped halfway through a download left.
+    func tidy() {
+        lock.holdIfFree {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where name.hasPrefix(".new-android-") {
+                try? FileManager.default.removeItem(atPath: "\(folder)/\(name)")
+            }
+        }
+    }
+
     /// Deletes what was downloaded for devices that are gone.
     func dropUnused(_ isUsed: (String) -> Bool) {
         for id in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where androidVersion(id) != nil && !isUsed(id) {

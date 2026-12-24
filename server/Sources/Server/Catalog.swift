@@ -78,7 +78,8 @@ extension Name {
 
 /// What a device keeps on the disk, asked before it is deleted.
 public struct Belongings: Encodable, Sendable {
-    public var bytes: Int
+    /// Nil when it could not be measured, which is not the same as nothing.
+    public var bytes: Int?
     /// Names this very device. A delete carries it, since a name can pass to another device in between.
     public var key: String
     /// A system that goes too, as no other device uses it.
@@ -107,9 +108,9 @@ func freeDisk(_ path: String) -> Int {
 }
 
 /// What a folder takes on the disk. Files with holes count for what they hold, as `du` has it.
-func diskUse(_ path: String) -> Int {
+func diskUse(_ path: String) -> Int? {
     let said = Child.run(["/usr/bin/du", "-sk", path], timeout: 20).text
-    return (Int(said.prefix { $0.isNumber }) ?? 0) * 1024
+    return Int(said.prefix { $0.isNumber }).flatMap { $0 > 0 ? $0 * 1024 : nil }
 }
 
 func gigabytes(_ bytes: Int) -> String { "\((Double(bytes) / 1e8).rounded() / 10) GB" }

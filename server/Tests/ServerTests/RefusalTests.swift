@@ -137,6 +137,14 @@ struct RefusalTests {
         #expect(fake.said.isEmpty)
         #expect(rig.audited.suffix(2) == ["device.create pixel_9 with android-36 (refused: paused) false", "device.delete alpha (refused: paused) false"])
 
+        // At the rig itself, one under way ends as soon as the rig is paused.
+        fake.slow = 1
+        let log = AuditLog(path: "\(rig.home)/window.log"), since = Date()
+        let atRig = DeviceCommand(manager: fake, audit: log) { Date().timeIntervalSince(since) > 0.3 }
+        #expect(atRig.run(["add", "pixel_9", "android-36", "delta"]) { _ in } == 1)
+        fake.slow = 0
+        #expect(try String(contentsOfFile: "\(rig.home)/window.log", encoding: .utf8).contains(#""ok":false"#))
+
         paused = false
         let (sink, _) = rig.watch("alpha")
         #expect(post("/v1/devices/alpha/delete", #"{"key":"\#(identityKey("alpha"))"}"#)?.status == 200)

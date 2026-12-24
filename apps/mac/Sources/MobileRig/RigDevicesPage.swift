@@ -16,13 +16,13 @@ final class RigDeviceList {
     @ObservationIgnored private let looks: Bool
     init(looks: Bool = true) { self.looks = looks }
 
-    var bytes: Int { items?.reduce(0) { $0 + $1.belongings.bytes } ?? 0 }
+    var bytes: Int { items?.reduce(0) { $0 + ($1.belongings.bytes ?? 0) } ?? 0 }
 
     func look() async {
         guard looks else { return }
         do {
             // Largest first: this page is for making room.
-            items = try await RigDevices.list().sorted { ($0.belongings.bytes, $1.device.name) > ($1.belongings.bytes, $0.device.name) }
+            items = try await RigDevices.list().sorted { ($0.belongings.bytes ?? 0, $1.device.name) > ($1.belongings.bytes ?? 0, $0.device.name) }
         } catch { if items == nil { problem = error.localizedDescription } }
         let system = try? FileManager.default.attributesOfFileSystem(forPath: "/var")
         freeBytes = (system?[.systemFreeSize] as? Int) ?? 0
@@ -157,7 +157,7 @@ struct RigDevicesPage: View {
             Text(device.state == .off ? device.system : "\(device.system) · \(device.state == .running ? "running" : "busy")")
                 .font(.subheadline).foregroundStyle(.secondary)
             Spacer(minLength: 8)
-            Text(item.belongings.bytes.formatted(.byteCount(style: .file))).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            Text(item.belongings.bytes?.formatted(.byteCount(style: .file)) ?? "size unknown").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             if list.busy.contains(item.id) {
                 ProgressView().controlSize(.small).frame(width: 28)
             } else {

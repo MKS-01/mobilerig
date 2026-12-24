@@ -223,7 +223,7 @@ Emulators and simulators only: a real phone is neither. Both are refused with `4
 | `GET /v1/catalog` | `{ models, systems, freeBytes, isPartial? }`: what can be made. A model is `{ id, name, platform, family, systems, memBytes }`, with `family` one of `phone`, `foldable`, `tablet`, and `systems` the ids it can run. A system is `{ id, name, platform, diskBytes, downloadBytes? }`; `downloadBytes` is there when the rig has to download it first. `memBytes` and `diskBytes` are about what to expect. `isPartial` is `true` when Google's list did not load. Up to 256 KiB | no |
 | `POST /v1/devices` `{ "model", "system", "name" }` | Starts making one and answers at once; it is in `adding` until it is there. At most 8 wait, one per platform is made at a time. A download is checked against Google's checksum, and refused unless the rig's owner has accepted that version's terms | `device.create`, when it ends, with the model and system and never the name |
 | `POST /v1/adding/:id/cancel` | Ends one that is being made, or takes a failed one off the list. `404` for any other | the `device.create` it ends, as failed |
-| `GET /v1/devices/:avd/belongings` | `{ bytes, key, system?, openOn }`: what a delete frees, an Android version that goes too as no other device uses it, and the names of the other Macs showing the device. `404` for a phone | no |
+| `GET /v1/devices/:avd/belongings` | `{ bytes?, key, system?, openOn }`: what a delete frees (absent when it could not be measured), an Android version that goes too as no other device uses it, and the names of the other Macs showing the device. `404` for a phone | no |
 | `POST /v1/devices/:avd/delete` `{ "key": "<key>" }` | Stops the device if it runs, then deletes it and its data. `key` is from `belongings` and names that very device: an id can pass to another one. A wrong key answers `409` and nothing is touched | `device.delete` |
 
 `name` is at most 40 letters, digits, spaces and `. _ - ( ) '`, starting with a letter or digit. A body needs a `Content-Length` (`411`), is at
@@ -231,8 +231,8 @@ most 64 KiB (`413`) and takes no other key (`400`). A name in use, a model or sy
 `failed` in `adding`.
 
 The rig's own window holds no key, so it does the same with `mobilerigd devices`, run as `_mobilerig`: `list`, `catalog`, `add <model> <system>
-<name>`, `delete <id> <key>`. JSON lines out, the last one the answer; exit `0` done, `1` refused or failed, `2` not a command. It obeys the pause and
-writes the same audit entries, without `by`.
+<name>`, `delete <id> <key>`. JSON lines out, the last one the answer; exit `0` done, `1` refused or failed, `2` not a command. It obeys the pause, also
+one that begins while a device is made, and writes the same audit entries, without `by`.
 
 ### Builds
 

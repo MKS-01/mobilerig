@@ -66,7 +66,11 @@ struct DeviceTests {
         let home = temporaryFolder()
         write("#!/bin/sh\nexit 0\n", to: "\(home)/sdk/platform-tools/adb", executable: true)
         write("", to: "\(home)/.android/avd/alpha.avd/config.ini")
-        write(#"{"alpha":\#(3 * gib)}"#, to: "\(home)/emulators.json")
+        // Remembered for this very AVD, by what its folder is and not by its name.
+        var folder = stat()
+        #expect(lstat("\(home)/.android/avd/alpha.avd", &folder) == 0)
+        let key = identityKey("alpha \(folder.st_ino) \(folder.st_birthtimespec.tv_sec)")
+        write(#"{"\#(key)":\#(3 * gib),"alpha":\#(9 * gib)}"#, to: "\(home)/emulators.json")
         let stubborn = try Child(["/bin/sleep", "60"])
         write(
             "avd.name=alpha\ngrpc.port=1\ngrpc.token=t\n",
@@ -136,6 +140,18 @@ struct DeviceTests {
         let first = try #require(android.belongings("delta")), second = try #require(android.belongings("echo_two"))
         #expect(first.system == nil && !android.delete("echo_two", key: first.key).ok)
         #expect(android.delete("delta", key: first.key).ok && FileManager.default.fileExists(atPath: "\(images)/android-37.0"))
+        // One whose config can't be read might run it too, so the image stays.
+        write("", to: "\(home)/.android/avd/foxtrot.avd/config.ini")
+        #expect(android.belongings("echo_two")?.system == nil)
+        try FileManager.default.removeItem(atPath: "\(home)/.android/avd/foxtrot.avd")
+        // Started by the other mobilerigd a moment ago: not to be pulled from under it.
+        let starting = try Child(["/bin/sh", "-c", "sleep 30; :", "emulator", "-avd", "echo_two", "-no-window"])
+        #expect(android.delete("echo_two", key: second.key).text.contains("booting"))
+        starting.signal(SIGKILL)
+        _ = starting.wait(5)
+        write("half", to: "\(images)/.new-android-35/image.zip")
+        write("half", to: "\(home)/.android/avd/.deleted-1/data.img")
+        android.tidy()
         #expect(android.belongings("echo_two")?.system == "Android 17" && android.delete("echo_two", key: second.key).ok)
         #expect((try? FileManager.default.contentsOfDirectory(atPath: images)) == [])
         #expect((try? FileManager.default.contentsOfDirectory(atPath: "\(home)/.android/avd")) == [])

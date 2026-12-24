@@ -132,7 +132,8 @@ public struct RigNewDevice: Encodable, Sendable, Equatable {
 
 /// What goes when a device is deleted.
 public struct RigBelongings: Decodable, Sendable, Equatable {
-    public let bytes: Int
+    /// Nil when the rig could not measure it.
+    public let bytes: Int?
     /// Names this very device; sent back with the delete.
     public let key: String
     /// An Android version that goes too.

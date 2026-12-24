@@ -42,7 +42,14 @@ public struct DeviceCommand: Sendable {
                 audit.record("device.create", "\(new.auditTarget) (refused: paused)", ok: false)
                 return end(.fail(Self.paused))
             }
-            let result = manager.create(new, making ?? Making())
+            let making = making ?? Making(), isPaused = isPaused
+            // Pausing ends what the server is adding; this runs beside it, so it looks for itself.
+            let watch = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mobilerig.pause"))
+            watch.setEventHandler { if isPaused() { making.cancel() } }
+            watch.schedule(deadline: .now(), repeating: 0.5)
+            watch.resume()
+            defer { watch.cancel() }
+            let result = manager.create(new, making)
             audit.record("device.create", new.auditTarget, ok: result.ok)
             return end(result)
         case ("delete", 3):

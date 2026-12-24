@@ -328,7 +328,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
 
     private var adb: String { "\(sdk)/platform-tools/adb" }
 
-    /// `notes` is the file that keeps what each emulator took.
+    /// `notes` is the file that keeps what each emulator took, by its key: a new one with an old name starts afresh.
     public convenience init(
         home: String, sdk: String, box: Int, notes: String? = nil, java: String = "", bootTimeout: TimeInterval = 180,
         stopTimeout: TimeInterval = 30
@@ -382,10 +382,10 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             let e = live.first { $0.avd == a.avd }
             let stat = state(of: a.avd) == nil ? e.flatMap { stats[$0.pid] } : nil
             let settled = stat.flatMap { ($0.upS ?? 0) >= settleSeconds ? $0.memBytes : nil }
-            if let bytes = settled.flatMap(memorable) { notes.change(a.avd) { _ in bytes } }
+            if let bytes = settled.flatMap(memorable), let key = key(a.avd) { notes.change(key) { _ in bytes } }
             return DeviceMemory(
                 avd: a.avd, name: a.name, running: e != nil, usedBytes: settled,
-                configuredBytes: emulatorRAM(config(home, a.avd)), expectedBytes: notes[a.avd])
+                configuredBytes: emulatorRAM(config(home, a.avd)), expectedBytes: key(a.avd).flatMap { notes[$0] })
         }
     }
 
@@ -397,7 +397,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             let stat = stats[e.pid]
             return Workload(
                 id: e.avd, name: avds.first { $0.avd == e.avd }?.name ?? e.avd, kind: .emulator, state: .running,
-                memBytes: stat?.memBytes ?? notes[e.avd] ?? 0, cpuPct: stat.map { Int($0.cpuPct.rounded()) },
+                memBytes: stat?.memBytes ?? key(e.avd).flatMap { notes[$0] } ?? 0, cpuPct: stat.map { Int($0.cpuPct.rounded()) },
                 gpuPct: nil,  // macOS does not attribute GPU time to a process without root
                 upS: stat?.upS)
         }
@@ -415,12 +415,17 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         }
         var env = ProcessInfo.processInfo.environment
         (env["ANDROID_SDK_ROOT"], env["ANDROID_HOME"]) = (sdk, sdk)
-        // Read at boot only, so it is set here.
-        let addedKeyboard = withKeyboard(config(home, avd)).map {
-            (try? $0.write(toFile: configPath(home, avd), atomically: true, encoding: .utf8)) != nil
-        } ?? false
-        // A group of its own and nothing of ours open: the emulator outlives a mobilerigd restart.
-        guard let child = try? Child(["\(sdk)/emulator/emulator"] + arguments, env: env) else {
+        // The rig's own window may be deleting it at this moment.
+        let started = changing.hold { () -> (child: Child, addedKeyboard: Bool)? in
+            guard known(avd) else { return nil }
+            // Read at boot only, so it is set here.
+            let added = withKeyboard(config(home, avd)).map {
+                (try? $0.write(toFile: configPath(home, avd), atomically: true, encoding: .utf8)) != nil
+            } ?? false
+            // A group of its own and nothing of ours open: the emulator outlives a mobilerigd restart.
+            return (try? Child(["\(sdk)/emulator/emulator"] + arguments, env: env)).map { ($0, added) }
+        }
+        guard let (child, addedKeyboard) = started else {
             release(avd)
             return .fail("The rig could not start its emulator. Press Check every step again on the rig.")
         }
@@ -522,23 +527,47 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         return .done("Created \(new.name).")
     }
 
+    /// The folder's own number is in it: another AVD with the same name has a new one.
     private func key(_ avd: String) -> String? {
         var info = stat()
-        // The folder's own number: another AVD with the same name has a new one.
-        guard known(avd), lstat("\(home)/.android/avd/\(avd).avd", &info) == 0 else { return nil }
+        guard isAvdName(avd), lstat("\(home)/.android/avd/\(avd).avd", &info) == 0 else { return nil }
         return identityKey("\(avd) \(info.st_ino) \(info.st_birthtimespec.tv_sec)")
+    }
+
+    /// The downloaded versions that AVDs run, leaving one AVD out. Nil when a config can't be read: any might be in use.
+    private func used(without avd: String? = nil) -> Set<String>? {
+        var used: Set<String> = []
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: "\(home)/.android/avd") else { return nil }
+        for name in names where name.hasSuffix(".avd") && name != avd.map({ "\($0).avd" }) {
+            let text = config(home, String(name.dropLast(4)))
+            guard text.contains("image.sysdir.1") else { return nil }
+            if let id = images.brought(text) { used.insert(id) }
+        }
+        return used
     }
 
     /// The version mobilerigd downloaded for this AVD, when no other AVD runs it.
     private func onlyUser(_ avd: String) -> String? {
-        guard let id = images.brought(config(home, avd)) else { return nil }
-        return listAvds(home).contains { $0.avd != avd && images.brought(config(home, $0.avd)) == id } ? nil : id
+        guard let id = images.brought(config(home, avd)), let others = used(without: avd) else { return nil }
+        return others.contains(id) ? nil : id
+    }
+
+    /// Clears what a server that was stopped halfway left behind.
+    public func tidy() {
+        images.tidy()
+        changing.holdIfFree {
+            let avds = "\(home)/.android/avd"
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: avds)) ?? [] where name.hasPrefix(".deleted-") {
+                try? FileManager.default.removeItem(atPath: "\(avds)/\(name)")
+            }
+        }
     }
 
     public func belongings(_ avd: String) -> Belongings? {
-        guard let key = key(avd) else { return nil }
+        guard known(avd), let key = key(avd) else { return nil }
         let system = onlyUser(avd)
-        let bytes = diskUse("\(home)/.android/avd/\(avd).avd") + (system.map { diskUse("\(images.folder)/\($0)") } ?? 0)
+        let own = diskUse("\(home)/.android/avd/\(avd).avd")
+        let bytes = own.map { $0 + (system.flatMap { diskUse("\(images.folder)/\($0)") } ?? 0) }
         return Belongings(bytes: bytes, key: key, system: system.map(androidName))
     }
 
@@ -559,12 +588,14 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         defer { release(avd) }
         return changing.hold {
             guard running(avd) == nil, key(avd) == wanted else { return .fail("\(name) has just changed, so it was not deleted.") }
-            guard remove(avd) else { return .fail("\(name) could not be deleted.") }
-            notes.forget(avd)
-            // One being added may be about to use it: then it stays until the next delete.
-            images.lock.holdIfFree {
-                images.dropUnused { id in listAvds(home).contains { images.brought(config(home, $0.avd)) == id } }
+            // The other mobilerigd may have started it, and an emulator says so itself only after a moment.
+            guard !Child.run(["/usr/bin/pgrep", "-f", "--", "-avd \(avd) -no-window"], timeout: 10).ok else {
+                return .fail("\(name) is still booting. Stop it, or wait a moment.")
             }
+            guard remove(avd) else { return .fail("\(name) could not be deleted.") }
+            notes.forget(wanted)
+            // One being added may be about to use it: then it stays until the next delete.
+            images.lock.holdIfFree { if let used = used() { images.dropUnused(used.contains) } }
             return .done("Deleted \(name).")
         }
     }
