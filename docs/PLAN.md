@@ -3,10 +3,52 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · Light simulators (next, not built)
+
+**Decided by the user:** a simulator starts light by default, with "Start with all of iOS" in the device's menu for the rest. The device
+list shows each simulator's last measured memory in place of the same "~10 GB" for all.
+
+**Why.** Its memory is some 220 to 280 small processes, most of them of no use when testing an app. Measured on the rig, an iPhone 17e on iOS 27.0,
+summed footprints (the rig's total fell by about as much):
+
+| Running | Memory |
+|---|---|
+| All of iOS, a few minutes after boot | 9.3 to 10.2 GB |
+| Less Siri and AI, News, Mail, fitness, Home, Screen Time, photo analysis (60 services) | 7.2 GB |
+| Less widgets too (`chronod`) | 6.2 GB |
+| Less the 17 or so wallpaper extensions (`…Poster…appex`) too | 5.1 GB |
+
+**What was found**
+- `simctl spawn <udid> launchctl bootout system/com.apple.<name>` stops a service until the next boot; some are under `user/foreground`
+  instead. There is no shell in a simulator, so it is one call each; eight at a time worked.
+- `launchctl disable` does not outlast a restart: all came back. So `mobilerigd` has to do this after every `bootstatus`.
+- The wallpaper extensions are not services. They were killed as processes, and one of them came back within 12 s.
+- Settings and Safari opened at 6.2 GB. Nothing was opened at 5.1 GB, and none of it was watched for more than a minute or two.
+- What stops being testable: Siri, widgets, Reminders, HomeKit, Game Center, Screen Time, Apple Watch features. Kept on purpose: push, StoreKit,
+  HealthKit, calendar, contacts, location, Apple Pay.
+
+**The 60 services:** `intelligenceflowd intelligencecontextd assistantd suggestd siriinferenced generativeexperiencesd corespeechd sirittsd
+textunderstandingd modelcatalogd modelmanagerd siri.context.service assistant_cdmd siriknowledged voicebankingd
+spotlightknowledged.updater jetpackassetd siriactionsd newsd weatherd financed ap.promotedcontentd ap.adprivacyd triald email.maild
+icloudmailagent remindd eventkitsyncd homed homeeventsd nanotimekitcompaniond activitysharingd fitcore fitnesscoachingd activityawardsd
+fitnessintelligenced sleepd nanoregistryd nanoprefsyncd.2 brook.brookcompaniond carkitd ScreenTimeAgent FamilyControlsAgent
+ScreenTimeSettingsAgent ManagedSettingsAgent UsageTrackingAgent familycircled photoanalysisd mediaanalysisd geoanalyticsd sociallayerd
+peopled gamed findmy.findmylocated SafariBookmarksSyncAgent WebBookmarks.webbookmarksd avatarsd navd biomesyncd communicationtrustd`
+
+**Done when**
+1. A simulator starts light by default and holds about 5 GB, still so after 10 minutes.
+2. "Start with all of iOS" starts it complete.
+3. The list shows the last measured memory, and the rig's limit counts with it.
+4. The sample app installs and runs on a light one.
+
+**Where it goes:** `SimulatorDevices.boot` and `simulatorBytes` in `Simulators.swift`; the `boot` route in `Daemon.swift` and `docs/PROTOCOL.md` for the
+choice; `DeviceRow.swift` for the menu and the figure.
+
 ## 2026-12-24 · Our own iPhone stream code and Android phone program
 
-**Status:** both stages are written, on branch `own-phone-code`. Installed on both Macs on 2026-12-24, the first
-install under the new name, and the rig is set up. An Android phone works over Wi-Fi. So does a real iPhone, and nothing is merged.
+**Status:** both stages are done. Installed on both Macs on 2026-12-24, the first
+install under the new name, and the rig is set up. An Android phone works over Wi-Fi. So does a real iPhone.
+Merged into `main` the same day.
 
 The user wants our own code in place of other people's for the two real-phone paths.
 
