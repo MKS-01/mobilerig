@@ -32,6 +32,12 @@ struct DeviceMenu: View {
             }
         }
         .disabled(model?.canDrive != true)
+        Menu("Size", systemImage: "arrow.up.left.and.arrow.down.right") {
+            Button("Bigger", systemImage: "plus.magnifyingglass") { model?.chrome?.resize(.bigger) }.keyboardShortcut("+")
+            Button("Smaller", systemImage: "minus.magnifyingglass") { model?.chrome?.resize(.smaller) }.keyboardShortcut("-")
+            Button("Fit Screen", systemImage: "arrow.up.and.down") { model?.chrome?.resize(.fitScreen) }.keyboardShortcut("0")
+        }
+        .disabled(model == nil)
         Button("Screenshot", systemImage: "camera") { Task { await model?.takeScreenshot() } }
             .keyboardShortcut("s")
             .disabled(model?.isLive != true)

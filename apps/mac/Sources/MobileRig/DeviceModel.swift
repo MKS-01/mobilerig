@@ -73,6 +73,9 @@ final class DeviceModel {
 
     var isLandscape: Bool { stream.pictureSize.width > stream.pictureSize.height }
 
+    /// The window it is shown in, for the Size menu.
+    @ObservationIgnored weak var chrome: ChromeView?
+
     /// Not the same as a wide picture: the open iPhone Duo is wide while upright.
     var isOnItsSide: Bool { isLandscape != (isIOS && !postures.isEmpty && posture != .closed) }
 

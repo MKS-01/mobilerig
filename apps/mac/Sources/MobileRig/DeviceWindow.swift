@@ -67,6 +67,7 @@ struct DeviceWindow: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+        .overlay { ResizeGrips(device: device, model: model) }
         .dropDestination(for: URL.self) { files, _ in
             Task { await model.install(files) }
             return true
@@ -74,7 +75,7 @@ struct DeviceWindow: View {
         // Behind the screen, so the body can be dragged like a title bar and the screen can't.
         .background { DragArea(device: device) }
         .background(alignment: .top) { BarBackground().opacity(showsBar ? 1 : 0) }
-        .background { WindowChrome(device: device, showsBar: $showsBar).ignoresSafeArea() }
+        .background { WindowChrome(device: device, model: model, showsBar: $showsBar).ignoresSafeArea() }
         .frame(minWidth: least.width + 2 * WindowChrome.margin, minHeight: least.height + 2 * WindowChrome.margin)
         .windowFullScreenBehavior(.disabled)
         .containerBackground(.clear, for: .window)
@@ -137,7 +138,7 @@ struct DeviceWindow: View {
                 }
                 Menu("More", systemImage: "ellipsis") { DeviceMenu(model: model) }
                     .menuIndicator(.hidden)
-                    .help("Install an app, logs, stop")
+                    .help("Size, install an app, logs, stop")
             }
         }
     }
@@ -200,6 +201,9 @@ private struct DragArea: View {
             let outline = device.outline(
                 in: CGRect(origin: .zero, size: space.size).insetBy(dx: WindowChrome.margin, dy: WindowChrome.margin))
             // Black, not clear: macOS sends a click on a see-through pixel to the window behind.
+            outline
+                .stroke(.black.opacity(0.06), lineWidth: 2 * WindowChrome.margin)
+                .allowsHitTesting(false)
             outline
                 .fill(.black)
                 .shadow(color: .black.opacity(0.35), radius: 4, y: 2)

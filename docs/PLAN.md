@@ -177,6 +177,8 @@ The rules are in the `mobilerig-design-system` skill. Behind them, all the user'
 - **The panel** is in macOS 27 system glass by Apple's guidelines.
 - **Apple's system colours only, and no blue buttons.** Row buttons are symbols on grey rounded squares ("for now").
 - **A device's window is only the device**, with the real body read from Xcode or the Android SDK at run time: that art is not ours to ship.
+- **A device window resizes from grips of our own** around the body (the user, 2026-12-25: "resize is hardly possible"). The window's edge is see-through, and macOS
+  sends clicks there to the window behind. More > Size has Bigger, Smaller and Fit Screen too.
 - **An unplugged cable is said as such** (the user, 2026-12-25), apart from a spare Mac that does not answer: no Set up button, and a build that was
   running stays in sight. A build never depends on a Mac being connected.
 - **Questions are cards in the panel**, not alerts or sheets, and empty states are friendly. **Logs** have their own window, are kept to 5000 lines and never written to disk.

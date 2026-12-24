@@ -9,9 +9,14 @@ struct WindowChrome: NSViewRepresentable {
     static let minShortSide = 248.0
 
     let device: DeviceBody
+    let model: DeviceModel
     @Binding var showsBar: Bool
 
-    func makeNSView(context: Context) -> ChromeView { ChromeView() }
+    func makeNSView(context: Context) -> ChromeView {
+        let view = ChromeView()
+        model.chrome = view
+        return view
+    }
 
     func updateNSView(_ view: ChromeView, context: Context) {
         view.onBar = { shown, animated in
@@ -65,7 +70,7 @@ final class ChromeView: NSView {
             for await _ in NotificationCenter.default.notifications(named: NSWindow.didResizeNotification, object: window)
                 .map({ _ in () })
             {
-                guard let self, !window.inLiveResize, !self.isTurning, window.frame.size != self.fitted.size else { continue }
+                guard let self, !window.inLiveResize, !self.isTurning, self.pull == nil, window.frame.size != self.fitted.size else { continue }
                 self.fitWindow()
             }
         }
@@ -150,10 +155,63 @@ final class ChromeView: NSView {
             height: window.frame.height - window.contentLayoutRect.height + 2 * WindowChrome.margin)
     }
 
+    /// The menu's Command-plus needs Shift on many keyboards; people press the key without it.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+            event.charactersIgnoringModifiers == "="
+        else { return super.performKeyEquivalent(with: event) }
+        resize(.bigger)
+        return true
+    }
+
+    enum Resize { case bigger, smaller, fitScreen }
+
+    func resize(_ change: Resize) {
+        guard let device, !isTurning, let screen = window?.screen?.visibleFrame else { return }
+        let now = bodySize(of: device, on: screen)
+        let longest = switch change {
+        case .bigger: max(now.width, now.height) * 1.15
+        case .smaller: max(now.width, now.height) / 1.15
+        case .fitScreen: max(screen.width, screen.height)
+        }
+        fitWindow(body: bodySize(of: device, on: screen, longest: longest))
+    }
+
+    private var pull: (grip: ResizeGrip, from: CGPoint, frame: CGRect, body: CGSize)?
+
+    func startPull(_ grip: ResizeGrip, at point: CGPoint) {
+        guard let window, let device, !isTurning, let screen = window.screen?.visibleFrame else { return }
+        pull = (grip, point, window.frame, bodySize(of: device, on: screen))
+    }
+
+    /// Follows the pointer with the device's shape kept; the side or corner across from it stays put.
+    func pull(to point: CGPoint) {
+        guard let window, let device, let pull, !isTurning, let screen = window.screen?.visibleFrame else { return }
+        let (x, y) = (pull.grip.x, pull.grip.y)
+        let wider = CGFloat(x) * (point.x - pull.from.x) / pull.body.width
+        let taller = CGFloat(y) * (point.y - pull.from.y) / pull.body.height
+        let scale = max(0.1, 1 + (x != 0 && y != 0 ? (wider + taller) / 2 : wider + taller))
+        let body = bodySize(of: device, on: screen, longest: max(pull.body.width, pull.body.height) * scale)
+        let size = CGSize(width: body.width + extra.width, height: body.height + extra.height)
+        var frame = CGRect(
+            x: x > 0 ? pull.frame.minX : x < 0 ? pull.frame.maxX - size.width : pull.frame.midX - size.width / 2,
+            y: y > 0 ? pull.frame.minY : pull.frame.maxY - size.height, width: size.width, height: size.height)
+        frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
+        frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
+        window.setFrame(frame, display: true)
+        fitted = window.frame
+        window.aspectRatio = frame.size
+    }
+
+    func endPull() { pull = nil }
+
     /// The body's size in this window, keeping the longer side the person chose.
     private func bodySize(of device: DeviceBody, on screen: CGRect) -> CGSize {
         guard let area = window?.contentLayoutRect.size else { return .zero }
-        let longest = max(area.width, area.height) - 2 * WindowChrome.margin
+        return bodySize(of: device, on: screen, longest: max(area.width, area.height) - 2 * WindowChrome.margin)
+    }
+
+    private func bodySize(of device: DeviceBody, on screen: CGRect, longest: CGFloat) -> CGSize {
         let room = CGSize(width: min(longest, screen.width - extra.width), height: min(longest, screen.height - extra.height))
         let fits = device.layout(in: CGRect(origin: .zero, size: room)).body.size
         let least = device.size(shortSide: WindowChrome.minShortSide)
@@ -172,8 +230,8 @@ final class ChromeView: NSView {
             width: size.width, height: size.height)
         frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
         frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
-        fitted = frame
         window.setFrame(frame, display: true)
+        fitted = window.frame // rounded to whole points
         // Close enough while the edge is dragged; the exact shape follows when it is let go.
         window.aspectRatio = frame.size
     }
