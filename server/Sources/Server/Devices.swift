@@ -68,8 +68,9 @@ public protocol DeviceManager: Sendable {
     func memory() -> [DeviceMemory]
     /// One row per device running here, for the Activity page (no stream figures).
     func workloads() -> [Workload]
-    /// Starts booting and returns at once; list() shows "booting" until it is ready.
-    func boot(_ id: String) -> ActionResult
+    /// Starts booting and returns at once; list() shows "booting" until it is ready. `whole` boots a
+    /// simulator with all of iOS; anything else has one way to boot.
+    func boot(_ id: String, whole: Bool) -> ActionResult
     func stop(_ id: String) -> ActionResult
     /// Nil when the device is not running.
     func open(_ id: String) throws -> DeviceSession?
@@ -107,7 +108,7 @@ public struct CombinedDevices: DeviceManager {
     public func list() -> [Device] { gather { $0.list() } }
     public func memory() -> [DeviceMemory] { gather { $0.memory() } }
     public func workloads() -> [Workload] { gather { $0.workloads() } }
-    public func boot(_ id: String) -> ActionResult { owner(id)?.boot(id) ?? none }
+    public func boot(_ id: String, whole: Bool) -> ActionResult { owner(id)?.boot(id, whole: whole) ?? none }
     public func stop(_ id: String) -> ActionResult { owner(id)?.stop(id) ?? none }
     public func open(_ id: String) throws -> DeviceSession? { try owner(id)?.open(id) }
     public func install(_ id: String, path: String) -> ActionResult { owner(id)?.install(id, path: path) ?? none }

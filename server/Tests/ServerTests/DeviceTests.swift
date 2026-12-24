@@ -146,7 +146,7 @@ struct DeviceTests {
             "#!/bin/sh\necho \"$1\" >> \(home)/calls\ncase $1 in list) echo '\(list)';; bootstatus) sleep 2;; esac\n",
             to: "\(home)/xcode/usr/bin/simctl", executable: true)
         let simulators = SimulatorDevices(developerDir: "\(home)/xcode", mirror: "/usr/bin/true", box: 1600)
-        #expect(simulators.boot("ios-iphone-27.0").ok)
+        #expect(simulators.boot("ios-iphone-27.0", whole: false).ok)
         #expect(simulators.stop("ios-iphone-27.0").ok)
         #expect(eventually { (try? String(contentsOfFile: "\(home)/calls", encoding: .utf8))?.contains("shutdown") == true })
 
@@ -159,6 +159,56 @@ struct DeviceTests {
         #expect(slow.get() == 1)
         let started = Date()
         #expect(slow.get() == 1 && Date().timeIntervalSince(started) < 0.5)
+    }
+
+    @Test func `a simulator boots light, all of iOS only when asked, and what it took is remembered`() throws {
+        let home = temporaryFolder()
+        let services = "\(home)/ios/System/Library/LaunchDaemons"
+        write("", to: "\(services)/com.apple.chronod.plist")
+        write("", to: "\(services)/com.apple.apsd.plist")
+        write("Shutdown", to: "\(home)/state")
+        let id = "ios-iphone-27.0", udid = "0000000A-0000-0000-0000-000000000000"
+        // A boot waits for as long as `hold` is there.
+        write(
+            """
+            #!/bin/sh
+            echo "$*" >> \(home)/calls
+            case $1 in
+            list) echo '{"devices":{"x.iOS-27-0":[{"udid":"\(udid)","isAvailable":true,"name":"iPhone","state":"'$(cat \(home)/state)'"}]}}';;
+            boot) echo Booted > \(home)/state;;
+            shutdown) echo Shutdown > \(home)/state;;
+            bootstatus) while [ -e \(home)/hold ]; do sleep 0.1; done;;
+            getenv) echo \(home)/ios;;
+            esac
+            """, to: "\(home)/xcode/usr/bin/simctl", executable: true)
+        func stops() -> [Substring] {
+            ((try? String(contentsOfFile: "\(home)/calls", encoding: .utf8)) ?? "").split(separator: "\n").filter { $0.contains("bootout") }
+        }
+        let file = "\(home)/simulators.json"
+        let rig = SimulatorDevices(developerDir: "\(home)/xcode", mirror: "/usr/bin/true", box: 1600, notes: file)
+        func becomes(_ state: Device.State) -> Bool { eventually { rig.list().first?.state == state } }
+
+        // Stopped while it boots, then booted whole: the first boot ends late and leaves the second alone.
+        write("", to: "\(home)/hold")
+        #expect(rig.boot(id, whole: false).ok && rig.stop(id).ok && becomes(.off))
+        #expect(rig.boot(id, whole: true).ok)
+        try FileManager.default.removeItem(atPath: "\(home)/hold")
+        #expect(becomes(.running))
+        Thread.sleep(forTimeInterval: 0.5)
+        #expect(stops() == [] && SimulatorNotes(path: file)[udid].kind == .whole)
+
+        #expect(rig.stop(id).ok && becomes(.off) && rig.boot(id, whole: false).ok && becomes(.running))
+        // Only what is on the list, and push is not.
+        #expect(stops() == ["spawn \(udid) launchctl bootout user/foreground \(services)/com.apple.chronod.plist"])
+        #expect(SimulatorNotes(path: file)[udid].kind == .light)
+
+        let notes = SimulatorNotes(path: file)
+        notes.measured(udid, 5 * gib)
+        notes.measured(udid, gib)
+        #expect(SimulatorNotes(path: file)[udid].expected == 5 * gib)
+        // One nobody noted the boot of may have all of iOS: counted so, and never remembered as light.
+        notes.measured("bravo", 10 * gib)
+        #expect(notes["bravo"].expected == wholeBytes && notes["bravo"].light == nil)
     }
 
     @Test func `managers share one list and are routed by prefix`() {

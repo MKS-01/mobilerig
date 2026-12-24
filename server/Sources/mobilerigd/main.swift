@@ -128,7 +128,7 @@ if given["no-devices"] == nil {
         AndroidDevices(home: userHome, sdk: sdk, box: box),
         [
             ("usb-", UsbDevices(sdk: sdk, jar: value("phone-jar", URL(filePath: ownPath()).deletingLastPathComponent().appending(path: "mobilerig-android.jar").path))),
-            ("ios-", SimulatorDevices(developerDir: value("developer-dir", xcode), mirror: ownPath(), box: box)),
+            ("ios-", SimulatorDevices(developerDir: value("developer-dir", xcode), mirror: ownPath(), box: box, notes: "\(home)/simulators.json")),
         ])
     daemonOptions.devices = .init(manager: manager, uploads: "\(home)/uploads")
     daemonOptions.sampler = MacmonSampler(value("macmon", "/opt/homebrew/bin/macmon"))

@@ -886,14 +886,14 @@ public final class Daemon: @unchecked Sendable {
         return DeviceList(devices: devices, active: lock.withLock { lastAvd })
     }
 
-    /// The rig's memory and how many devices it holds; `avd` sizes the next one.
-    private func capacityNow(for avd: String? = nil) -> (memory: HostMemory?, capacity: Capacity)? {
+    /// The rig's memory and how many devices it holds; `avd` sizes the next one, `whole` with all of iOS.
+    private func capacityNow(for avd: String? = nil, whole: Bool = false) -> (memory: HostMemory?, capacity: Capacity)? {
         guard let manager = o.devices?.manager else { return nil }
         let memory = o.hostMemory()
         let all = manager.memory()
         let running = all.filter(\.running).map { $0.usedBytes ?? expectedBytes($0) }
         let next =
-            avd.map { id in expectedBytes(all.first { $0.avd == id }) }
+            avd.map { id in expectedBytes(all.first { $0.avd == id }, whole: whole) }
             ?? (running.isEmpty ? expectedBytes(all.first) : running.reduce(0, +) / running.count)
         return (
             memory,
@@ -968,10 +968,13 @@ public final class Daemon: @unchecked Sendable {
         switch action {
         case "boot":
             // Memory is the limit that hangs a rig, so the guard lives here, not in the app.
-            let cap = device.kind == .usb ? nil : capacityNow(for: avd)?.capacity
+            let whole = device.kind == .simulator && request.query["whole"] == "1"
+            let target = whole ? "\(avd) (all of iOS)" : avd
+            let cap = device.kind == .usb ? nil : capacityNow(for: avd, whole: whole)?.capacity
             if let cap, bootGuard(cap) == .refuse {
-                o.audit?.record("device.boot", "\(avd) (refused: full)", ok: false, by: by)
-                return reply(.fail("\(o.rig) is full: \(cap.running) of \(cap.max). Stop a device first, or pick a smaller one."))
+                o.audit?.record("device.boot", "\(target) (refused: full)", ok: false, by: by)
+                let instead = whole ? "boot it without all of iOS" : "pick a smaller one"
+                return reply(.fail("\(o.rig) is full: \(cap.running) of \(cap.max). Stop a device first, or \(instead)."))
             }
             if let cap, bootGuard(cap) == .warn, request.query["confirm"] != "1" {
                 return reply(
@@ -980,8 +983,8 @@ public final class Daemon: @unchecked Sendable {
                     ), confirm: true)
             }
             used(avd)
-            let result = manager.boot(avd)
-            o.audit?.record("device.boot", avd, ok: result.ok, by: by)
+            let result = manager.boot(avd, whole: whole)
+            o.audit?.record("device.boot", target, ok: result.ok, by: by)
             return reply(result)
         case "stop":
             if let watched = lock.withLock({ feeds[avd] }) { close(watched) }

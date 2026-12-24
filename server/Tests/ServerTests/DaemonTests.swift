@@ -120,6 +120,13 @@ struct DaemonTests {
         // The activity page names only MobileRig's workloads, and one row for everything else.
         let activity = send("GET", "/v1/activity", port: rig.port)?.body ?? ""
         #expect(activity.contains("everything else") && activity.contains(#""id":"bravo""#))
+        // All of iOS is asked for by name, counts as more and is audited as such.
+        fake.devices = [Device(avd: "ios-delta", name: "delta", platform: .ios, state: .off, kind: .simulator)]
+        fake.ram = [DeviceMemory(avd: "ios-delta", name: "delta", running: false, expectedBytes: 5 * gib, wholeBytes: 30 * gib)]
+        #expect(boot("ios-delta", "?whole=1&confirm=1").contains("is full"))
+        fake.ram[0].wholeBytes = 10 * gib
+        #expect(boot("ios-delta", "?whole=1").contains(#""ok":true"#) && fake.said.last == "boot ios-delta whole")
+        #expect(rig.audited.last == "device.boot ios-delta (all of iOS) true")
     }
 
     @Test func `rig status names Macs by callsign, key and their own name`() throws {

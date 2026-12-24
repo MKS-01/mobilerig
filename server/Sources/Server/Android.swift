@@ -299,7 +299,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         }
     }
 
-    public func boot(_ avd: String) -> ActionResult {
+    public func boot(_ avd: String, whole _: Bool) -> ActionResult {
         guard known(avd) else { return .fail("No device named \(avd) on this rig.") }
         guard running(avd) == nil, claim(avd, .booting, unless: [.booting, .stopping]) else {
             return .fail("\(avd) is already running.")

@@ -18,7 +18,9 @@ enum Sizes {
 func footprint(_ avdRamBytes: Int?) -> Int { (avdRamBytes ?? 4 * gib) + Sizes.overhead }
 
 /// The same for any device: a simulator says itself, having no configured size.
-func expectedBytes(_ memory: DeviceMemory?) -> Int { memory?.expectedBytes ?? footprint(memory?.configuredBytes) }
+func expectedBytes(_ memory: DeviceMemory?, whole: Bool = false) -> Int {
+    (whole ? memory?.wholeBytes : nil) ?? memory?.expectedBytes ?? footprint(memory?.configuredBytes)
+}
 
 /// How many devices the rig holds. Comfortable leaves a build's reserve free; max leaves none.
 /// Footprints are summed, not counted, so a foldable takes more than a phone.

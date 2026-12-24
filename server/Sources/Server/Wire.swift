@@ -156,9 +156,15 @@ public struct DeviceMemory: Encodable, Sendable {
     @Null public var usedBytes: Int?
     @Null public var configuredBytes: Int?
     public var expectedBytes: Int?
+    /// The same with all of iOS.
+    public var wholeBytes: Int?
 
-    public init(avd: String, name: String, running: Bool, usedBytes: Int? = nil, configuredBytes: Int? = nil, expectedBytes: Int? = nil) {
-        (self.avd, self.name, self.running, self.expectedBytes) = (avd, name, running, expectedBytes)
+    public init(
+        avd: String, name: String, running: Bool, usedBytes: Int? = nil, configuredBytes: Int? = nil,
+        expectedBytes: Int? = nil, wholeBytes: Int? = nil
+    ) {
+        (self.avd, self.name, self.running) = (avd, name, running)
+        (self.expectedBytes, self.wholeBytes) = (expectedBytes, wholeBytes)
         (self.usedBytes, self.configuredBytes) = (usedBytes, configuredBytes)
     }
 }

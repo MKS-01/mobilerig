@@ -3,10 +3,41 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
-## 2026-12-24 · Light simulators (next, not built)
+## 2026-12-24 · Create and delete devices from the app (asked for, not designed)
 
-**Decided by the user:** a simulator starts light by default, with "Start with all of iOS" in the device's menu for the rest. The device
-list shows each simulator's last measured memory in place of the same "~10 GB" for all.
+**Asked by the user:** make and delete simulators and emulators from the Mac and from the rig. Today setup makes one Pixel 8 and
+Xcode makes the iPhones; there is no way to add or remove one in the app. To settle first: the screens (variants on the canvas), what
+a delete asks before it takes a device's data, and that both are audited and refused while the rig is paused.
+
+## 2026-12-24 · Light simulators (built, not yet on the installed app)
+
+**Decided by the user:** a simulator starts light by default, with all of iOS as a choice in the device's menu ("Boot with all of iOS"). The
+device list shows each simulator's last measured memory in place of the same "~10 GB" for all. Boot has to be fast too.
+
+**As built.** `mobilerigd` waits for `bootstatus`, then stops up to 70 services with one `launchctl bootout user/foreground <plist> <plist> …`
+(`LightSimulator.swift`). `simulators.json` keeps each simulator's last figure, light and whole, so a restart forgets nothing.
+Until it is measured a light one counts as 7 GiB. One whose services are not known to be stopped counts as 10 and is never remembered as light.
+
+Measured on the rig, iPhone 17e, iOS 27.0, not its first boot:
+
+| | Light |
+|---|---|
+| Boot until `bootstatus` is done | 3.7 s |
+| Stopping the services | 1.3 to 1.4 s (61 calls, eight at a time: 21 s right after a boot) |
+| Memory 14 s after the boot, with the first 57 services stopped | 4.1 GiB, 115 processes |
+| The same after Settings, Safari and Maps | 6.1 GiB |
+| Ten minutes idle, with the full list (69 stopped) | 5.6 GiB after 1 minute, 5.9 after 3, 6.2 from 5 to 10, 6.6 at 11 (18 more processes had just started) |
+
+**Tried and dropped**
+- `simctl boot --disabledJob=…`: accepted, does nothing on iOS 27.0. The services ran, and `launchctl print-disabled` listed none.
+- Stopping them while it boots: `bootstatus` then never ended (stopped waiting after about 100 s).
+- The wallpaper extensions, 17 processes and about 1.2 GiB. `pluginkit -e ignore` hides them from its list and they still run; ended as
+  processes, 22 were back 15 s after 16 were ended.
+
+**Seen on the light one:** home screen and wallpaper normal, the Maps and Calendar widgets blank, Safari loads a page, the location prompt shows.
+
+**More services than first planned.** `remotemanagementd` started 14 helpers four minutes after boot, so it went, with 12 others nobody needs
+to test an app. `amsengagementd` stays: StoreKit may use it.
 
 **Why.** Its memory is some 220 to 280 small processes, most of them of no use when testing an app. Measured on the rig, an iPhone 17e on iOS 27.0,
 summed footprints (the rig's total fell by about as much):
@@ -18,7 +49,7 @@ summed footprints (the rig's total fell by about as much):
 | Less widgets too (`chronod`) | 6.2 GB |
 | Less the 17 or so wallpaper extensions (`…Poster…appex`) too | 5.1 GB |
 
-**What was found**
+**What was found first**
 - `simctl spawn <udid> launchctl bootout system/com.apple.<name>` stops a service until the next boot; some are under `user/foreground`
   instead. There is no shell in a simulator, so it is one call each; eight at a time worked.
 - `launchctl disable` does not outlast a restart: all came back. So `mobilerigd` has to do this after every `bootstatus`.
@@ -27,7 +58,7 @@ summed footprints (the rig's total fell by about as much):
 - What stops being testable: Siri, widgets, Reminders, HomeKit, Game Center, Screen Time, Apple Watch features. Kept on purpose: push, StoreKit,
   HealthKit, calendar, contacts, location, Apple Pay.
 
-**The 60 services:** `intelligenceflowd intelligencecontextd assistantd suggestd siriinferenced generativeexperiencesd corespeechd sirittsd
+**The 60 services** (four have no file of that name in iOS 27.0 and were left out; `chronod`, the widgets, was added; the list in use is in `LightSimulator.swift`): `intelligenceflowd intelligencecontextd assistantd suggestd siriinferenced generativeexperiencesd corespeechd sirittsd
 textunderstandingd modelcatalogd modelmanagerd siri.context.service assistant_cdmd siriknowledged voicebankingd
 spotlightknowledged.updater jetpackassetd siriactionsd newsd weatherd financed ap.promotedcontentd ap.adprivacyd triald email.maild
 icloudmailagent remindd eventkitsyncd homed homeeventsd nanotimekitcompaniond activitysharingd fitcore fitnesscoachingd activityawardsd
@@ -41,8 +72,8 @@ peopled gamed findmy.findmylocated SafariBookmarksSyncAgent WebBookmarks.webbook
 3. The list shows the last measured memory, and the rig's limit counts with it.
 4. The sample app installs and runs on a light one.
 
-**Where it goes:** `SimulatorDevices.boot` and `simulatorBytes` in `Simulators.swift`; the `boot` route in `Daemon.swift` and `docs/PROTOCOL.md` for the
-choice; `DeviceRow.swift` for the menu and the figure.
+**Graded:** 1 is not met in full: light by default, but 6.2 GiB after ten minutes and not about 5; the wallpaper extensions are the difference.
+**Still open:** 2, 3 and 4 on the real rig, through the app.
 
 ## 2026-12-24 · Our own iPhone stream code and Android phone program
 

@@ -185,9 +185,9 @@ final class FakeRig: DeviceManager, @unchecked Sendable {
     func workloads() -> [Workload] {
         list().filter { $0.state == .running }.map { Workload(id: $0.avd, name: $0.name, kind: .emulator, state: .running, memBytes: 1000) }
     }
-    func boot(_ id: String) -> ActionResult {
+    func boot(_ id: String, whole: Bool) -> ActionResult {
         lock.withLock {
-            calls.append("boot \(id)")
+            calls.append(whole ? "boot \(id) whole" : "boot \(id)")
             set(id, .running)
         }
         return .done("Booting \(id).")

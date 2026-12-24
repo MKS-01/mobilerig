@@ -13,6 +13,8 @@ final class RigModel {
         let text: String
         let asks: Bool
         var isGood = false
+        /// What it asks about is a simulator with all of iOS.
+        var isWhole = false
     }
 
     /// `open MobileRig.app --args -rig rig-bravo` picks another rig.
@@ -227,9 +229,10 @@ final class RigModel {
         }
     }
 
-    func start(_ avd: String, confirmed: Bool = false) async {
+    /// `whole`: a simulator with all of iOS, not the light one.
+    func start(_ avd: String, whole: Bool = false, confirmed: Bool = false) async {
         remember(avd)
-        await act(on: avd) { try await $0.start(avd, confirmed: confirmed) }
+        await act(on: avd, whole: whole) { try await $0.start(avd, whole: whole, confirmed: confirmed) }
     }
 
     /// Its window goes as soon as the rig agrees; the rig shuts the device down on its own.
@@ -241,13 +244,13 @@ final class RigModel {
         }
     }
 
-    private func act(on avd: String, _ action: (RigLink) async throws -> ActionReply) async {
+    private func act(on avd: String, whole: Bool = false, _ action: (RigLink) async throws -> ActionReply) async {
         guard busy.insert(avd).inserted else { return }
         defer { busy.remove(avd) }
         message = nil
         do {
             let reply = try await action(try await paired())
-            if !reply.ok { message = Message(avd: avd, text: reply.text, asks: reply.confirm ?? false) }
+            if !reply.ok { message = Message(avd: avd, text: reply.text, asks: reply.confirm ?? false, isWhole: whole) }
         } catch let error as RigLink.Problem {
             message = Message(avd: avd, text: error.localizedDescription, asks: false)
         } catch {

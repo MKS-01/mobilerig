@@ -27,6 +27,10 @@ struct DeviceRow: View {
             return true
         } isTargeted: { isTargeted = $0 && device.state == .running }
         .contextMenu {
+            if device.state == .off, device.kind == .simulator {
+                Button("Boot", systemImage: "play") { boot() }
+                Button("Boot with all of iOS", systemImage: "square.stack.3d.up") { boot(whole: true) }
+            }
             if canStop { Button("Stop \(device.name)", systemImage: "stop.fill", action: stop) }
             if isConnectedPhone { Button("Disconnect \(device.name)", systemImage: "wifi.slash", action: disconnect) }
         }
@@ -44,7 +48,7 @@ struct DeviceRow: View {
                 Text(rig.expectedMemory(of: device.avd).map { "~\(Int((Double($0) / 1_073_741_824).rounded())) GB" } ?? "")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(width: 60, alignment: .leading)
-                    .help("What it is expected to take while it runs")
+                    .help(device.kind == .simulator ? "What it took when it last ran light, or about what to expect" : "What it is expected to take while it runs")
             }
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
@@ -52,10 +56,7 @@ struct DeviceRow: View {
                 RowButton(symbol: "xmark", label: "Remove \(device.name) from the list") { rig.phones.forget(device.avd) }
                 RowButton(symbol: "wifi", label: "Connect \(device.name)") { Task { await rig.connect(device.avd) } }
             } else if !device.isPhone {
-                RowButton(symbol: "play.fill", label: "Boot \(device.name)") {
-                    show()
-                    Task { await rig.start(device.avd) }
-                }
+                RowButton(symbol: "play.fill", label: "Boot \(device.name)") { boot() }
             }
         }
         .frame(minHeight: 32)
@@ -178,6 +179,11 @@ struct DeviceRow: View {
 
     private var canStop: Bool { !device.isPhone && (device.state == .running || device.state == .booting) }
 
+    private func boot(whole: Bool = false) {
+        show()
+        Task { await rig.start(device.avd, whole: whole) }
+    }
+
     private func stop() { Task { await rig.stop(device.avd) } }
 
     private var isConnectedPhone: Bool { device.kind == .wifi && device.state == .running }
@@ -256,7 +262,7 @@ struct MessageCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if message.asks {
-                    Button("Boot anyway") { Task { await rig.start(message.avd, confirmed: true) } }
+                    Button("Boot anyway") { Task { await rig.start(message.avd, whole: message.isWhole, confirmed: true) } }
                     Button("Cancel") { rig.dismissMessage() }
                 } else {
                     Button("OK") { rig.dismissMessage() }

@@ -191,7 +191,7 @@ No body, except `install`. Every answer is `{ "ok": boolean, "text": string ≤ 
 
 | Action | Does | Audited |
 |---|---|---|
-| `boot` | Starts the emulator or simulator headless, as `_mobilerig`; answers at once, `state` shows `booting` until it is up | `device.boot` |
+| `boot` | Starts the emulator or simulator headless, as `_mobilerig`; answers at once, `state` shows `booting` until it is up. A simulator boots light, without iOS services an app test has no use for (the list is in `LightSimulator.swift`); `?whole=1` boots it with all of iOS | `device.boot`, the target ending in `(all of iOS)` for `whole` |
 | `stop` | Stops it, also while it boots; if it was on the stream, the stream shows nothing. An emulator still up after 30 s is killed. The rig does the same on its own to an emulator or simulator nothing was done on for `--idle-minutes` (30; 0 never; the rig's window can change it), after a 2-minute warning, audited with the target `<id> (idle)` | `device.stop` |
 | `select` | The older way: shows a running device on every connected viewer, each getting a `device` message and a key frame. A viewer now chooses for itself with the stream's `select` message | no |
 | `install` | Body: one APK, or for iOS a zip holding one simulator `.app`. `Content-Length` required, at most 512 MiB, streamed to a private file, checked for the zip signature, installed with `adb install -r -t` or `simctl install`, then deleted | `install` |
@@ -199,7 +199,8 @@ No body, except `install`. Every answer is `{ "ok": boolean, "text": string ≤ 
 `boot` also checks the rig's memory (see `GET /v1/activity`). At the most the rig holds it
 answers `409` and refuses, even with `?confirm=1`, and audits the refusal. Between
 comfortable and the most it answers `409` with `"confirm": true` (an optional field on any
-action answer) and does nothing until the request is repeated with `?confirm=1`.
+action answer) and does nothing until the request is repeated with `?confirm=1`. `whole=1`
+counts a simulator at its `wholeBytes`, and is repeated along with it. Any other device ignores `whole`.
 
 Refusals: an unknown AVD → `404`; a device in the wrong state → `409`; `install` without
 `Content-Length` → `411`, over the limit → `413`, not a zip → `415`.
@@ -276,11 +277,12 @@ Added in M0 step 5, both optional (an older mobilerigd leaves them out):
   − purgeable, cached = file-backed + purgeable; used = app + wired + compressed).
   `pressure` is `"normal" | "warn" | "critical"`, the kernel's
   `kern.memorystatus_vm_pressure_level`. When present, `memUsedBytes` is that used total.
-- `emulators`: up to 64 `{ avd, name, running, usedBytes, configuredBytes, expectedBytes? }`,
+- `emulators`: up to 64 `{ avd, name, running, usedBytes, configuredBytes, expectedBytes?, wholeBytes? }`,
   simulators included. `usedBytes` is the emulator process's resident memory, or the summed
   footprint of a simulator's processes; null when off, and for a simulator's first minute.
-  `configuredBytes` is the AVD's `hw.ramSize`, null if unset. `expectedBytes` is what a
-  simulator, which has no configured size, is counted as until it is measured.
+  `configuredBytes` is the AVD's `hw.ramSize`, null if unset. A simulator has no configured size, so
+  `expectedBytes` is what it took when last measured (for one that is off, when it last ran light), or a
+  stand-in before that. `wholeBytes` is the same with all of iOS.
 
 ## WebSocket `/v1/stream`
 

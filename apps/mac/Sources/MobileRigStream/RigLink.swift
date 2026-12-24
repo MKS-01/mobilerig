@@ -164,9 +164,11 @@ public struct RigLink: Sendable {
         return RigReach(isThunderbolt: tls.isOnBridge, ms: (ContinuousClock.now - asked) / .milliseconds(1), server: hello.version)
     }
 
-    /// `confirmed` answers the rig's question when it is past its comfortable number of devices.
-    public func start(_ avd: String, confirmed: Bool = false) async throws -> ActionReply {
-        try await act("boot", on: avd, query: confirmed ? "confirm=1" : nil)
+    /// `confirmed` answers the rig's question when it is past its comfortable number of devices. `whole` boots
+    /// a simulator with all of iOS, which an older mobilerigd always does.
+    public func start(_ avd: String, whole: Bool = false, confirmed: Bool = false) async throws -> ActionReply {
+        let query = [whole ? "whole=1" : nil, confirmed ? "confirm=1" : nil].compactMap(\.self)
+        return try await act("boot", on: avd, query: query.isEmpty ? nil : query.joined(separator: "&"))
     }
 
     public func stop(_ avd: String) async throws -> ActionReply { try await act("stop", on: avd) }
