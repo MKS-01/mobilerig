@@ -125,7 +125,7 @@ daemonOptions.computer = computerName()
 // The rig's devices: AVDs, USB phones and, with Xcode, iOS simulators. None runs until a Mac boots one.
 if given["no-devices"] == nil {
     let manager = CombinedDevices(
-        AndroidDevices(home: userHome, sdk: sdk, box: box),
+        AndroidDevices(home: userHome, sdk: sdk, box: box, notes: "\(home)/emulators.json"),
         [
             ("usb-", UsbDevices(sdk: sdk, jar: value("phone-jar", URL(filePath: ownPath()).deletingLastPathComponent().appending(path: "mobilerig-android.jar").path))),
             ("ios-", SimulatorDevices(developerDir: value("developer-dir", xcode), mirror: ownPath(), box: box, notes: "\(home)/simulators.json")),

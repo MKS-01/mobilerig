@@ -105,7 +105,7 @@ final class RigFirstRun {
         (done, macs, isServerUp) = (now, system || isFinished ? await RigSetup.pairedMacs() : [], await up)
         if system || isFinished { computers = await RigSetup.macNames() }
         isCabled = await Bridge.state().isConnected
-        stats = await HostStats.now()
+        stats = await HostStats.now(isReady: system)
         if system {
             idleMinutes = await RigSetup.idleMinutes()
             server = await RigSetup.serverState()
@@ -128,7 +128,7 @@ final class RigFirstRun {
         defer { isKilling = false }
         killProblem = nil
         do { try await Reset.killDevices() } catch { killProblem = error.localizedDescription }
-        stats = await HostStats.now()
+        stats = await HostStats.now(isReady: true)
     }
 
     func setIdle(_ minutes: Int) {

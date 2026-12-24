@@ -17,7 +17,7 @@ enum Sizes {
 /// What one more emulator is expected to take: its AVD RAM plus the overhead.
 func footprint(_ avdRamBytes: Int?) -> Int { (avdRamBytes ?? 4 * gib) + Sizes.overhead }
 
-/// The same for any device: a simulator says itself, having no configured size.
+/// The same for any device: what it took when last measured, if it says so.
 func expectedBytes(_ memory: DeviceMemory?, whole: Bool = false) -> Int {
     (whole ? memory?.wholeBytes : nil) ?? memory?.expectedBytes ?? footprint(memory?.configuredBytes)
 }
@@ -93,7 +93,8 @@ func cpuBusy() -> Double {
 // MARK: Processes
 
 struct ProcessStat {
-    var rssBytes: Int
+    /// What it really holds; nil when that can't be read.
+    var memBytes: Int?
     /// Percent of one core.
     var cpuPct: Double
     var upS: Int?
@@ -106,16 +107,28 @@ func parseEtime(_ text: String) -> Int? {
     return parts[0] * 86400 + parts[1] * 3600 + parts[2] * 60 + parts[3]
 }
 
+/// `footprint -f bytes`, one header for each process: "name [495]: 64-bit    Footprint: 2770769320 B (…)".
+/// Only this tool is right about an emulator: ps and the kernel's own counter have Android's RAM in twice (docs/PLAN.md).
+func parseFootprints(_ text: String) -> [pid_t: Int] {
+    var out: [pid_t: Int] = [:]
+    for m in text.matches(of: #/\[(\d+)\]:.*Footprint: (\d+) B/#) {
+        if let pid = pid_t(m.1), let bytes = Int(m.2) { out[pid] = bytes }
+    }
+    return out
+}
+
 /// Memory, CPU and uptime of each pid; pids that are gone are left out.
 func processStats(_ pids: [pid_t]) -> [pid_t: ProcessStat] {
     let live = pids.filter { $0 > 0 }
     guard !live.isEmpty else { return [:] }
-    let text = Child.run(["/bin/ps", "-o", "pid=,rss=,pcpu=,etime=", "-p", live.map(String.init).joined(separator: ",")]).text
+    let text = Child.run(["/bin/ps", "-o", "pid=,pcpu=,etime=", "-p", live.map(String.init).joined(separator: ",")]).text
+    let asked = live.flatMap { ["-p", String($0)] }
+    let memory = parseFootprints(Child.run(["/usr/bin/footprint", "-f", "bytes", "--noCategories"] + asked, timeout: 10).text)
     var stats: [pid_t: ProcessStat] = [:]
     for line in text.split(separator: "\n") {
         let fields = line.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard fields.count >= 4, let pid = pid_t(fields[0]), let kb = Int(fields[1]) else { continue }
-        stats[pid] = ProcessStat(rssBytes: kb * 1024, cpuPct: Double(fields[2]) ?? 0, upS: parseEtime(fields[3]))
+        guard fields.count >= 3, let pid = pid_t(fields[0]) else { continue }
+        stats[pid] = ProcessStat(memBytes: memory[pid], cpuPct: Double(fields[1]) ?? 0, upS: parseEtime(fields[2]))
     }
     return stats
 }

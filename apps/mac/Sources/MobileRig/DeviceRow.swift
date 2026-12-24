@@ -48,7 +48,7 @@ struct DeviceRow: View {
                 Text(rig.expectedMemory(of: device.avd).map { "~\(Int((Double($0) / 1_073_741_824).rounded())) GB" } ?? "")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(width: 60, alignment: .leading)
-                    .help(device.kind == .simulator ? "What it took when it last ran light, or about what to expect" : "What it is expected to take while it runs")
+                    .help(device.kind == .simulator ? "What it took when it last ran light, or about what to expect" : "What it took when it last ran, or about what to expect")
             }
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)

@@ -278,11 +278,12 @@ Added in M0 step 5, both optional (an older mobilerigd leaves them out):
   `pressure` is `"normal" | "warn" | "critical"`, the kernel's
   `kern.memorystatus_vm_pressure_level`. When present, `memUsedBytes` is that used total.
 - `emulators`: up to 64 `{ avd, name, running, usedBytes, configuredBytes, expectedBytes?, wholeBytes? }`,
-  simulators included. `usedBytes` is the emulator process's resident memory, or the summed
-  footprint of a simulator's processes; null when off, and for a simulator's first minute.
-  `configuredBytes` is the AVD's `hw.ramSize`, null if unset. A simulator has no configured size, so
-  `expectedBytes` is what it took when last measured (for one that is off, when it last ran light), or a
-  stand-in before that. `wholeBytes` is the same with all of iOS.
+  simulators included. `usedBytes` is the footprint of the emulator's process (as `footprint` says it, not `ps`), or of a
+  simulator's processes together; null when off, and for a device's first minute.
+  `configuredBytes` is the AVD's `hw.ramSize`, null if unset. `expectedBytes` is what the device took when
+  last measured. An emulator not measured yet has none, and counts as `configuredBytes` plus 1.3 GiB. A
+  simulator has no configured size: its `expectedBytes` is for running light while it is off, and a stand-in
+  until it is measured. `wholeBytes` is the same with all of iOS.
 
 ## WebSocket `/v1/stream`
 

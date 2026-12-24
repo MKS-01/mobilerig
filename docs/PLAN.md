@@ -9,6 +9,76 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 Xcode makes the iPhones; there is no way to add or remove one in the app. To settle first: the screens (variants on the canvas), what
 a delete asks before it takes a device's data, and that both are audited and refused while the rig is paused.
 
+## 2026-12-24 · Dropping today's Android emulator (the user's goal, nothing decided)
+
+**Asked by the user:** drop today's emulator if one of Google's two new programs can take its place. Read about on 2026-12-24; neither was run here.
+
+| | Next emulator, "Android Emulator (Preview)" 37.1.12 | `droidsim` 0.1.0, in the Android CLI |
+|---|---|---|
+| What it is | A whole Android in a virtual machine, on a current QEMU | One app as a plain Mac process, on Android 17's framework with stand-ins for the system |
+| Memory | "Reduced", no figure given | About 0.3 to 0.5 GB (measured by others) |
+| Android | 17 (API 37) or later | 17 only |
+| Google Play services | Not checked | None |
+| Status | Preview, dev channel, a licence of its own | Preview behind an environment variable, no documentation from Google |
+
+- **The next emulator is the likely replacement:** still a whole device. Google keeps existing AVDs on the present one "for now".
+- **`droidsim` can't replace an emulator:** no Play services, no permission dialogs, no background or offline checks, one app at a time. For
+  us it also lacks a live picture: without a window it is said to give screenshots and an `adb` with a few commands, so neither the emulator's gRPC nor
+  `mobilerig-android` would work. An app in it is no longer inside a virtual machine: on a rig it would run with `_mobilerig`'s own
+  rights, next to the keys. It is light enough to run on the Mac you work on, without a rig.
+- **`apksim`** (aglose/apksim, Apache-2.0) is the same idea from someone else: not used, as we don't build on similar tools. It does say it has a sandbox.
+
+**Before today's emulator goes, its replacement has to**
+1. start without a window as `_mobilerig`, with every port on loopback and a token;
+2. give a live picture, touch, keys, rotation and logs, no slower than now (`make latency`);
+3. install and run the sample app, and one app that needs Play services;
+4. hold less memory than now, on the same Android version;
+5. run each Android version the user still tests, or the user gives those up;
+6. be on Google's stable channel.
+
+**Next:** try the next emulator beside the present one, with an Android 17 device. The user has to accept its preview licence first.
+
+## 2026-12-24 · Emulators counted right, not made lighter (built, not yet on the installed app)
+
+**Decided by the user:** leave Android as it is, and count each emulator by what it really holds. The light simulator's idea does not carry over.
+
+**Why.** An emulator already holds about 3 GiB, half of a light simulator. `mobilerigd` read its memory with `ps`, which said 5.2 GiB where Apple's
+`footprint` said 3.0; shutting that one down gave the Mac 3.35 GiB back. This supersedes the 2026-12-18 choice of `ps`, made because
+the two were thought to be within a few percent. A 32 GB rig so refused its sixth emulator and asked before the fifth. By the same sum, with each one
+measured, it now holds seven at 3.6 GiB (after a quick boot) or nine at 3.0, and asks after five or six (worked out, not tried).
+
+**As built.** The server runs `footprint` (0.04 s). The reading is not used in the emulator's first minute, and the last one is kept in
+`emulators.json` (`Kept.swift`, shared with the simulators). Until it is measured it counts as its RAM plus 1.3 GiB, as before. The rig's own
+window asks the same tool, as `_mobilerig`.
+- **Not the kernel's own counter** (`proc_pid_rusage`, right for simulators) and not `top`: both said 5.6 GiB for an emulator whose
+  shutdown gave 3.2 back. They seem to have Android's RAM in twice. A first version used it, and only a real emulator showed the mistake.
+- `footprint` is a little low: 2.6 GiB for that one, and 3.0 for the one that gave 3.35 back.
+
+**Tried and dropped.** Pixel 8, Android 16 with the Play Store, the rig's settings, on this Mac, one run each, the three sizes side by side:
+
+| Android's RAM | Footprint after five apps | Maps, first start | Back to Maps |
+|---|---|---|---|
+| 2,560 MB, what the emulator picks itself | 3.0 GiB | 0.5 s | 0.07 s |
+| 2,048 MB (`-lowram`) | 2.9 GiB | 0.9 s | 0.19 s |
+| 1,536 MB (`-qemu -m 1536`) | 2.7 GiB | 2.2 s | 0.68 s |
+
+- **Less RAM:** saves 0.1 to 0.3 GiB, makes apps slower, and Android closes more of them in the background. `-memory 2048` is ignored:
+  the emulator raises it to 2,560 MB.
+- **Turning off 25 Google apps:** 2% less memory. Android fills what RAM it has with its cache.
+- **Always a cold boot:** 0.6 GiB less than a quick boot, but 11 s and not 2.5.
+
+**Android 17 needs 4 GB of RAM**, says Google, and the emulator raises an AVD to its least by itself. Before the app can make such a device, one not measured yet has
+to be counted with that and not with its `hw.ramSize`.
+
+**Done when**
+1. A running emulator's memory is within 10% of its footprint on the rig.
+2. The last figure outlives a restart of the server.
+3. The rig's limit counts with it.
+4. A quick boot on the rig is timed and still works.
+
+**Graded:** nothing on the rig yet. On this Mac, with a real emulator and the server's own code, 1 was met
+(2,402 MiB against `footprint`'s 2,403) and so was 2. The last figure can be an idle one, below what the same emulator takes in use.
+
 ## 2026-12-24 · Light simulators (built, not yet on the installed app)
 
 **Decided by the user:** a simulator starts light by default, with all of iOS as a choice in the device's menu ("Boot with all of iOS"). The
@@ -1309,7 +1379,7 @@ Canvas (page, the sum, data sources, terminal view): https://claude.ai/artifact/
   ✓ / ! / ✕ and a word. The bar's parts are shades of that one tone.
 - **Per emulator: resident memory of its process** (pid from the discovery file) against
   the AVD's `hw.ramSize`. Rejected for now: `footprint`, slower and needs more parsing for
-  a number within a few percent.
+  a number within a few percent. (Superseded 2026-12-24: `ps` is some 2 GiB too high, so it is `footprint` now.)
 - **This Mac's numbers come from the proxy** (`/local/host`, same session check), never
   from the rig. The rig fields are optional, so an older lsimd still shows its single
   meter.

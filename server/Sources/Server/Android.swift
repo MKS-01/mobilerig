@@ -239,13 +239,19 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private let box: Int
     private let bootTimeout: TimeInterval
     private let stopTimeout: TimeInterval
+    /// What each emulator took when last measured.
+    private let notes: Kept<Int>
     private let lock = NSLock()
     /// Only what mobilerigd is in the middle of; everything else is read from the system.
     private var transient: [String: Device.State] = [:]
 
     private var adb: String { "\(sdk)/platform-tools/adb" }
 
-    public init(home: String, sdk: String, box: Int, bootTimeout: TimeInterval = 180, stopTimeout: TimeInterval = 30) {
+    /// `notes` is the file that keeps what each emulator took.
+    public init(
+        home: String, sdk: String, box: Int, notes: String? = nil, bootTimeout: TimeInterval = 180, stopTimeout: TimeInterval = 30
+    ) {
+        self.notes = Kept(path: notes)
         (self.home, self.sdk, self.box, self.bootTimeout, self.stopTimeout) = (home, sdk, box, bootTimeout, stopTimeout)
     }
 
@@ -279,9 +285,12 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         let stats = processStats(live.map(\.pid))
         return listAvds(home).map { a in
             let e = live.first { $0.avd == a.avd }
+            let stat = state(of: a.avd) == nil ? e.flatMap { stats[$0.pid] } : nil
+            let settled = stat.flatMap { ($0.upS ?? 0) >= settleSeconds ? $0.memBytes : nil }
+            if let bytes = settled.flatMap(memorable) { notes.change(a.avd) { _ in bytes } }
             return DeviceMemory(
-                avd: a.avd, name: a.name, running: e != nil, usedBytes: e.flatMap { stats[$0.pid]?.rssBytes },
-                configuredBytes: parseRamSize(config(home, a.avd)))
+                avd: a.avd, name: a.name, running: e != nil, usedBytes: settled,
+                configuredBytes: parseRamSize(config(home, a.avd)), expectedBytes: notes[a.avd])
         }
     }
 
@@ -293,7 +302,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             let stat = stats[e.pid]
             return Workload(
                 id: e.avd, name: avds.first { $0.avd == e.avd }?.name ?? e.avd, kind: .emulator, state: .running,
-                memBytes: stat?.rssBytes ?? 0, cpuPct: stat.map { Int($0.cpuPct.rounded()) },
+                memBytes: stat?.memBytes ?? notes[e.avd] ?? 0, cpuPct: stat.map { Int($0.cpuPct.rounded()) },
                 gpuPct: nil,  // macOS does not attribute GPU time to a process without root
                 upS: stat?.upS)
         }

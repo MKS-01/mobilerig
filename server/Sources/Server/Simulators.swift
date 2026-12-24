@@ -3,9 +3,6 @@
 import Darwin
 import Foundation
 
-/// A young simulator is still growing, so its reading would let one boot too many through.
-private let settleSeconds = 60
-
 struct Simulator: Equatable {
     /// CoreSimulator's own id; only simctl and the mirror see it.
     var udid: String

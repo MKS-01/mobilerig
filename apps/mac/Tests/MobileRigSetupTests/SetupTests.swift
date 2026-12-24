@@ -258,8 +258,8 @@ final class SetupTests {
             """
         let memory = try #require(HostStats.memory(vmStat: vmStat, pressure: "2\n", total: 1 << 36))
         #expect(memory.usedBytes == (200 + 100 + 50) * 16384 && memory.pressure == .warn)
-        let processes = "4194304 /sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless -avd Pixel_8 -no-window\n  900 launchd_sim /x/launchd_bootstrap.plist\n  10 grep qemu-system -avd fake"
-        #expect(HostStats.devices(processes) == [.init(name: "Pixel 8", bytes: 4_294_967_296), .init(name: "1 iOS simulator", bytes: nil)])
+        let processes = "4194 /sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless -avd Pixel_8 -no-window\n  900 launchd_sim /x/launchd_bootstrap.plist\n  10 grep qemu-system -avd fake"
+        #expect(HostStats.devices(processes, footprints: "qemu-system [4194]: 64-bit    Footprint: 2770769320 B (16384 bytes per page)\n") == [.init(name: "Pixel 8", bytes: 2_770_769_320), .init(name: "1 iOS simulator", bytes: nil)])
     }
 
     @Test func `a complaint shown on screen names no account, address or home folder`() {

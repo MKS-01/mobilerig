@@ -65,12 +65,18 @@ struct DeviceTests {
         let home = temporaryFolder()
         write("#!/bin/sh\nexit 0\n", to: "\(home)/sdk/platform-tools/adb", executable: true)
         write("", to: "\(home)/.android/avd/alpha.avd/config.ini")
+        write(#"{"alpha":\#(3 * gib)}"#, to: "\(home)/emulators.json")
         let stubborn = try Child(["/bin/sleep", "60"])
         write(
             "avd.name=alpha\ngrpc.port=1\ngrpc.token=t\n",
             to: "\(home)/Library/Caches/TemporaryItems/avd/running/pid_\(stubborn.pid).ini")
-        let android = AndroidDevices(home: home, sdk: "\(home)/sdk", box: 1600, stopTimeout: 0.2)
+        let android = AndroidDevices(home: home, sdk: "\(home)/sdk", box: 1600, notes: "\(home)/emulators.json", stopTimeout: 0.2)
         #expect(android.list().first?.state == .running)
+        // Just started, so it counts as what it last took and not as the little it holds yet.
+        let memory = try #require(android.memory().first)
+        #expect(memory.running && memory.usedBytes == nil && memory.expectedBytes == 3 * gib)
+        // Read by a tool of Apple's, whose words may change: a real process and not a sample.
+        #expect(try #require(processStats([stubborn.pid])[stubborn.pid]?.memBytes) > 0)
         #expect(android.stop("alpha").ok)
         #expect(stubborn.wait(15) != nil)
     }

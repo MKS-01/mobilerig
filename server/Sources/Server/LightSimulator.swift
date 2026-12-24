@@ -41,8 +41,7 @@ let lightBytes = 7 * 1024 * 1024 * 1024
 let wholeBytes = 10 * 1024 * 1024 * 1024
 
 /// What each simulator took when last measured, light and with all of iOS, and which way it last booted.
-/// Kept in a file, so a restarted mobilerigd still knows.
-final class SimulatorNotes: @unchecked Sendable {
+final class SimulatorNotes: Sendable {
     /// Unknown is one that ran before there was a note, or whose services are not stopped yet.
     enum Kind: String, Codable { case light, whole, unknown }
     struct Note: Codable, Equatable {
@@ -52,43 +51,30 @@ final class SimulatorNotes: @unchecked Sendable {
         var expected: Int { kind == .light ? light ?? lightBytes : whole ?? wholeBytes }
     }
 
-    private let path: String?
-    private let lock = NSLock()
-    private var notes: [String: Note]
+    private let notes: Kept<Note>
 
-    init(path: String?) {
-        self.path = path
-        let saved = path.flatMap { FileManager.default.contents(atPath: $0) }
-        notes = saved.flatMap { try? JSONDecoder().decode([String: Note].self, from: $0) } ?? [:]
-    }
+    init(path: String?) { notes = Kept(path: path) }
 
-    subscript(udid: String) -> Note { lock.withLock { notes[udid] ?? Note() } }
+    subscript(udid: String) -> Note { notes[udid] ?? Note() }
 
     func booted(_ udid: String, _ kind: Kind) { change(udid) { $0.kind = kind } }
 
-    /// To the nearest 256 MiB, so the file is written when it matters and not at every reading.
     func measured(_ udid: String, _ bytes: Int) {
-        let step = 256 * 1024 * 1024
-        let rounded = (bytes + step / 2) / step * step
-        // Under 2 GiB is a simulator on its way up or down: noted, it would let one boot too many through.
-        guard rounded >= 2 * 1024 * 1024 * 1024 else { return }
+        guard let bytes = memorable(bytes) else { return }
         change(udid) {
             switch $0.kind {
-            case .light: $0.light = rounded
-            case .whole: $0.whole = rounded
+            case .light: $0.light = bytes
+            case .whole: $0.whole = bytes
             case .unknown: break
             }
         }
     }
 
     private func change(_ udid: String, _ edit: (inout Note) -> Void) {
-        lock.withLock {
-            var note = notes[udid] ?? Note()
+        notes.change(udid) {
+            var note = $0 ?? Note()
             edit(&note)
-            guard note != notes[udid] else { return }
-            notes[udid] = note
-            guard let path else { return }
-            try? json(notes).write(to: URL(filePath: path), options: .atomic)
+            return note
         }
     }
 }
