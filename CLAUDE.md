@@ -6,7 +6,7 @@ simulator and build machine, driven live from a native app on the main Mac
 canvas (the app as it is now, older designs archived below) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **pre-alpha.** The GitHub repo is `MKS-01/mobilerig`; the local folder is still `mac-mobile-lab`.
+Status: **pre-alpha.** The GitHub repo is `MKS-01/mobilerig`.
 The Mac app sets up both Macs and is the only client: the command-line tool and the browser viewer were removed
 on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps; what is next is at the top of `docs/PLAN.md`.
 

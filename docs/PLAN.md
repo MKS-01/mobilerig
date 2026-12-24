@@ -16,8 +16,8 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 - **Screened, not a legal or trademark search:** nothing by the name in the Mac or iOS App Store or in
   Homebrew, two tiny GitHub repos, `mobilerig.app` and `.dev` unregistered, `.com` taken.
 - Turned down: Bench, Patchbay, Outboard, MacRig, Handful.
-- **The GitHub repo is `MKS-01/mobilerig`** (renamed the same day).
-- **Not done:** the local folder keeps the old name. The landing page is renamed in mksbrew, not deployed. Nothing is
+- **The GitHub repo (`MKS-01/mobilerig`) and the local folder are renamed** (the same day).
+- **Not done:** the landing page is renamed in mksbrew, not deployed. Nothing is
   installed on either Mac.
 
 ## 2026-12-24 · Delay to an Android phone over Wi-Fi
