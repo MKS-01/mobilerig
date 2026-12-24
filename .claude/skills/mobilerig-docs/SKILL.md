@@ -20,7 +20,7 @@ for this repo; use that one's sweep only where this is silent.
 | `mobilerigd`'s flags | `server/Sources/mobilerigd/main.swift` | README |
 | Build and verify commands, traps, invariants, the file map | `CLAUDE.md` | README |
 | A wire message, route, field, size limit or version rule | `docs/PROTOCOL.md`, in the same commit as the code | README |
-| Why, what was rejected, what supersedes what | `docs/PLAN.md` (dated, newest first) | README, CLAUDE.md |
+| Why, what was rejected, what supersedes what | `docs/PLAN.md` (by subject, what is next on top) | README, CLAUDE.md |
 | Reaching the rig, setup steps, macOS traps | `.claude/skills/rig-ops/SKILL.md` | README |
 | First-time setup as an AI assistant runs it | `.claude/skills/mobilerig-setup/SKILL.md` | README, beyond pointing to it |
 | How the Mac app looks | `.claude/skills/mobilerig-design-system/SKILL.md`; the reasons in `docs/PLAN.md` | README, CLAUDE.md beyond one line |
@@ -66,8 +66,9 @@ Find the change, then update only the homes it touches:
    (for example `defaultMaxMacs`). Wire: `server/Sources/Server/Wire.swift`,
    and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for pairing.
 3. Edit each home. If the wire changed, `docs/PROTOCOL.md` is part of the same commit.
-4. If a decision was made or reversed, add or amend a dated entry in `docs/PLAN.md` and mark
-   what it supersedes.
+4. If a decision was made or reversed, change its line in `docs/PLAN.md`, with the date and whose call it was. Replace what it
+   supersedes and move what lost to **Turned down**. How a thing was built goes in the commit, not the plan. Once checked on the rig, take its item off
+   **Next** and its list out of the acceptance section.
 5. If the architecture picture changed, update `docs/media/how-it-works.svg` and its alt text.
 6. Sweep: `grep -rn` each old name, flag or number across `README.md`, `docs/GUIDE.md`, `CLAUDE.md`,
    `SECURITY.md`, `CONTRIBUTING.md`, `docs/`, `.claude/skills/`. Nothing may say what the code no longer does.

@@ -56,8 +56,8 @@ checked yet.
 The app calls it **the rig**. The same app runs on it, sets it up and keeps watch over it.
 
 - **Emulators and simulators** open on your Mac, in the real device's body where Xcode or the Android
-  SDK has it, and Android foldables fold. Each has a log window you can search. Early: of the
-  simulators, only an iPhone 17e has been tried.
+  SDK has it, and Android foldables and the iPhone Duo fold. Each has a log window you can search. Early:
+  of the simulators, only the iPhone 17e, iPhone Air and iPhone Duo have been tried.
 - **Make and delete devices** from either Mac: pick a model and an Android or iOS version. An Android version that is
   missing is downloaded for you. Early: making one is not tried on a real rig yet. [How](docs/GUIDE.md#add-and-delete-devices)
 - **Builds** run there too, as a separate user ([below](#builds-and-ai-agents)).

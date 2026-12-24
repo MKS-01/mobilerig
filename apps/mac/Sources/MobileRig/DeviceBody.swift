@@ -31,7 +31,7 @@ struct DeviceBody: Equatable {
         self.isIOS = isIOS
         let shape = max(picture.width, picture.height) / min(picture.width, picture.height)
         // The iPhone Duo is short and wide while folded.
-        isPhone = shape > 1.7 || (name.contains("iPhone Duo") && shape > 1.4)
+        isPhone = shape > 1.7 || (name.contains("iPhone Duo") && shape > 1.44)
         let hasHomeButton = isPhone && name.contains(/iPhone (SE|[678])\b/)
         chin = hasHomeButton ? 0.2 : 0
         if !isPhone { // a tablet, or a foldable that is open
@@ -55,6 +55,9 @@ struct DeviceBody: Equatable {
     }
 
     var isLandscape: Bool { picture.width > picture.height }
+
+    /// Not the same as a wide picture: the open iPhone Duo is wide while upright.
+    var isOnItsSide: Bool { isLandscape != (isIOS && !isPhone && name.contains("iPhone Duo")) }
 
     /// The body when its screen's short side is this long.
     func size(shortSide: Double) -> CGSize {

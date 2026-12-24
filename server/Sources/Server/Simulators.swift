@@ -12,7 +12,11 @@ struct Simulator: Equatable {
     var os: String
     var state: Device.State
     var isTablet = false
+    var folds = false
 }
+
+/// The one iPhone with a hinge so far. simctl does not say which do.
+private func isFoldable(_ type: String) -> Bool { type.hasSuffix(".iPhone-Duo") }
 
 /// `simctl list devices -j`: usable iOS simulators, iPhones first. Watches and TVs are left out.
 func parseSimulators(_ data: Data) -> [Simulator]? {
@@ -37,7 +41,8 @@ func parseSimulators(_ data: Data) -> [Simulator]? {
             if used.contains(id) { id += "-\(udid.prefix(4).lowercased())" }
             used.insert(id)
             out.append(Simulator(udid: udid, id: id, name: name, os: "iOS \(version)", state: states[d["state"] as? String ?? ""] ?? .off,
-                    isTablet: (d["deviceTypeIdentifier"] as? String ?? name).contains("iPad")))
+                    isTablet: (d["deviceTypeIdentifier"] as? String ?? name).contains("iPad"),
+                    folds: isFoldable(d["deviceTypeIdentifier"] as? String ?? "")))
         }
     }
     return out.filter { !$0.isTablet } + out.filter(\.isTablet)
@@ -63,7 +68,7 @@ func parseSimulatorCatalog(_ data: Data) -> Catalog? {
                 out.models[at].systems.append(id)
             } else {
                 out.models.append(
-                    Model(id: model, name: name.cut(to: 64), platform: .ios, family: family == "iPad" ? .tablet : .phone, systems: [id],
+                    Model(id: model, name: name.cut(to: 64), platform: .ios, family: family == "iPad" ? .tablet : isFoldable(model) ? .foldable : .phone, systems: [id],
                         memBytes: lightBytes))
             }
         }
@@ -389,7 +394,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
     public func list() -> [Device] {
         simulators.map { s in
             Device(avd: s.id, name: s.name, platform: .ios, abi: "arm64", state: state(s), kind: .simulator, os: s.os,
-                tablet: s.isTablet ? true : nil)
+                postures: s.folds ? [.closed, .half, .open] : nil, tablet: s.isTablet ? true : nil)
         }
     }
 
@@ -550,7 +555,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             },
             touch: { link.touch(id: $0, x: $1, y: $2, pressed: $3) },
             key: { if let line = SimulatorInput.key($0) { link.send(line) } },
-            actions: SimulatorActions(udid: s.udid, simctl: simctl, environment: environment, link: link),
+            actions: SimulatorActions(udid: s.udid, folds: s.folds, simctl: simctl, environment: environment, link: link),
             close: {
                 link.close()
                 logs.end()?.signalGroup(SIGKILL)
@@ -638,6 +643,7 @@ private final class MirrorLink: @unchecked Sendable {
 
 private struct SimulatorActions: DeviceActions {
     let udid: String
+    let folds: Bool
     let simctl: String
     let environment: [String: String]
     let link: MirrorLink
@@ -647,7 +653,13 @@ private struct SimulatorActions: DeviceActions {
     func rotate(landscape: Bool) -> ActionResult {
         let to = landscape ? "landscape" : "portrait"
         link.send("r \(to)")
-        return .done("Turned to \(to). An app that supports only one way up stays as it is.")
+        return .done("Turned to \(to). An app that supports only one way up shows sideways.")
+    }
+
+    func posture(_ to: Posture) -> ActionResult {
+        guard folds else { return .fail("This device does not fold.") }
+        link.send("f \(to.rawValue)")
+        return .done([Posture.closed: "Folded.", .half: "Half-opened.", .open: "Unfolded."][to]!)
     }
 
     func openURL(_ url: String) -> ActionResult {

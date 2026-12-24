@@ -178,7 +178,8 @@ The rig's devices. `avd` is a device's id, an AVD name for an emulator, and matc
 device is `off` until a `boot`. `active` is the device most recently shown, where a new
 viewer starts, or `null`. Each viewer then picks its own over the stream (`select` below).
 A foldable also carries `postures`: the ones its hinge sensor defines, from `closed`,
-`half` and `open`. The field is absent on a device that does not fold.
+`half` and `open`. An iPhone Duo simulator carries all three. The field is absent on a device that
+does not fold.
 
 A real phone on a USB cable also appears here, with `kind: "usb"` (absent means an
 emulator) and an `avd` of `usb-` plus 8 hex digits, a hash of its serial: the serial
@@ -359,8 +360,9 @@ the rig's audit log (time, action, target, result).
 
 `mobilerigd` sends `log` batches every 100 ms and replays its last 500 lines to a viewer that
 connects. When the device rotates or folds, the picture changes shape and the stream restarts at
-the new size with a key frame. A viewer that sends `log`, `notice`, `device` or `drive` is
-closed with `1008`.
+the new size with a key frame. A simulator's picture turns after a `rotate` also when the app on
+screen stays upright, and then shows that app sideways. A viewer that sends `log`, `notice`, `device`
+or `drive` is closed with `1008`.
 
 An unknown `type`, an extra key, non-JSON, an oversized message or a binary one from the Mac closes
 the socket with code `1008` (policy violation). A control frame over 125 bytes closes it with `1002`.

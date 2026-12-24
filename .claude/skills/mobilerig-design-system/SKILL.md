@@ -20,7 +20,7 @@ not show at 18 pt). `docs/media/icon.png` is the README's copy, made from the bu
 Code in `apps/mac/Sources/MobileRig/`. Build to the boards under **Now** on the canvas and put your picture
 beside the board before saying it matches.
 
-**Before you propose a design**, read the canvas's **Archive** section and the "Turned down" notes in
+**Before you propose a design**, read the canvas's **Archive** section and the "Turned down" section of
 `docs/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
 board and move the round's boards to **Archive**, titled built or turned down. Delete none.
 

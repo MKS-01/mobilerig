@@ -178,11 +178,12 @@ struct DeviceTests {
         let json = """
             {"devices":{"x.iOS-27-0":[{"udid":"\(udid)","isAvailable":true,"name":"iPad mini","state":"Shutdown"},
             {"udid":"\(udid)","isAvailable":true,"name":"iPhone 17e","state":"Booted"},{"udid":"bad","isAvailable":true,"name":"x"}],
+            "x.iOS-27-1":[{"udid":"\(udid)","isAvailable":true,"name":"iPhone Duo","state":"Shutdown","deviceTypeIdentifier":"x.iPhone-Duo"}],
             "x.watchOS-12-0":[{"udid":"\(udid)","isAvailable":true,"name":"Watch"}]}}
             """
         let found = try #require(parseSimulators(Data(json.utf8)))
-        #expect(found.map(\.id) == ["ios-iphone-17e-27.0", "ios-ipad-mini-27.0"])
-        #expect(found[0].state == .running)
+        #expect(Set(found.map(\.id)) == ["ios-iphone-17e-27.0", "ios-iphone-duo-27.1", "ios-ipad-mini-27.0"] && found.last?.isTablet == true)
+        #expect(found.filter(\.folds).map(\.name) == ["iPhone Duo"] && found.filter { $0.state == .running }.map(\.name) == ["iPhone 17e"])
         // What can be made: iPhones and iPads for an iOS that is installed, twins that differ in memory last.
         let types = ["iPad Pro (M5) (16GB)", "iPad Pro (M5)", "Apple TV"].enumerated().map {
             #"{"identifier":"type.\#($0)","name":"\#($1)","productFamily":"\#($1.prefix(4) == "iPad" ? "iPad" : "Apple TV")"}"#
