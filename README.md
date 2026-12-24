@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/poster.png" alt="A drawing of two Macs joined by a cable. Your Mac shows two pages of the app's menu bar panel, side by side. Devices: what runs on the spare Mac, what is off and your own phones. Builds: a project being built, with its output. Your spare Mac shows its own panel, with the linked Mac, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices. It runs the emulators, so your Mac keeps its memory.">
+  <img src="docs/media/poster.png" width="792" alt="A drawing of two Macs joined by a cable. Your Mac shows the app's menu bar panel, with tabs for Devices, Builds and Rig. Devices is open: what runs on the spare Mac, what is off and your own phones. Your spare Mac shows its own panel, with the linked Mac, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices. It runs the devices and builds, so your Mac stays free.">
 </p>
 
 ## What it does

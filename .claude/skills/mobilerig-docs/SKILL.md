@@ -47,7 +47,7 @@ one-screen README cut too much). Long steps go in `docs/GUIDE.md`, linked from t
 7. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
 
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroCBlack` board at twice its size, with sample data: your Mac
-(two pages of the panel only: Devices, then Builds) joined to the spare Mac (its own panel). No phone
+(the panel on Devices, one panel only: the user dropped + and Builds, 2026-12-25) joined to the spare Mac (its own panel). No phone
 window on it (the user, 2026-12-25), nothing overlapping and no emulator or simulator windows. When a page changes,
 redraw the board and the picture together.
 
