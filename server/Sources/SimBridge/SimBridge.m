@@ -209,14 +209,19 @@ static void sendEvent(xpc_connection_t link, const char *type, xpc_object_t payl
 
 - (BOOL)setHinge:(double)degrees {
     if (_displays.count < 2) return NO;
+    // What Xcode's own fold slider sends; iOS's locationd turns it into the hinge's angle.
+    return [self control:@"hinge-slider-control" type:@"range" value:@(degrees)];
+}
+
+/// One of the controls Xcode has over a foldable's motion sensors.
+- (BOOL)control:(NSString *)source type:(NSString *)type value:(id)value {
     xpc_connection_t hinge = [self connectTo:@"vendordefined" ended:^{}];
     if (!hinge) return NO;
-    // What Xcode's own fold slider sends; iOS's locationd turns it into the hinge's angle.
     NSDictionary *slider = @{
         @"provider" : @"com.apple.Virtualization.VirtualMachines",
-        @"source" : @"hinge-slider-control",
-        @"type" : @"range",
-        @"value" : @(degrees),
+        @"source" : source,
+        @"type" : type,
+        @"value" : value,
     };
     NSData *data = CFBridgingRelease(IOCFSerialize((__bridge CFTypeRef)slider, kIOCFSerializeToBinary));
     if (!data) return NO;
@@ -226,7 +231,7 @@ static void sendEvent(xpc_connection_t link, const char *type, xpc_object_t payl
     xpc_dictionary_set_uint64(payload, "version", 0);
     xpc_dictionary_set_data(payload, "data", data.bytes, data.length);
     sendEvent(hinge, "IndigoVendorDefinedEvent", payload);
-    // The angle stays when the link goes; the link must outlive the event's way through iOS.
+    // What was set stays when the link goes; the link must outlive the event's way through iOS.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), _hidQueue, ^{ xpc_connection_cancel(hinge); });
     return YES;
 }
@@ -265,6 +270,11 @@ static void sendEvent(xpc_connection_t link, const char *type, xpc_object_t payl
 }
 
 - (BOOL)setDeviceOrientation:(uint32_t)orientation {
+    // A foldable takes its orientation from its motion sensors, and ignores the GSEvent below.
+    if (_displays.count > 1) {
+        NSString *name = orientation == 3 ? @"landscape-left" : orientation == 4 ? @"landscape-right" : @"portrait";
+        return [self control:@"orientation-picker-control" type:@"enum" value:name];
+    }
     // A GSEvent to SpringBoard's workspace port: what Simulator.app's Rotate menu sends.
     if (![_device respondsToSelector:@selector(lookup:error:)]) return NO;
     mach_port_t port = [_device lookup:@"PurpleWorkspacePort" error:nil];

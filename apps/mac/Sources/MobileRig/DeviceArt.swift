@@ -204,7 +204,8 @@ final class DeviceArt {
             pixels: CGSize(width: display.width, height: display.height))
     }
 
-    /// One drawing of the whole bezel when it is made for this screen, else its corners and stretched edges.
+    /// One drawing of the whole bezel when it is made for this screen, else its corners and stretched edges,
+    /// else that drawing scaled, if it has the same shape: the open iPhone Duo's has no real corners.
     private static func bezel(_ images: Chrome.Images, body: CGRect, pdf: (String) -> PDF?) -> ((CGContext) -> Void)? {
         if let whole = images.composite.flatMap(pdf), abs(whole.size.width - body.width) < 5, abs(whole.size.height - body.height) < 5 {
             return { whole.draw(in: body, $0) }
@@ -215,7 +216,12 @@ final class DeviceArt {
             // Apple's stand-in for a bezel it has not drawn is one picture in every place.
             tl.size != top.size,
             tl.size.width + tr.size.width < body.width, tl.size.height + bl.size.height < body.height
-        else { return nil }
+        else {
+            guard let whole = images.composite.flatMap(pdf),
+                abs(whole.size.width / whole.size.height - body.width / body.height) < 0.005
+            else { return nil }
+            return { whole.draw(in: body, $0) }
+        }
         return { context in
             func put(_ art: PDF, _ x: Double, _ y: Double, _ width: Double, _ height: Double) {
                 art.draw(in: CGRect(x: x, y: y, width: width, height: height), context)
