@@ -31,13 +31,17 @@ struct Phone {
         guard let negotiator = Negotiator.make(), let offer = Offer.narrowed(negotiator.offer) else {
             throw Failure(what: "This version of macOS writes a screen offer MobileRig does not know.")
         }
-        // As Apple's own receiver nests them.
-        var options = negotiator.options
-        options[DeviceMediaStream.kAVCMediaStreamOptionClientSessionID] = UUID().uuidString
+        // As Device Hub asks. The iPhone refuses a session ID sent as text (error 9005), and one not told which display
+        // often goes silent within seconds.
+        let options: [String: Any] = [
+            DeviceMediaStream.kAVCMediaStreamOptionClientSessionID: UUID(),
+            DeviceMediaStream.kVideoStreamDisplayMode: DeviceMediaStream.kVideoStreamDisplayModeByDisplayID,
+            DeviceMediaStream.kVideoStreamForDisplayID: 1,
+        ]
         let request = DeviceMediaStream.StartRequest(
             timeout: 20, type: .video, direction: .output, negotiatorOffer: offer,
             clientSupportedFeatures: MediaStreamSupportedFeatures.current.rawValue, receiverIP: mac, receiverPort: socket.port,
-            options: [DeviceMediaStream.kAVCMediaStreamInitOptions: CodableValue(options)].compactMapValues { $0 })
+            options: options.compactMapValues { CodableValue($0) })
         let answer = try await within(25, "The iPhone did not start its screen. Unlock it.") {
             try await device.startMediaStream(with: request)
         }

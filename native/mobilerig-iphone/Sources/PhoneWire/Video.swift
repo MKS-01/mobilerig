@@ -128,6 +128,8 @@ public struct Assembler {
     private mutating func unpack(_ payload: ArraySlice<UInt8>) {
         let (head, first) = (payload[payload.startIndex], payload.startIndex)
         switch head & 0x1F {
+        case 18: // Apple's own: the parameter sets as MP4 keeps them, once, before the first key picture
+            if let sets = Self.parameterSets(in: Array(payload)) { (sps, pps) = sets }
         case 1...23:
             add(payload)
         case 24: // STAP-A: several units, each after its size
@@ -151,6 +153,34 @@ public struct Assembler {
         default:
             damage()
         }
+    }
+
+    /// Four bytes, then an `avc1` entry (ISO/IEC 14496-12) with an `avcC` box (14496-15) in it. The first of each set.
+    private static func parameterSets(in bytes: [UInt8]) -> (sps: [UInt8], pps: [UInt8])? {
+        func box(_ at: Int, _ name: String, within end: Int) -> Int? {
+            guard at + 8 <= end, bytes[at + 4..<at + 8].elementsEqual(name.utf8) else { return nil }
+            let size = Int(bytes.word(at))
+            return size >= 8 && size <= end - at ? at + size : nil
+        }
+        // The entry's own fields take 86 bytes, and what is before the sets in `avcC` takes 5.
+        guard let entry = box(4, "avc1", within: bytes.count), let end = box(90, "avcC", within: entry) else { return nil }
+        var at = 90 + 8 + 5
+        func first(_ type: UInt8, countMask: UInt8) -> [UInt8]? {
+            guard at < end else { return nil }
+            let count = bytes[at] & countMask
+            at += 1
+            var found: [UInt8]?
+            for _ in 0..<count {
+                guard at + 2 <= end else { return nil }
+                let size = Int(bytes.half(at))
+                guard size > 0, at + 2 + size <= end, bytes[at + 2] & 0x1F == type else { return nil }
+                if found == nil { found = Array(bytes[at + 2..<at + 2 + size]) }
+                at += 2 + size
+            }
+            return found
+        }
+        guard let sps = first(7, countMask: 0x1F), let pps = first(8, countMask: 0xFF) else { return nil }
+        return (sps, pps)
     }
 
     private mutating func damage() {

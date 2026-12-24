@@ -11,8 +11,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)init NS_UNAVAILABLE;
 
 @property (readonly) NSData *offer;
-/// What the phone needs besides the offer.
-@property (readonly) NSDictionary<NSString *, id> *options;
 
 /// False for an answer that does not fit the offer. The numbers below are known once this is true.
 - (BOOL)accept:(NSData *)answer;

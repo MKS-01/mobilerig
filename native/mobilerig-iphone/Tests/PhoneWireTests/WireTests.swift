@@ -88,6 +88,26 @@ private func rtp(_ sequence: UInt16, _ timestamp: UInt8, _ payload: [UInt8], sou
     #expect(key2.first?.config == nil && bare.hasUnreadableKey)
 }
 
+/// As an iPhone 13 mini on iOS 27.3.1 sends them, but for the sets' own bytes.
+@Test func theParameterSetsComeInApplesOwnUnit() {
+    let sets: [UInt8] = [1, 0x64, 0, 0x33, 0xFF, 0xE1, 0, 2, 0x27, 1, 1, 0, 2, 0x28, 2]
+    let avcC = [0, 0, 0, UInt8(8 + sets.count)] + Array("avcC".utf8) + sets
+    let good = [0x92, 0xE6, 0xC0, 0xA3, 0, 0, 0, UInt8(86 + avcC.count)] + Array("avc1".utf8) + [UInt8](repeating: 0, count: 78) + avcC
+    func config(_ unit: [UInt8]) -> [UInt8]? {
+        var assembler = Assembler()
+        _ = assembler.push(Packet(rtp(1, 1, unit, last: false), of: session), at: 0)
+        return assembler.push(Packet(rtp(2, 1, [0x65, 1]), of: session), at: 0).first?.config
+    }
+    #expect(config(good) == [0, 0, 0, 1, 0x27, 1, 0, 0, 0, 1, 0x28, 2])
+    // Cut short anywhere, or a length that points past the end: not read, and no crash.
+    for end in 1..<good.count { #expect(config(Array(good[..<end])) == nil) }
+    for at in [7, 93, 105, 110] {
+        var bad = good
+        bad[at] = 0xFF
+        #expect(config(bad) == nil)
+    }
+}
+
 @Test func theReportCountsLossesPastTheSequencesWrap() throws {
     var feedback = Feedback(session)
     func due(_ now: Double, needsKey: Bool = false) -> [UInt8]? { feedback.due(at: now, needsKey: needsKey).map { [UInt8]($0) } }

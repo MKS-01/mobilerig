@@ -9,7 +9,6 @@
 - (nullable NSData *)offer;
 - (nullable NSData *)answer;
 - (BOOL)setAnswer:(NSData *)answer withError:(NSError **)error;
-- (nullable NSDictionary *)generateMediaStreamInitOptionsWithError:(NSError **)error;
 - (nullable id)generateMediaStreamConfigurationWithError:(NSError **)error;
 @end
 
@@ -24,7 +23,7 @@ static Class negotiatorClass(void) {
         Class type = NSClassFromString(@"AVCMediaStreamNegotiator");
         for (NSString *name in @[
                  @"initWithMode:options:error:", @"initWithOffer:options:error:", @"offer", @"answer", @"setAnswer:withError:",
-                 @"generateMediaStreamInitOptionsWithError:", @"generateMediaStreamConfigurationWithError:"
+                 @"generateMediaStreamConfigurationWithError:"
              ]) {
             if (![type instancesRespondToSelector:NSSelectorFromString(name)]) return;
         }
@@ -44,8 +43,7 @@ static Class negotiatorClass(void) {
     NSError *error;
     made->_apple = [(id<AppleNegotiator>)[type alloc] initWithMode:coreDeviceScreenSharing options:@{} error:&error];
     made->_offer = [made->_apple offer];
-    made->_options = [made->_apple generateMediaStreamInitOptionsWithError:&error];
-    return made->_offer && made->_options ? made : nil;
+    return made->_offer ? made : nil;
 }
 
 - (BOOL)accept:(NSData *)answer {

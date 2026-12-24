@@ -39,7 +39,10 @@ public struct DevicePreparedness {
 
 // MARK: The screen
 
+// Make one with the initialiser only: Apple's layout of the cases is not known here. One is listed because the
+// optimiser takes an enum with none for one that can't exist, and a release build then crashes.
 public enum CodableValue {
+  case string(Swift.String)
   public init?(_ value: Any)
 }
 
@@ -49,8 +52,10 @@ public struct MediaStreamSupportedFeatures {
 }
 
 public struct DeviceMediaStream {
-  public static var kAVCMediaStreamInitOptions: Swift.String { get }
   public static var kAVCMediaStreamOptionClientSessionID: Swift.String { get }
+  public static var kVideoStreamDisplayMode: Swift.String { get }
+  public static var kVideoStreamDisplayModeByDisplayID: Swift.String { get }
+  public static var kVideoStreamForDisplayID: Swift.String { get }
 
   public enum StreamType {
     case audio

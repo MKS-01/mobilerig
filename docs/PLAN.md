@@ -6,7 +6,8 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 ## 2026-12-24 · Our own iPhone stream code and Android phone program
 
 **Status:** both stages are written, on branch `own-phone-code`. Installed on both Macs on 2026-12-24, the first
-install under the new name, and the rig is set up. An Android phone works over Wi-Fi; **no iPhone has been tried yet**, and nothing is merged.
+install under the new name, and the rig is set up. An Android phone works over Wi-Fi. A real iPhone's
+picture works from the helper; its input and delay are still to be tried, and nothing is merged.
 
 The user wants our own code in place of other people's for the two real-phone paths.
 
@@ -69,14 +70,21 @@ Reacting to a single late answer was tried and dropped: it nearly halved the bit
 
 The rig's emulator over the cable: 76 ms median (p90 101, 30 touches, `make latency`).
 
+**On an iPhone 13 mini** (iOS 27.3.1, CoreDevice 651.13.5, over Wi-Fi), the first try of our own code gave no picture. Four faults, found
+from Device Hub's own requests in the Mac's log and from the packets:
+- The session ID must be a UUID, not text: error 9005, whose message blames a missing name.
+- The picture's format comes once, in an H.264 unit of type 18 that no standard defines: four bytes, then MP4's `avc1` box.
+- The request must name the display. Without it the phone went silent within seconds in 8 of 10 runs; with it, in none of 7.
+- Our interface for `CodableValue` listed no cases, so release builds crashed on a second option.
+
+Now: first picture after 0.7 s, about 20 a second on a still screen, 600 of 600 decoded in 30 s.
+
 **Checked on emulators:** picture, turning, two fingers, typing, Backspace on Android 15; two viewers, a dropped link, a killed
 viewer and bad messages on Android 17, which stayed at its lock screen, so turning and typing are not tried there; the Mac's and the rig server's own code against the Android 15 one.
 
 **Not checked on a real phone:**
-- **iPhone:** everything after the offer. The earlier code also acknowledged each picture and sent a rate report many times a
-  second, and named the display and the network in its request; ours does not. So look for smearing in fast scrolling, and
-  for a phone that sends its picture format apart from the pictures: the helper then says "can't be read" and names the packet
-  and H.264 unit types. No delay from before exists to compare with: measure it from `main`.
+- **iPhone:** input, fast scrolling (the earlier code acknowledged each picture and sent a rate report many times a second; ours
+  does not, so look for smearing) and the delay. None from before exists to compare with: measure it from `main`.
 - **Android:** a phone on the rig's USB, and its delay. Android 11 to 13 use an older
   call that no emulator image here covers.
 
