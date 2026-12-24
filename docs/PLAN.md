@@ -5,8 +5,8 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 
 ## 2026-12-24 · Our own iPhone stream code and Android phone program
 
-**Status:** both stages are written, on branch `own-phone-code`. Installed on both Macs on 2026-12-24, the first install under the new name; the rig is
-not set up in it yet. **No real phone has been tried yet**, and nothing is merged.
+**Status:** both stages are written, on branch `own-phone-code`. Installed on both Macs on 2026-12-24, the first
+install under the new name, and the rig is set up. An Android phone works over Wi-Fi; **no iPhone has been tried yet**, and nothing is merged.
 
 The user wants our own code in place of other people's for the two real-phone paths.
 
@@ -57,15 +57,27 @@ slowed on purpose, two 6 s runs each:
 
 Reacting to a single late answer was tried and dropped: it nearly halved the bit rate in the short stalls for nothing.
 
+**On the Galaxy S22 over Wi-Fi** (the user saw some lag), touch to changed frame, runs alternating, the app's window streaming too:
+- **Not the new code:** `scrcpy` 68 ms median (p90 147), ours 56 (p90 152), 14 touches each, and both froze for over 50 ms 14
+  times in 6 s of dragging. The Mac's own Wi-Fi stalled, about every 0.5 s; the phone's did not. When the user stopped
+  a video, the freezes went from 13 to 0. AirDrop's link (`awdl0`) was suspected and never tested: macOS turns it back on at once.
+- **Fixed: one touch in six took 100 ms longer.** The phone draws 120 pictures a second and we take 60, so a change close behind
+  another was skipped until the still screen was sent again, 100 ms later. It is now sent again after 20 ms: p90 157 to 81 ms,
+  median 53 both (18 touches each).
+- **Tried and dropped:** 120 pictures a second (about 100 arrive, each some 10 ms older); a message every 50 ms to keep
+  the Wi-Fi awake (no change).
+
+The rig's emulator over the cable: 76 ms median (p90 101, 30 touches, `make latency`).
+
 **Checked on emulators:** picture, turning, two fingers, typing, Backspace on Android 15; two viewers, a dropped link, a killed
 viewer and bad messages on Android 17, which stayed at its lock screen, so turning and typing are not tried there; the Mac's and the rig server's own code against the Android 15 one.
 
-**Not checked: any real phone.**
+**Not checked on a real phone:**
 - **iPhone:** everything after the offer. The earlier code also acknowledged each picture and sent a rate report many times a
   second, and named the display and the network in its request; ours does not. So look for smearing in fast scrolling, and
   for a phone that sends its picture format apart from the pictures: the helper then says "can't be read" and names the packet
   and H.264 unit types. No delay from before exists to compare with: measure it from `main`.
-- **Android:** a Galaxy phone over Wi-Fi and on the rig's USB, with the delay before and after. Android 11 to 13 use an older
+- **Android:** a phone on the rig's USB, and its delay. Android 11 to 13 use an older
   call that no emulator image here covers.
 
 **Later:** a wireless protocol of our own, once this is settled (the user's call).

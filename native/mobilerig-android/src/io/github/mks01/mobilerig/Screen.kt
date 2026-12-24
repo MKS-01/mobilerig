@@ -112,8 +112,9 @@ internal class Screen(private val out: OutputStream, private val pace: Pace) {
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, FPS.toFloat())
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
-            // A still screen sends its last picture again, sharper.
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
+            // A still screen sends its last picture again, sharper. Soon, since on a 120 Hz screen a change can come too
+            // close behind another and be skipped: this is then what shows it.
+            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 20_000)
             // One picture in, one out, and ahead of other work.
             setInteger(MediaFormat.KEY_LATENCY, 1)
             setInteger(MediaFormat.KEY_PRIORITY, 0)
