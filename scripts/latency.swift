@@ -25,7 +25,7 @@ func fail(_ why: String) -> Never {
     exit(1)
 }
 
-// MARK: The link, as apps/mac/Sources/LabStream/RigLink.swift makes it
+// MARK: The link, as apps/mac/Sources/MobileRigStream/RigLink.swift makes it
 
 let home = URL.homeDirectory.appending(path: ".mobilerig")
 func pem(_ path: String) -> String {
@@ -158,7 +158,7 @@ struct Frame: Sendable { let at: ContinuousClock.Instant; let bytes: Int; let pa
 let tap = (x: 0.5, y: 0.45)
 let side = 32
 
-/// The same decoding as apps/mac/Sources/LabStream, cut to what a measurement needs.
+/// The same decoding as apps/mac/Sources/MobileRigStream, cut to what a measurement needs.
 final class Decoder {
     private var format: CMVideoFormatDescription?
     private var session: VTDecompressionSession?

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import LabAgent
+@testable import MobileRigAgent
 
 private let phone = "iphone-0a1b2c3d"
 

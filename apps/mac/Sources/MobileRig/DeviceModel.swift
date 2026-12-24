@@ -1,6 +1,6 @@
 import AVFoundation
-import LabPhone
-import LabStream
+import MobileRigPhone
+import MobileRigStream
 import Observation
 import UniformTypeIdentifiers
 

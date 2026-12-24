@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import LabStream
+import MobileRigStream
 import Synchronization
 import VideoToolbox
 

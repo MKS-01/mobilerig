@@ -1,5 +1,5 @@
-import LabSetup
-import LabStream
+import MobileRigSetup
+import MobileRigStream
 import Observation
 import SwiftUI
 import UserNotifications

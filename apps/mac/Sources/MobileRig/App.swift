@@ -1,6 +1,6 @@
-import LabPhone
-import LabSetup
-import LabStream
+import MobileRigPhone
+import MobileRigSetup
+import MobileRigStream
 import SwiftUI
 
 @main

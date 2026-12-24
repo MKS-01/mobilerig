@@ -1,5 +1,5 @@
 import AppKit
-import LabSetup
+import MobileRigSetup
 import ServiceManagement
 import SwiftUI
 

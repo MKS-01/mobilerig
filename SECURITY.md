@@ -2,7 +2,7 @@
 
 ## Report a flaw
 
-Use [private vulnerability reporting](https://github.com/MKS-01/mac-mobile-lab/security/advisories/new).
+Use [private vulnerability reporting](https://github.com/MKS-01/mobilerig/security/advisories/new).
 Please don't open a public issue or pull request for a security problem.
 
 Say what you did, what happened and which commit you were on. Leave out personal details from logs:

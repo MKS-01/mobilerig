@@ -1,6 +1,6 @@
 import AppKit
-import LabAgent
-import LabStream
+import MobileRigAgent
+import MobileRigStream
 import Observation
 import UniformTypeIdentifiers
 

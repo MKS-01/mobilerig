@@ -3,7 +3,7 @@ import Network
 import Synchronization
 import Testing
 
-@testable import LabSetup
+@testable import MobileRigSetup
 
 /// Both sides of pairing, against each other.
 @Suite(.timeLimit(.minutes(1)))

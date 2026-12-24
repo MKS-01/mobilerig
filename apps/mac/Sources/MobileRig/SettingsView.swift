@@ -1,6 +1,6 @@
 import AppKit
-import LabSetup
-import LabStream
+import MobileRigSetup
+import MobileRigStream
 import SwiftUI
 
 /// The same page on both Macs: the Macs drawn with their names, then what this one can do.

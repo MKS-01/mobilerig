@@ -1,4 +1,4 @@
-import LabSetup
+import MobileRigSetup
 import Observation
 import SwiftUI
 

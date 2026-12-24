@@ -1,5 +1,5 @@
 import AVFoundation
-import LabStream
+import MobileRigStream
 import SwiftUI
 
 /// The device's picture, and the mouse and keyboard over it.

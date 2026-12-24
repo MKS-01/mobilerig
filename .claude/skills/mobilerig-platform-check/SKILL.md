@@ -33,13 +33,13 @@ The check sees this Mac only. The rig has its own Xcode and SDK: compare them
 | --- | --- | --- | --- | --- |
 | Xcode | CoreDevice's stream, HID and usage calls (private) | `native/mobilerig-iphone/Interfaces`, `Sources/mobilerig-iphone` | link error in `make app`; "CoreDevice gave error N" | match the interface to `dyld_info -exports` of CoreDevice; a version gate in `Package.swift` |
 | Xcode | SimulatorKit and CoreSimulator (private) | `server/Sources/SimBridge` | "this Xcode's … is not one mobilerigd knows"; no simulator picture or touch | find the new class or symbol with `dyld_info -exports` |
-| Xcode | `devicectl`'s JSON; it already marks three of the groups we read as deprecated, for `properties` | `apps/mac/Sources/LabPhone/IPhone.swift`, `Sources/mobilerig-iphone/Devicectl.swift` | empty iPhone list; "There is no tunnel to the iPhone" | read the new keys and keep the old as a fallback, both files together |
+| Xcode | `devicectl`'s JSON; it already marks three of the groups we read as deprecated, for `properties` | `apps/mac/Sources/MobileRigPhone/IPhone.swift`, `Sources/mobilerig-iphone/Devicectl.swift` | empty iPhone list; "There is no tunnel to the iPhone" | read the new keys and keep the old as a fallback, both files together |
 | iOS | The screen offer and RTCP the phone accepts | `native/mobilerig-iphone/Sources/PhoneWire` | "no picture", smearing, stream stops after ~20 s | compare with the two projects in `NOTICE`; a `WireTests` case for the change |
 | Xcode | Device bodies (`chrome.json`, simulator profiles) | `apps/mac/Sources/MobileRig/DeviceArt.swift` | a plain body where a real one was | follow the new file layout |
 | Android emulator | gRPC calls and start flags | `server/Sources/Server/Emulator.swift`, `Android.swift` | emulator boots with no picture or input | the SDK's own `emulator_controller.proto` |
-| Android OS | scrcpy's server on the phone | `server/Sources/Server/Phones.swift`, `LabSetup/RigSetup.swift`, both wire parsers | phone listed, no picture | move both pins and the SHA-256 together, after reading its release notes |
-| Platform tools | `adb pair`, `adb mdns` | `apps/mac/Sources/LabPhone` | QR pairing never finishes | read the platform-tools release notes |
-| Google's repository | licence XML, system image name | `LabSetup/AndroidTerms.swift`, `RigSetup.swift` | rig setup fails at terms or image | the newer file or image name |
+| Android OS | scrcpy's server on the phone | `server/Sources/Server/Phones.swift`, `MobileRigSetup/RigSetup.swift`, both wire parsers | phone listed, no picture | move both pins and the SHA-256 together, after reading its release notes |
+| Platform tools | `adb pair`, `adb mdns` | `apps/mac/Sources/MobileRigPhone` | QR pairing never finishes | read the platform-tools release notes |
+| Google's repository | licence XML, system image name | `MobileRigSetup/AndroidTerms.swift`, `RigSetup.swift` | rig setup fails at terms or image | the newer file or image name |
 
 Release notes: [Xcode](https://developer.apple.com/documentation/xcode-release-notes),
 [emulator](https://developer.android.com/studio/releases/emulator),

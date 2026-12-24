@@ -1,7 +1,7 @@
 # MobileRig wire protocol
 
 The contract between a Mac (the MobileRig app) and `mobilerigd` (the rig). Source of truth:
-`server/Sources/Server/Wire.swift`, and `apps/mac/Sources/LabSetup/PairMessages.swift` for
+`server/Sources/Server/Wire.swift`, and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for
 [pairing](#pairing). Within a protocol version every change is additive-only.
 
 **Version 1.**
@@ -127,7 +127,7 @@ Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, w
   `x-mobilerig-computer` headers and the pairing labels. Nothing bridges old and new, so update both
   Macs together and pair them again.
 - `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Wire.swift`, or as the pairing
-  messages in `apps/mac/Sources/LabSetup/PairMessages.swift`.
+  messages in `apps/mac/Sources/MobileRigSetup/PairMessages.swift`.
 
 ## Limits
 

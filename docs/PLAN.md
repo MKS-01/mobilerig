@@ -8,16 +8,17 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 - **The project is MobileRig** (the user's call, and their name for it). It drops "Mac", which is Apple's
   trademark, and keeps "rig", the word the app already uses for the spare Mac. Supersedes the 2026-12-20 name.
 - **Everything is renamed**: the app and its bundle ID, `mobilerigd`, `mobilerig-iphone`, `mobilerig.toml`,
-  `~/.mobilerig`, the `_mobilerig` user and `/var/mobilerig`, and the project skills. Entries below keep the
-  old names, as history. The `Lab…` modules stay: as `Rig…`, `LabPhone` would read as the spare Mac's phones,
-  and it is this Mac's own.
+  `~/.mobilerig`, the `_mobilerig` user and `/var/mobilerig`, the project skills, and the Mac app's modules
+  (`Lab…` is now `MobileRig…`, not `Rig…`, which would read as the spare Mac's). The canvas page is renamed too;
+  its link keeps the old anchor. Entries below keep the old names, as history.
 - **The wire names changed inside protocol 1**, a second exception before any release (`PROTOCOL.md`).
 - **No compatibility code.** The rig is set up afresh; the steps are in the `rig-ops` skill.
 - **Screened, not a legal or trademark search:** nothing by the name in the Mac or iOS App Store or in
   Homebrew, two tiny GitHub repos, `mobilerig.app` and `.dev` unregistered, `.com` taken.
 - Turned down: Bench, Patchbay, Outboard, MacRig, Handful.
-- **Not done:** the GitHub repo and local folder keep the old name, as do the canvas page and the landing
-  page. Nothing is installed on either Mac.
+- **Not done:** the local folder keeps the old name. README and SECURITY link to `MKS-01/mobilerig`, which
+  works once the GitHub repo is renamed. The landing page is renamed in mksbrew, not deployed. Nothing is
+  installed on either Mac.
 
 ## 2026-12-24 · Delay to an Android phone over Wi-Fi
 

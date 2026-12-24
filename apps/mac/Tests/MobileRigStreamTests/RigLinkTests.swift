@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import LabStream
+@testable import MobileRigStream
 
 /// The real mobilerigd on loopback, with throwaway identities: both ends of the link as they ship.
 @Suite(.serialized, .timeLimit(.minutes(1)))
@@ -48,7 +48,7 @@ final class RigLinkTests {
         #expect(throws: RigLink.Problem.self) { try RigLink.check(version: 2, of: "rig-alpha") }
         // Loopback is no Thunderbolt Bridge.
         let reach = try await paired.reach()
-        // An mobilerigd run from source has no build stamp.
+        // A mobilerigd run from source has no build stamp.
         #expect(!reach.isThunderbolt && reach.server == "0.0.0-dev")
         // An upload goes over the same pinned link, and the rig's refusal comes back in words.
         let apk = home.appending(path: "a.apk")

@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import LabSetup
+import MobileRigSetup
 
 /// Pairs an Android phone with this Mac over Wi-Fi: the phone scans `code` under Developer options ›
 /// Wireless debugging. The pairing itself is adb's; this finds the phone and hands adb the password.

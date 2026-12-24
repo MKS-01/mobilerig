@@ -1,10 +1,10 @@
 import AVFoundation
 import Foundation
-import LabStream
+import MobileRigStream
 import Network
 import Testing
 
-@testable import LabPhone
+@testable import MobileRigPhone
 
 /// A 64×128 grey picture from x264: SPS and PPS, then one key frame.
 private let config = [UInt8](Data(base64Encoded: "AAAAAWdCwArZBBGwEQAAAwABAAADADIPEiZIAAAAAWjLg8sg")!)

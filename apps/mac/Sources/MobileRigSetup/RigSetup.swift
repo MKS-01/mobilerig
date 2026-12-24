@@ -43,7 +43,7 @@ public struct RigSetup: Sendable {
         return (try? await Shell.script(line).ok) ?? false
     }
 
-    /// An earlier version's service started another program: only the root script can change that.
+    /// Only the root script can write the service: a missing or different one needs it again.
     private static var serviceStartsServer: String {
         "grep -qF \(Shell.quoted("<string>\(server)</string>")) /Library/LaunchDaemons/\(service).plist"
     }
@@ -255,7 +255,7 @@ public struct RigSetup: Sendable {
             throw Shell.Failure("This copy of the app has no mobilerigd. Build it again with make app.")
         }
         guard await holds(Self.serviceStartsServer) else {
-            throw Shell.Failure("The rig still starts its old server. Allow the setup step again, with the password.")
+            throw Shell.Failure("The rig's service doesn't start this server. Allow the setup step again, with the password.")
         }
         let (from, to) = (Shell.quoted(parts.path), Shell.quoted(Self.shared))
         // The same copy again, as when a second Mac pairs, must not cut off the first one's stream.
@@ -265,11 +265,10 @@ public struct RigSetup: Sendable {
         _ = try? await Shell.script("\(RigTrust.asMobileRig) pkill -f \(Shell.quoted(Self.server))")
     }
 
-    /// Written beside its place and moved in, so the rig never starts half a server. An earlier
-    /// version's two files go with it.
+    /// Written beside its place and moved in, so the rig never starts half a server.
     static func copyLine(from: String, to: String) -> String {
         let (from, to) = (Shell.quoted(from), Shell.quoted(to))
-        return "cp \(from)/mobilerigd \(to)/.mobilerigd && chmod 755 \(to)/.mobilerigd && mv \(to)/.mobilerigd \(to)/mobilerigd && rm -f \(to)/mobilerigd.js \(to)/mobilerig-helper"
+        return "cp \(from)/mobilerigd \(to)/.mobilerigd && chmod 755 \(to)/.mobilerigd && mv \(to)/.mobilerigd \(to)/mobilerigd"
     }
 
     /// The server starts once a Mac's certificate is there, which that Mac brings when it hears this far.

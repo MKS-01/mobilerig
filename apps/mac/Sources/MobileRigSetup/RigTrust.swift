@@ -1,5 +1,5 @@
 import Foundation
-import LabStream
+import MobileRigStream
 
 /// What this Mac keeps about a rig: who it is over SSH, and then the certificates that every later
 /// connection is checked against. The files are under `~/.mobilerig`.

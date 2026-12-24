@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import LabSetup
+import MobileRigSetup
 import Network
 import Synchronization
 

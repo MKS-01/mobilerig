@@ -1,4 +1,4 @@
-import LabStream
+import MobileRigStream
 import SwiftUI
 import UniformTypeIdentifiers
 

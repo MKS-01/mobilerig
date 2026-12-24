@@ -6,16 +6,17 @@ simulator and build machine, driven live from a native app on the main Mac
 canvas (the app as it is now, older designs archived below) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **pre-alpha.** The GitHub repo and the local folder are still `mac-mobile-lab`.
+Status: **pre-alpha.** The GitHub repo and the local folder are still `mac-mobile-lab`;
+README and SECURITY already link to `MKS-01/mobilerig`.
 The Mac app sets up both Macs and is the only client: the command-line tool and the browser viewer were removed
 on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps; what is next is at the top of `docs/PLAN.md`.
 
 ## Machines
 
-| Role | Machine                   | Runs                                                        |
-| ---- | ------------------------- | ----------------------------------------------------------- |
-| Mac  | The Mac you work on       | The Mac app, the user's dev server (Metro etc.)             |
-| Rig  | A spare Apple silicon Mac | `mobilerigd`, emulators, simulators, builds, and the app's panel  |
+| Role | Machine                   | Runs                                                             |
+| ---- | ------------------------- | ---------------------------------------------------------------- |
+| Mac  | The Mac you work on       | The Mac app, the user's dev server (Metro etc.)                  |
+| Rig  | A spare Apple silicon Mac | `mobilerigd`, emulators, simulators, builds, and the app's panel |
 
 - Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet, or
   tune for Wi-Fi. The app pairs over Thunderbolt only (pairing over the local network was dropped on
@@ -32,39 +33,39 @@ on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the
 One stack: Swift. No outside packages, no JavaScript.
 
 ```
-server/                   mobilerigd, the rig's server: one Swift package
-  Sources/mobilerigd/           the entry point: flags, and `mobilerigd sim <udid>`
-  Sources/Server/         Daemon (routes, stream, idle, pause), HTTP and WebSocket, TLS pinning, the wire
-                          contract (Wire.swift), the device port (Devices.swift), Android emulators (their
-                          gRPC, encoded in-process), USB phones (scrcpy; Phones.swift holds the pinned
-                          version and SHA-256), iOS simulators (simctl, and the mirror child), builds and
-                          the mobilerig.toml reader, the audit log, the rig's memory and hardware
-  Sources/SimBridge/      Objective-C over the private simulator APIs
-  Sources/CCurl/          the one gRPC call, over macOS's libcurl
-  Tests/ServerTests/      refusals in RefusalTests.swift
-apps/mac/                 the Mac app: Swift package, macOS 26 or later
-  Sources/LabStream/      the pinned link to mobilerigd, stream client, VideoToolbox decode, input mapping
-  Sources/LabPhone/       phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
-                          screen and input (scrcpy, the server file and version the rig pins). A real iPhone:
-                          devicectl for the list and installs, mobilerig-iphone for the screen
-  Sources/LabAgent/       the way in for an AI agent: the MCP messages, the tools' checks and the socket
-  Sources/LabSetup/       the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
-                          steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
-  Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it and mobilerigd to the .app
-  Sources/MobileRig/   the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
-                          from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
-native/mobilerig-iphone/        Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
-                          with our interfaces for it in Interfaces/ and the testable wire code in PhoneWire
-design/app-icon/          the app icon (Icon Composer) and the menu bar icon
-samples/nitro-sample/     NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
-scripts/                  check-private.sh, latency.swift
-docs/                     GUIDE.md (how to use it), PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (pictures)
-.claude/skills/           project skills (below)
+server/                     mobilerigd, the rig's server: one Swift package
+  Sources/mobilerigd/       the entry point: flags, and `mobilerigd sim <udid>`
+  Sources/Server/           Daemon (routes, stream, idle, pause), HTTP and WebSocket, TLS pinning, the wire
+                            contract (Wire.swift), the device port (Devices.swift), Android emulators (their
+                            gRPC, encoded in-process), USB phones (scrcpy; Phones.swift holds the pinned
+                            version and SHA-256), iOS simulators (simctl, and the mirror child), builds and
+                            the mobilerig.toml reader, the audit log, the rig's memory and hardware
+  Sources/SimBridge/        Objective-C over the private simulator APIs
+  Sources/CCurl/            the one gRPC call, over macOS's libcurl
+  Tests/ServerTests/        refusals in RefusalTests.swift
+apps/mac/                   the Mac app: Swift package, macOS 26 or later
+  Sources/MobileRigStream/  the pinned link to mobilerigd, stream client, VideoToolbox decode, input mapping
+  Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
+                            screen and input (scrcpy, the server file and version the rig pins). A real iPhone:
+                            devicectl for the list and installs, mobilerig-iphone for the screen
+  Sources/MobileRigAgent/   the way in for an AI agent: the MCP messages, the tools' checks and the socket
+  Sources/MobileRigSetup/   the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
+                            steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
+  Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it and mobilerigd to the .app
+  Sources/MobileRig/        the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
+                            from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
+native/mobilerig-iphone/    Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
+                            with our interfaces for it in Interfaces/ and the testable wire code in PhoneWire
+design/app-icon/            the app icon (Icon Composer) and the menu bar icon
+samples/nitro-sample/       NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
+scripts/                    check-private.sh, latency.swift
+docs/                       GUIDE.md (how to use it), PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (pictures)
+.claude/skills/             project skills (below)
 ```
 
 The server is one library and a thin `mobilerigd` executable; nothing in it imports the app. Tests live next to
 their code (`server/Tests/`, `apps/mac/Tests/`); the server's refusal tests are in
-`server/Tests/ServerTests/RefusalTests.swift`, and pairing's in `apps/mac/Tests/LabSetupTests/`.
+`server/Tests/ServerTests/RefusalTests.swift`, and pairing's in `apps/mac/Tests/MobileRigSetupTests/`.
 The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the rules below.
 
 ## Rules
@@ -78,7 +79,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - **No shared bottleneck.** No thread, queue or lock on one device's video path is shared with another
   device's, and a slow `simctl` or `adb` holds up no other request (the order of locks is in `Daemon.swift`).
 - **The wire contract is additive-only** within a protocol version. Every change to
-  `server/Sources/Server/Wire.swift`, or to the pairing messages (`apps/mac/Sources/LabSetup/PairMessages.swift`),
+  `server/Sources/Server/Wire.swift`, or to the pairing messages (`apps/mac/Sources/MobileRigSetup/PairMessages.swift`),
   updates `docs/PROTOCOL.md` in the same commit.
 - **Latency is a feature.** A change to the stream path reports glass-to-glass latency
   before and after, measured, not estimated. No buffering added "to be safe".

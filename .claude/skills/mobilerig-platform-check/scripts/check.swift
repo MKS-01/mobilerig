@@ -167,7 +167,7 @@ func android() {
         check("adb commands", ["pair", "mdns"].filter { first(adb, "^\\s*(\($0))\\b") == nil }, "pair and mdns are there")
     }
 
-    let app = first(read("\(repo)/apps/mac/Sources/LabSetup/RigSetup.swift"), #"static let scrcpy = "([^"]+)""#)
+    let app = first(read("\(repo)/apps/mac/Sources/MobileRigSetup/RigSetup.swift"), #"static let scrcpy = "([^"]+)""#)
     let server = first(read("\(repo)/server/Sources/Server/Phones.swift"), #"let scrcpyVersion = "([^"]+)""#)
     let same = app != nil && app == server
     report("scrcpy pin", same ? "ok" : "broken", same ? app! : "the app has \(app ?? "none"), the rig \(server ?? "none")")
@@ -191,7 +191,7 @@ func online() async {
         report("scrcpy releases", "skipped", "GitHub did not answer")
     }
 
-    let terms = read("\(repo)/apps/mac/Sources/LabSetup/AndroidTerms.swift")
+    let terms = read("\(repo)/apps/mac/Sources/MobileRigSetup/AndroidTerms.swift")
     var gone: [String] = []
     for part in terms.split(separator: "\"") where part.hasPrefix("https:") && part.hasSuffix(".xml") {
         if await fetch(String(part), method: "HEAD")?.ok != true { gone.append(String(part.split(separator: "/").last!)) }

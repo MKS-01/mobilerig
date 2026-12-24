@@ -64,7 +64,7 @@ Find the change, then update only the homes it touches:
 2. Re-derive, don't recall. The app's wording: its views in `apps/mac/Sources`.
    Daemon flags: `server/Sources/mobilerigd/main.swift`. Defaults and limits: the constant in code
    (for example `defaultMaxMacs`). Wire: `server/Sources/Server/Wire.swift`,
-   and `apps/mac/Sources/LabSetup/PairMessages.swift` for pairing.
+   and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for pairing.
 3. Edit each home. If the wire changed, `docs/PROTOCOL.md` is part of the same commit.
 4. If a decision was made or reversed, add or amend a dated entry in `docs/PLAN.md` and mark
    what it supersedes.

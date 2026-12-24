@@ -1,5 +1,5 @@
 import AVFoundation
-import LabStream
+import MobileRigStream
 import SwiftUI
 
 struct DeviceWindow: View {

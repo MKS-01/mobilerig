@@ -1,5 +1,5 @@
 import Foundation
-import LabStream
+import MobileRigStream
 import Observation
 
 /// The last lines a device logged, and which of them to show.

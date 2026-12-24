@@ -315,7 +315,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         let addedKeyboard = withKeyboard(config(home, avd)).map {
             (try? $0.write(toFile: configPath(home, avd), atomically: true, encoding: .utf8)) != nil
         } ?? false
-        // A group of its own and nothing of ours open: the emulator outlives an mobilerigd restart.
+        // A group of its own and nothing of ours open: the emulator outlives a mobilerigd restart.
         guard let child = try? Child(["\(sdk)/emulator/emulator"] + arguments, env: env) else {
             release(avd)
             return .fail("The rig could not start its emulator. Press Check every step again on the rig.")

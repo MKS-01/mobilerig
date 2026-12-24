@@ -1,6 +1,6 @@
 import Foundation
-import LabSetup
-import LabStream
+import MobileRigSetup
+import MobileRigStream
 import Synchronization
 
 /// The phone's log from now on, read by this Mac's adb.

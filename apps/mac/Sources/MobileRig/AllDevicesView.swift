@@ -1,5 +1,5 @@
-import LabSetup
-import LabStream
+import MobileRigSetup
+import MobileRigStream
 import SwiftUI
 
 /// Everything on the rig in a normal window: its devices, projects and state, by the list at the side.

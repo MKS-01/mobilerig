@@ -7,21 +7,21 @@ let package = Package(
     platforms: [.macOS(.v26)],
     targets: [
         // The pinned link to the rig and the stream path: socket, H.264 decoding, input. No windows in here.
-        .target(name: "LabStream"),
+        .target(name: "MobileRigStream"),
         // The first run on both Macs: pairing, and turning a Mac into a rig. No windows in here either.
-        .target(name: "LabSetup", dependencies: ["LabStream"]),
+        .target(name: "MobileRigSetup", dependencies: ["MobileRigStream"]),
         // An Android phone over Wi-Fi, straight to this Mac: pairing, screen and input. No windows in here.
-        .target(name: "LabPhone", dependencies: ["LabSetup", "LabStream"]),
+        .target(name: "MobileRigPhone", dependencies: ["MobileRigSetup", "MobileRigStream"]),
         // The way in for an AI agent: its protocol, its checks and its socket. No phones in here.
-        .target(name: "LabAgent"),
+        .target(name: "MobileRigAgent"),
         .executableTarget(
             name: "MobileRig",
-            dependencies: ["LabAgent", "LabPhone", "LabSetup", "LabStream"],
+            dependencies: ["MobileRigAgent", "MobileRigPhone", "MobileRigSetup", "MobileRigStream"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
-        .testTarget(name: "LabAgentTests", dependencies: ["LabAgent"]),
-        .testTarget(name: "LabStreamTests", dependencies: ["LabStream"]),
-        .testTarget(name: "LabSetupTests", dependencies: ["LabSetup"]),
-        .testTarget(name: "LabPhoneTests", dependencies: ["LabPhone"]),
+        .testTarget(name: "MobileRigAgentTests", dependencies: ["MobileRigAgent"]),
+        .testTarget(name: "MobileRigStreamTests", dependencies: ["MobileRigStream"]),
+        .testTarget(name: "MobileRigSetupTests", dependencies: ["MobileRigSetup"]),
+        .testTarget(name: "MobileRigPhoneTests", dependencies: ["MobileRigPhone"]),
     ]
 )

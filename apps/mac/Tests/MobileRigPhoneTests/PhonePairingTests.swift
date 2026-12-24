@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import LabPhone
+@testable import MobileRigPhone
 
 /// Against a stand-in `adb`, which writes down what it was given.
 @Suite(.timeLimit(.minutes(1)))

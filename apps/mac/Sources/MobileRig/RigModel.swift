@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
-import LabSetup
-import LabStream
+import MobileRigSetup
+import MobileRigStream
 import Observation
 
 /// The rig and its devices, as the menu bar panel and the windows show them.

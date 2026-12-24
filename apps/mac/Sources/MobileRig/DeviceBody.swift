@@ -1,4 +1,4 @@
-import LabStream
+import MobileRigStream
 import SwiftUI
 
 /// The hardware around the screen: the real device's art when this Mac has it, else a body drawn for

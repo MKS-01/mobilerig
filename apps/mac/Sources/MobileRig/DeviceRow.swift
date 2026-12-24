@@ -1,4 +1,4 @@
-import LabStream
+import MobileRigStream
 import SwiftUI
 
 /// One device with what can be done to it now, in the panel and in All devices.

@@ -1,5 +1,5 @@
 import AppKit
-import LabStream
+import MobileRigStream
 import SwiftUI
 
 /// One device's log, in a window of its own: the device's window stays only the device.

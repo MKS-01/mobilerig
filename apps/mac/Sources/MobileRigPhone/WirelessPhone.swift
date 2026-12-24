@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import LabSetup
+import MobileRigSetup
 
 /// A phone this Mac reaches over Wi-Fi.
 public struct WirelessPhone: Sendable, Equatable, Identifiable {

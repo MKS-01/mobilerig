@@ -1,5 +1,5 @@
 import AppKit
-import LabSetup
+import MobileRigSetup
 import SwiftUI
 
 /// The two ways to hand a prompt to the person's own agent, as menu items or an alert's buttons.

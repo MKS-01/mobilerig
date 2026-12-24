@@ -1,5 +1,5 @@
-import LabSetup
-import LabStream
+import MobileRigSetup
+import MobileRigStream
 import SwiftUI
 
 /// One project on the rig: build it, read the output, put the result on a device.

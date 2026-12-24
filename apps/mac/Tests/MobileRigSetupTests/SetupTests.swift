@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import LabSetup
+@testable import MobileRigSetup
 
 /// What the first run writes and reads, in a throwaway home.
 final class SetupTests {

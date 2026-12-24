@@ -48,12 +48,16 @@ The new app knows nothing of the old install: different user, service, folders, 
 fresh setup, not an update (`mobilerig-app-update` can't do it). Emulators and the data in them,
 simulators, the Android SDK and build records start over.
 
-1. **With the old app still installed**, press **Reset…** in it. That takes the Macs' keys and pairing off
-   the rig, so the old server has no one to let in. The new app's Reset can't remove the old keys.
-2. On the rig, before the new setup: stop the old service and keep what can't be made again. A phone on
-   the rig's USB trusts `_mml`'s adb key, and its screen can't be used to accept a new one.
+1. **On the rig, with the old app still installed**, press **Reset…**. That takes every paired Mac's key off the
+   rig (Reset on another Mac removes only that one), so the old server has no one to let in. The new app's Reset
+   can't remove the old keys.
+2. On the rig, before the new setup: stop the old service for good, stop what it leaves running (its adb server
+   holds port 5037), and keep what can't be made again. A phone on the rig's USB trusts `_mml`'s adb key, and its
+   screen can't be used to accept a new one.
    ```bash
+   sudo launchctl disable system/io.github.mks-01.mac-mobile-lab.mmld
    sudo launchctl bootout system/io.github.mks-01.mac-mobile-lab.mmld
+   sudo pkill -u _mml
    sudo sh -c 'umask 077; mkdir -p /var/root/adbkey-backup-mml && cp -p /var/mml/.android/adbkey* /var/root/adbkey-backup-mml/'
    sudo cp -p /var/mml/.mml/audit.log /var/root/mml-audit.log
    ```
@@ -70,7 +74,7 @@ simulators, the Android SDK and build records start over.
    `~/.mml` and its `Include` line in `~/.ssh/config`, the old app and its folder in Application Support.
    Never remove the adb key backups in `/var/root`.
 
-An agent added to the old app (`claude mcp add`) is added again under `mobilerig`.
+An agent added to the old app is removed (`claude mcp remove mac-mobile-lab`) and added again as `mobilerig`.
 
 ## Leftovers from localSim (rig-alpha, 2026-12-20)
 

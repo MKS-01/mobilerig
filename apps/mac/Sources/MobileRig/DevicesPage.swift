@@ -1,4 +1,4 @@
-import LabStream
+import MobileRigStream
 import SwiftUI
 
 /// Which devices a page lists, whichever Mac they are on.

@@ -52,7 +52,7 @@ echo "replaced, the old one is in $tmp"
 # The server is a separate copy: the app only refreshes it while running its setup steps.
 parts="$dest/Contents/Resources/Rig"
 if [ ! -d "$shared" ]; then echo "No server yet: finish setup in the rig's app."; exit 0; fi
-# A server from before the Swift one: the service still starts the old program, and only root can change it.
+# Only root can change the service: if it is missing or starts another program, the app has to redo it.
 if ! grep -qF "<string>$shared/mobilerigd</string>" /Library/LaunchDaemons/io.github.mks-01.mobilerig.mobilerigd.plist; then
   echo "server: not updated. Open the app on the rig, press Check every step again and type the password."
   exit 0

@@ -75,7 +75,7 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
 later, and nothing else.
 
 ```bash
-git clone https://github.com/MKS-01/mac-mobile-lab && cd mac-mobile-lab
+git clone https://github.com/MKS-01/mobilerig && cd mobilerig
 make app                            # builds apps/mac/dist/MobileRig.app
 ```
 
@@ -87,7 +87,7 @@ confirm. The rest installs by itself. [Every step](docs/GUIDE.md#add-a-spare-mac
 
 ## Builds and AI agents
 
-- **Build on the spare Mac** (early). Add an `mobilerig.toml` to your project, press Build, and install the APK on a
+- **Build on the spare Mac** (early). Add a `mobilerig.toml` to your project, press Build, and install the APK on a
   device. Android debug builds only so far. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
 - **Let an AI agent use your devices** (early). Switch it on in Settings and add the app to Claude Code. It connects and
   lists devices; no action on a device has been tried yet. [How to set it up](docs/GUIDE.md#let-an-ai-agent-use-your-devices)

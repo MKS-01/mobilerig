@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
-import LabSetup
-import LabStream
+import MobileRigSetup
+import MobileRigStream
 import VideoToolbox
 
 /// A phone's screen and input over Wi-Fi, with the same face as the rig's stream. Every picture is

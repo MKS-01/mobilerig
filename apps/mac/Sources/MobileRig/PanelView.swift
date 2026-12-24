@@ -1,4 +1,4 @@
-import LabStream
+import MobileRigStream
 import SwiftUI
 
 /// What the menu bar icon opens: the rig's devices, its builds, and how it is doing.
