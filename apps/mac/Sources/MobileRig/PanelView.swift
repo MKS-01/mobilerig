@@ -73,7 +73,7 @@ private struct MacPages: View {
             case .phone: PairPhonePage(rig: rig) { panel.page = .home }
             case .settings: SettingsPage(rig: rig)
             case .project(let name): ProjectPage(rig: rig, project: name).id(name)
-            case .recipeless(let folder): RecipelessPage(folder: folder)
+            case .adding(let folder): AddProjectPage(rig: rig, folder: folder).id(folder)
             }
         }
         .task { await rig.watch() }
@@ -225,7 +225,7 @@ private struct FirstDevice: View {
         // Not before the rig has said: the row would show, then go.
         if rig.hasProjectList, rig.projects.isEmpty {
             Divider()
-            PanelRow(symbol: "shippingbox", title: "Build on the rig") { Button("Add a project…") { Task { await rig.addProject(in: panel) } } }
+            PanelRow(symbol: "shippingbox", title: "Build on the rig") { Button("Add a project…") { rig.addProject(in: panel) } }
         }
     }
 }
@@ -270,31 +270,78 @@ private struct AddPage: View {
     }
 }
 
-private struct RecipelessPage: View {
+/// Every new project passes here: the commands are read before anything is sent. Without a `mobilerig.toml`, the person's
+/// own agent writes one first.
+private struct AddProjectPage: View {
+    let rig: RigModel
     let folder: URL
+    @State private var recipe: String?
+    @State private var hasAsked = false
     @Environment(Panel.self) private var panel
 
+    private var name: String { folder.lastPathComponent }
+
     var body: some View {
-        PanelPage(title: "Add a project", back: { panel.page = .home }) {
-            PanelSign(
-                title: "No mobilerig.toml in \(folder.lastPathComponent)",
-                line: "That file says how the spare Mac builds the project. Your AI agent can write it. Check the commands, then add the folder again.",
-                symbol: "doc.text")
+        PanelPage(title: "Add a project", detail: name, back: leave) {
+            if let recipe {
+                PanelSign(title: "Check the commands", line: "These run on the spare Mac when you press Build.", symbol: "checkmark", colour: .green)
+                Text(recipe).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.black.opacity(0.25), in: .rect(cornerRadius: 10))
+            } else {
+                PanelSign(
+                    title: "No mobilerig.toml yet", line: "It says how the spare Mac builds \(name). Your AI agent can write it from the project.",
+                    symbol: "sparkles", colour: .secondary)
+                if hasAsked {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(AskAI.hasClaudeCode ? "Press Return in Claude Code. The file shows here once it is written." : "Paste the prompt into your agent. The file shows here once it is written.")
+                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
         } foot: {
-            Button("Cancel") { panel.page = .home }
-            Spacer()
-            Menu("Ask AI") { AskAI(prompt: AIPrompt.writeRecipe, folder: folder) }.fixedSize()
+            if recipe != nil {
+                Button("Cancel", action: leave)
+                Spacer()
+                Button("Add project") { rig.addProject(folder, in: panel) }.disabled(rig.sending != nil || rig.isPaused)
+            } else {
+                if AskAI.hasClaudeCode { Button("Copy prompt") { ask(byLink: false) } }
+                Spacer()
+                Button(AskAI.hasClaudeCode ? "Set up with AI" : "Copy prompt for AI") { ask(byLink: AskAI.hasClaudeCode) }
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                let text = try? String(contentsOf: folder.appending(path: "mobilerig.toml"), encoding: .utf8)
+                recipe = text.flatMap { $0.isEmpty ? nil : $0 }
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
     }
+
+    private func ask(byLink: Bool) {
+        hasAsked = true
+        if byLink { AskAI.open(AIPrompt.writeRecipe, in: folder) } else { AskAI.copy(AIPrompt.writeRecipe) }
+    }
+
+    private func leave() { (panel.page, panel.tab) = (.home, .builds) }
 }
 
 extension RigModel {
-    /// Asks for a folder and sends it to the spare Mac, then shows its page.
-    func addProject(in panel: Panel) async {
-        guard let folder = AppPicker.projectFolder() else { return }
-        guard FileManager.default.fileExists(atPath: folder.appending(path: "mobilerig.toml").path) else { return panel.page = .recipeless(folder) }
+    /// Asks for a folder, then shows what it would run.
+    /// Not async: from inside a Task the picker would block the main queue, which its own contents need.
+    func addProject(in panel: Panel) {
+        guard let folder = AppPicker.projectFolder("Choose your project's folder. It has to be a git repository.") else { return }
+        panel.page = .adding(folder)
+    }
+
+    /// Sends the folder to the spare Mac, then shows its page.
+    func addProject(_ folder: URL, in panel: Panel) {
         (panel.page, panel.tab) = (.home, .builds)
-        buildProblem = await add(folder)
-        if buildProblem == nil, let added = try? Project(folder: folder).name { panel.page = .project(added) }
+        Task {
+            buildProblem = await add(folder)
+            if buildProblem == nil, let added = try? Project(folder: folder).name { panel.page = .project(added) }
+        }
     }
 }

@@ -88,8 +88,9 @@ The commands can be anything your project builds with. `artifact` is where the A
 prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
 `mobilerig.toml`, or fixes a failed build (early). The app itself runs no AI.
 
-**2. Add the project** in the panel: **Builds** › **Add a project…**, and pick its
-folder.
+**2. Add the project** in the panel: **Builds** › **Choose a folder…** (later **Add a project…**). With no `mobilerig.toml` in it, **Set up with AI**
+opens Claude Code there with the prompt typed in, or copies the prompt for another agent. The panel shows the file once it is written. Read the
+commands, then press **Add project**.
 
 **3. Press Build** on the project's page. The app sends your latest changes, builds them on the spare Mac and shows the
 output. Press **Install** on a passed build to put it on a running Android device, or on your own

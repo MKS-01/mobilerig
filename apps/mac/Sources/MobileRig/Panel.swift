@@ -10,8 +10,8 @@ final class Panel: NSObject {
     enum Page: Equatable {
         case home, add, phone, settings, setup
         case project(String)
-        /// A folder chosen as a project that has no `mobilerig.toml` yet.
-        case recipeless(URL)
+        /// A folder chosen as a project: its commands are written or read here before it is sent.
+        case adding(URL)
     }
 
     enum Tab: String, CaseIterable { case devices = "Devices", builds = "Builds", rig = "Rig" }
@@ -125,8 +125,9 @@ final class Panel: NSObject {
         if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
         switch page {
-        case .add, .phone, .settings, .recipeless: page = .home
-        case .home, .project, .setup: break
+        case .add, .phone, .settings: page = .home
+        // Kept for when the person is back from their agent.
+        case .home, .project, .setup, .adding: break
         }
     }
 

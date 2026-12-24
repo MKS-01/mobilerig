@@ -167,7 +167,8 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
 - **Any agent, over MCP, off until switched on** (the user, 2026-12-24). A real phone gets less than an emulator or simulator. No builds, no shell, no making or deleting a
   device: a build is a shell on the rig and needs its own decision.
 - **A Unix socket and macOS's own `nc -U`**, no helper program. An agent uses the device's own window, so the person sees it happen.
-- **The app runs no AI.** Ask AI hands a prompt for `mobilerig.toml` to Claude Code, typed in and not sent, or copies it.
+- **The app runs no AI.** Ask AI hands a prompt for `mobilerig.toml` to Claude Code, typed in and not sent, or copies it. Adding a project always shows its commands first (the user asked for
+  a one-click setup, 2026-12-25).
 
 ### The Mac app's look
 The rules are in the `mobilerig-design-system` skill. Behind them, all the user's:

@@ -12,19 +12,26 @@ struct AskAI: View {
     init(prompt: String, folder: URL?) { self.init(folder: folder) { prompt } }
 
     var body: some View {
-        // Only offered where something answers the link.
-        if NSWorkspace.shared.urlForApplication(toOpen: URL(string: "claude-cli://open")!) != nil {
+        if Self.hasClaudeCode {
             Button(folder == nil ? "Open in Claude Code…" : "Open in Claude Code", systemImage: "terminal") {
                 guard let folder = folder ?? AppPicker.projectFolder("Choose your project's folder. Claude Code opens there.") else { return }
-                Task { if let link = AIPrompt.claudeCode(await prompt(), in: folder) { NSWorkspace.shared.open(link) } }
+                Task { Self.open(await prompt(), in: folder) }
             }
         }
         Button("Copy Prompt", systemImage: "document.on.document") {
-            Task {
-                let words = await prompt()
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(words, forType: .string)
-            }
+            Task { Self.copy(await prompt()) }
         }
+    }
+
+    /// Only offered where something answers the link.
+    static var hasClaudeCode: Bool { NSWorkspace.shared.urlForApplication(toOpen: URL(string: "claude-cli://open")!) != nil }
+
+    static func open(_ prompt: String, in folder: URL) {
+        if let link = AIPrompt.claudeCode(prompt, in: folder) { NSWorkspace.shared.open(link) }
+    }
+
+    static func copy(_ prompt: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(prompt, forType: .string)
     }
 }
