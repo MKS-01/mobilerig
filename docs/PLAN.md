@@ -3,6 +3,54 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · One stack: the rig's server moves to Swift
+
+The user's call: the server moves to Swift, the project keeps one stack, and nothing is made more complicated
+than it needs to be. No single thread may become the bottleneck as more runs on a rig. Supersedes "mmld on the
+rig stays TypeScript" and "Rejected: rewriting mmld in Swift now" (2026-12-23). Branch `swift-server`.
+
+**Why:** one language, one toolchain and one build. Today `mmld` is one JavaScript thread: every raw emulator
+picture (about 3.5 MB) is decoded on it and copied through a pipe to `mml-helper`, along with every other
+device's traffic and every request.
+
+**Chosen while building, say if wrong:**
+
+- `server/` becomes a Swift package with **no outside packages**: Network.framework for mutual TLS, HTTP and
+  WebSocket written here (only a paired Mac gets past the handshake), macOS's own libcurl for the emulator's
+  gRPC, and a small reader for `mml.toml`. Not taken: SwiftNIO and grpc-swift.
+- Emulator pictures are encoded inside `mmld`, with no second process or pipe. Each device's capture, encoder
+  and sending run on their own queues.
+- A simulator's screen stays in a child process (`mmld sim`), so a change in Apple's private frameworks ends
+  one stream and not the server.
+- `mml-iphone` is the only program left under `native/`.
+- The wire contract does not change, so the app's link code does not either.
+- The test pattern and `ffmpeg` go. USB phones on the rig stay. Bun stays on the rig as a build tool only.
+
+**Done when:**
+
+1. The rig runs one Swift binary. No TypeScript, Bun or `ffmpeg` is left in the tool (`samples/` aside).
+2. The app's link to the rig works with no change to its wire code.
+3. Every refusal test has a Swift counterpart that passes.
+4. On the rig, `mmld` listens on the Thunderbolt address only.
+5. No thread, queue or lock on one device's video path is shared with another device's; a slow `simctl` or
+   `adb` holds up no other request.
+6. `make latency`: touch to changed frame is no slower than the TypeScript server, and no fewer frames a second.
+7. By hand on the rig: an emulator boots, streams, takes touches and keys, rotates and stops; a build installs;
+   a simulator shows its screen and takes a touch.
+
+**Latency before** (`make latency`: a Pixel 8, API 36, on an M1 Pro rig over Thunderbolt, the TypeScript server
+`0.0.0-m0`; the app's own decoding and drawing are not counted):
+
+| Emulator rendering | Touch to picture, median (p90) | Frames a second while moving |
+| --- | --- | --- |
+| Software (SwiftShader), as `mmld` started it | 147 ms (181) | 30 |
+| The Mac's GPU (`-gpu host`), three runs | 78 to 92 ms (104 to 118) | 50 to 60 |
+
+The network round trip is 0.5 ms. **The emulator's GPU, not the server, was the largest cost**: the AVD has
+`hw.gpu.enabled=no`, and `mmld` passed no `-gpu` flag. The Swift server passes `-gpu host`, and is compared with
+the second row. At 60 frames a second with one device, `mmld` peaked near 30% of one core and `mml-helper` near
+23%. The emulator warns that hardware OpenGL is deprecated on macOS; one screen checked looked right.
+
 ## 2026-12-24 · The app icon: MacBook, Mac mini and phone
 
 The user wanted all three in it. Picked canvas board **A4f**: a MacBook with its notch, a Mac mini under it and a phone

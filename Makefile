@@ -1,4 +1,4 @@
-.PHONY: setup check format test helper helper-test app app-test
+.PHONY: setup check format test helper helper-test app app-test latency
 
 setup:
 	cd server && bun install
@@ -17,6 +17,11 @@ helper:
 
 helper-test:
 	cd native/mml-helper && swift test
+
+# How long the rig takes to show a touch; boots an emulator there if none runs.
+RIG ?= rig-alpha
+latency:
+	@mkdir -p .mml && swiftc -O -o .mml/latency scripts/latency.swift && .mml/latency $(RIG) $(DEVICE)
 
 # The native Mac app: apps/mac/dist/mac-mobile-lab.app, signed ad hoc.
 app:
