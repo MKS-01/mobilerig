@@ -27,13 +27,25 @@ private func isPrivate(_ address: String) -> Bool {
 /// The name macOS itself answers to on a local network. It outlives a change of address.
 public func wirelessName() -> String? { (SCDynamicStoreCopyLocalHostName(nil) as String?).map { "\($0).local" } }
 
+/// How a device's picture is made, as the links to it need.
+public struct Tuning: Equatable, Sendable {
+    var bitrate = Pace.most
+    /// No new picture until this is lifted, and then the newest one. Skipping before the encoder breaks nothing;
+    /// a picture dropped after it costs a key frame.
+    var isHeld = false
+    /// Off, key frames come only when asked for: each is a burst, and a connection that loses nothing needs none.
+    var hasRegularKeys = true
+}
+
 /// How much a wireless link takes. The Mac answers each picture; when every answer of a while is late, pictures
 /// wait somewhere on the way, and the next ones are made smaller. One late answer is only Wi-Fi.
 final class Pace: @unchecked Sendable {
     static let most = 8_000_000, least = 1_000_000
     /// Longer than the quickest answer by this much is a queue, not the link's own delay.
     private static let late = 0.04
-    /// This much, and pictures are skipped until the link has caught up.
+    /// This many on the way, and the next picture is not made yet.
+    static let full = 3
+    /// This much, and pictures are skipped until the link has caught up. Only for a device more than one Mac watches.
     private static let tooLate = 0.12
 
     private let clock: () -> Double
@@ -54,6 +66,8 @@ final class Pace: @unchecked Sendable {
             return clock() - first > (quickest.isFinite ? quickest : 0.3) + Self.tooLate
         }
     }
+
+    var isFull: Bool { lock.withLock { waiting.count >= Self.full } }
 
     func sent() { lock.withLock { waiting.append(clock()) } }
 

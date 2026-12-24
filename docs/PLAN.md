@@ -55,7 +55,7 @@ All of it is built and installed on both Macs. None of it has been seen working 
 3. **For agents**, in order: logs and crash reports from phones; performance (slow frames, memory, traces); on emulators and simulators
    the element tree, wipe, permissions, location, dark mode and opening an app, which need wire messages.
 4. **iOS builds, what is left:** projects that need CocoaPods; the `[ios]` recipe itself is in (2026-12-25).
-5. **Smoother screens over Wi-Fi** (the user, 2026-12-25: better than before, more to gain): tune how the rig paces the picture. Glass-to-glass over Wi-Fi is not measured yet.
+5. **Wi-Fi's own pauses**, about 100 ms and 10 to 14 times in 15 s of movement: what is left after 2026-12-25. Try it with AirDrop's radio (AWDL) off. HEVC only if bits turn out to matter.
 6. **Later, nothing agreed in detail:** a wireless protocol of our own (the user's call, once the phones are settled); release signing and `.aab`; a
    dev-server tunnel; the rig's adb for Studio and Maestro; a separate build user, so that a recipe can't read the rig's key; permissions per Mac.
 
@@ -178,6 +178,10 @@ The rules are in the `mobilerig-design-system` skill. Behind them, all the user'
 - **The panel** is in macOS 27 system glass by Apple's guidelines.
 - **Apple's system colours only, and no blue buttons.** Row buttons are symbols on grey rounded squares ("for now").
 - **A device's window is only the device**, with the real body read from Xcode or the Android SDK at run time: that art is not ours to ship.
+- **Over Wi-Fi the rig skips before the encoder** (2026-12-25). With 3 pictures unanswered it makes no new one, then the newest, and no key frame comes unasked (they were
+  90 to 98 KB, one a second, beside some 17 KB). The app shows a late burst instead of waiting for a key frame. Measured with `make latency`, a Pixel 8, touch to the frame
+  that shows it: median 139 ms before, 122 and 117 after; stalls over 100 ms in 15 s: 12, then 10 and 10. An iPhone 17 has 14, with no fair figure from before. In every one of
+  the last runs' stalls a ping on the same connection was late too, so they are Wi-Fi's. Measure with a finger that never slows: a circle leaves iOS nothing to draw at its sides.
 - **iOS debug builds** (the user, 2026-12-25): an `[ios]` table beside `[android]`, with the same four keys, run by `xcodebuild` as `_mobilerig`. Simulators only, so nothing
   is signed. The `.app` is kept zipped, and an install checks it as it checks an uploaded one. Not for a real iPhone: that needs signing.
 - **Wireless is back, as a fallback** (the user, 2026-12-25; it was removed 2026-12-23 as too slow and laggy, on the old one-thread server). The cable

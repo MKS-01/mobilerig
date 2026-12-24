@@ -52,6 +52,9 @@ private final class Mirror {
     private var pictures: [Int: CVPixelBuffer] = [:]
     private var shown = 0
     private var dirty = false
+    /// While the link is full nothing is encoded; the newest picture goes once it is not.
+    private var isHeld = false
+    private var missed = false
     private var lastEncode = DispatchTime(uptimeNanoseconds: 0)
     private var repeats = 0
     private var turns = 0
@@ -103,7 +106,10 @@ private final class Mirror {
         idle.resume()
 
         Thread.detachNewThread { [weak self] in
-            while let line = readLine() { self?.input.async { self?.command(line) } }
+            while let line = readLine() {
+                // Not behind the touches: each of those takes a while, and the picture waits for this.
+                if line.hasPrefix("q ") { self?.tune(line) } else { self?.input.async { self?.command(line) } }
+            }
             exit(0)  // mobilerigd closed the session, or went away
         }
         withExtendedLifetime(idle) { dispatchMain() }
@@ -134,6 +140,10 @@ private final class Mirror {
         work.async { [weak self] in
             guard let self else { return }
             self.dirty = false
+            guard !self.isHeld else {
+                self.missed = true
+                return
+            }
             guard let picture = self.pictures[self.shown] else { return }
             self.lastEncode = .now()
             autoreleasepool { self.encoder.encode(picture, quarterTurns: self.turns) }
@@ -151,7 +161,7 @@ private final class Mirror {
     }
 
     // One checked command a line: `t d|m|u x y` (fractions), `k usage shift`, `h` Home, `s` app
-    // switcher, `r portrait|landscape`, `f closed|half|open`, `q bitrate key`.
+    // switcher, `r portrait|landscape`, `f closed|half|open`, `q bitrate key held regular-keys`.
     private func command(_ line: String) {
         let w = line.split(separator: " ")
         switch w.first {
@@ -186,18 +196,25 @@ private final class Mirror {
                     self.mark()
                 }
             }
-        case "q" where w.count == 3:
-            guard let bitrate = Int(w[1]), (Pace.least...Pace.most).contains(bitrate) else { return }
-            let key = w[2] == "1"
-            work.async {
-                self.encoder.tune(bitrate: bitrate, key: key)
-                if key { self.mark(still: true) }
-            }
         case "f" where w.count == 2:
             guard let degrees = ["closed": 0.0, "half": 90, "open": 180][w[1]] else { return }
             work.async { self.foldEnds = .now() + 0.8 }
             if !sim.setHinge(degrees) { note("the simulator did not take the fold") }
         default: return
+        }
+    }
+
+    private func tune(_ line: String) {
+        let w = line.split(separator: " ")
+        guard w.count == 5, let bitrate = Int(w[1]), (Pace.least...Pace.most).contains(bitrate) else { return }
+        let key = w[2] == "1"
+        let tuning = Tuning(bitrate: bitrate, isHeld: w[3] == "1", hasRegularKeys: w[4] == "1")
+        work.async {
+            self.encoder.tune(tuning, key: key)
+            self.isHeld = tuning.isHeld
+            guard key || (self.missed && !self.isHeld) else { return }
+            self.missed = false
+            self.mark(still: true)
         }
     }
 

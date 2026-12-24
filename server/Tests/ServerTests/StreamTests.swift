@@ -58,6 +58,31 @@ struct StreamTests {
         #expect(!pace.isLate)
     }
 
+    @Test func `on Wi-Fi a full link holds the picture back before it is made, and a Mac on the cable ends that`() throws {
+        let rig = try TestRig()
+        let sink = Sink()
+        let viewer = rig.daemon.join(sink, by: "alpha", isWireless: true)
+        func say(_ message: String) { rig.daemon.receive(Data(message.utf8), from: viewer) }
+        say(#"{"type":"select","avd":"alpha"}"#)
+        #expect(eventually { viewer.feed?.avd == "alpha" })
+        let session = try #require(rig.rig.sessions["alpha"])
+        var last: (tuning: Tuning, key: Bool)? { session.lock.withLock { session.tunings.last } }
+        #expect(last?.tuning.hasRegularKeys == false && last?.key == true)
+
+        for number in 0..<3 { session.frame?(frame(UInt8(number), key: number == 0)) }
+        #expect(last?.tuning.isHeld == true)
+        say(#"{"type":"seen"}"#)
+        #expect(last?.tuning.isHeld == false)
+        // Nothing but a key frame until the one it asked for.
+        say(#"{"type":"refresh"}"#)
+        session.frame?(frame(3))
+        session.frame?(frame(4, key: true))
+        #expect(sink.frames == [[1, 0], [0, 1], [0, 2], [1, 4]])
+
+        let (_, wired) = rig.watch("alpha")
+        #expect(wired.feed != nil && last?.tuning == Tuning() && last?.key == true)
+    }
+
     @Test func `messages keep to the wire's shapes and limits`() {
         let message = videoMessage(key: true, captureUs: 0x0102, data: Data([7]))
         #expect([UInt8](message) == [1, 1, 0, 0, 0, 0, 0, 0, 1, 2, 7])

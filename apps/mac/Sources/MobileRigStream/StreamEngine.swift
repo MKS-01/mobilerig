@@ -59,6 +59,8 @@ public protocol DeviceStream: Actor {
 public actor StreamEngine: DeviceStream {
     /// Frames inside the decoder past this mean we are behind: skip to the next key frame.
     private static let maxInFlight = 3
+    /// After a short stall Wi-Fi hands over several pictures at once. The rig bounds how many, so all are shown.
+    private static let maxBurst = 12
     /// On joining, the rig replays everything since its last key frame at once. That burst is
     /// not lag, and dropping it would leave a still screen black.
     private static let joinBurst = 120
@@ -107,6 +109,7 @@ public actor StreamEngine: DeviceStream {
     private var generation = 0
     private var inFlight = 0
     private var needKey = true
+    private var askedKeyAt: ContinuousClock.Instant?
     private var joinedAt = ContinuousClock.now
 
     private var waitingSince: ContinuousClock.Instant?
@@ -195,6 +198,7 @@ public actor StreamEngine: DeviceStream {
         joined = false
         isOurs = false
         isPaced = false
+        askedKeyAt = nil
         dropDecoder()
         starvedSince = nil
         waitingSince = nil
@@ -341,10 +345,15 @@ public actor StreamEngine: DeviceStream {
     // MARK: Pictures
 
     private func show(_ frame: VideoFrame) {
-        let limit = clock.now - joinedAt < Self.joinWindow ? Self.joinBurst : Self.maxInFlight
+        let limit = clock.now - joinedAt < Self.joinWindow ? Self.joinBurst : isPaced ? Self.maxBurst : Self.maxInFlight
         if inFlight > limit { needKey = true }
         if needKey, !frame.isKey {
             if starvedSince == nil { starvedSince = clock.now }
+            // Over Wi-Fi none comes by itself.
+            if isPaced, askedKeyAt.map({ clock.now - $0 > .milliseconds(400) }) ?? true {
+                askedKeyAt = clock.now
+                write(.refresh)
+            }
             return
         }
         let unit = AccessUnit(annexB: frame.annexB)

@@ -136,9 +136,9 @@ final class Viewer: @unchecked Sendable {
 
     /// Sends one frame, or drops it. Returns whether it was sent.
     @discardableResult
-    func sendFrame(key: Bool, _ bytes: Data) -> Bool {
+    func sendFrame(key: Bool, _ bytes: Data, skipsLate: Bool = true) -> Bool {
         if needKey && !key { return false }
-        if sink.waiting > maxUnsentBytes || pace?.isLate == true {
+        if sink.waiting > maxUnsentBytes || (skipsLate && pace?.isLate == true) {
             needKey = true
             return false
         }
@@ -162,7 +162,7 @@ final class Feed: @unchecked Sendable {
     /// Bytes and time of the frames of the last 2 s, for the Activity page's stream column.
     private var sent: [(at: Date, bytes: Int)] = []
     private var open = true
-    private var askedRate = Pace.most
+    private var asked = Tuning()
     private var askedKey = Date.distantPast
 
     init(avd: String, session: DeviceSession) { (self.avd, self.session) = (avd, session) }
@@ -184,8 +184,10 @@ final class Feed: @unchecked Sendable {
             guard open else { return }
             sent.append((now, frame.annexB.count))
             while let first = sent.first, now.timeIntervalSince(first.at) > windowSeconds { sent.removeFirst() }
-            if frame.key { gop = [bytes] } else if !gop.isEmpty { gop.append(bytes) }
-            for viewer in viewers { viewer.sendFrame(key: frame.key, bytes) }
+            if frame.key { gop = [bytes] } else if !asked.hasRegularKeys { gop = [] } else if !gop.isEmpty { gop.append(bytes) }
+            // One Mac alone is held back before the encoder instead, which needs no key frame after.
+            let skipsLate = viewers.count > 1 || session.tune == nil
+            for viewer in viewers { viewer.sendFrame(key: frame.key, bytes, skipsLate: skipsLate) }
             steer()
         }
     }
@@ -196,16 +198,28 @@ final class Feed: @unchecked Sendable {
         lock.withLock { steer() }
     }
 
-    /// With the lock held. The picture is made smaller only when every viewer is on Wi-Fi: one on the cable keeps its own.
+    /// A Mac on Wi-Fi can't show what comes next without a key frame.
+    func refresh(_ viewer: Viewer) {
+        lock.withLock {
+            guard viewer.pace != nil else { return }
+            viewer.needKey = true
+            steer()
+        }
+    }
+
+    /// With the lock held. The picture changes only when every viewer is on Wi-Fi: one on the cable keeps its own.
     private func steer() {
-        guard open, let tune = session.tune, viewers.contains(where: { $0.pace != nil }) || askedRate != Pace.most else { return }
+        guard open, let tune = session.tune, viewers.contains(where: { $0.pace != nil }) || asked != Tuning() else { return }
         let paces = viewers.compactMap(\.pace)
-        let rate = paces.count == viewers.count ? paces.map(\.rate).min() ?? Pace.most : Pace.most
-        let key = viewers.contains { $0.needKey && $0.pace?.isLate == false } && Date().timeIntervalSince(askedKey) > 0.3
-        guard key || rate != askedRate else { return }
+        var now = Tuning()
+        if !paces.isEmpty, paces.count == viewers.count {
+            now = Tuning(bitrate: paces.map(\.rate).min() ?? Pace.most, isHeld: paces.allSatisfy(\.isFull), hasRegularKeys: false)
+        }
+        let key = viewers.contains { $0.needKey && $0.pace?.isLate != true } && Date().timeIntervalSince(askedKey) > 0.3
+        guard key || now != asked else { return }
         if key { askedKey = Date() }
-        askedRate = rate
-        tune(rate, key)
+        asked = now
+        tune(now, key)
     }
 
     /// Say so on the page too: a stream that just goes quiet looks like a hang.
@@ -244,7 +258,10 @@ final class Feed: @unchecked Sendable {
             viewers.append(viewer)
             viewer.sink.send(text: Outgoing.device(avd))
             // Over Wi-Fi a new key frame is quicker than everything since the last one.
-            if viewer.pace != nil, session.tune != nil { steer() } else {
+            if session.tune != nil, viewer.pace != nil || !asked.hasRegularKeys {
+                askedKey = .distantPast
+                steer()
+            } else {
                 for (i, bytes) in gop.enumerated() { viewer.sendFrame(key: i == 0, bytes) }
             }
             for text in logBatches(history) { viewer.sink.send(text: text) }
@@ -255,6 +272,7 @@ final class Feed: @unchecked Sendable {
     func detach(_ viewer: Viewer) -> Int {
         lock.withLock {
             viewers.removeAll { $0 === viewer }
+            steer()
             return viewers.count
         }
     }
@@ -614,6 +632,7 @@ public final class Daemon: @unchecked Sendable {
         switch message {
         case .ping(let id): viewer.sink.send(text: Outgoing.pong(id))
         case .select(let avd): select(viewer, avd)
+        case .refresh: feed?.refresh(viewer)
         case .seen: if let feed { feed.answered(viewer) } else { viewer.pace?.answered() }
         case .touch(let id, let x, let y, let down):
             used(feed?.avd)

@@ -31,7 +31,10 @@ its own device; see [One session, step by step](#one-session-step-by-step).
   `GET /v1/hello` then has `wireless`, the rig's `.local` name, which the Mac keeps for when the cable is out.
 - A stream that came over Wi-Fi starts with `{ type: "pace" }` from the rig. The Mac then answers every binary message with
   `{ type: "seen" }` and sends `ping` every 50 ms, which keeps both radios awake. From the answers the rig lowers the
-  picture's bit rate (8 to 1 Mbit/s), and past 120 ms late it skips to a new key frame. A Mac never sends `seen` unasked.
+  picture's bit rate (8 to 1 Mbit/s), and with 3 pictures on the way it makes no new one until an answer comes, then the newest. A
+  device that several Macs watch is not held for one of them: past 120 ms late, that one skips to a key frame.
+  While every viewer is on Wi-Fi no key frame comes by itself: a Mac that needs one sends `{ type: "refresh" }`.
+  A Mac never sends `seen` or `refresh` unasked.
 - Every connection is mutual TLS 1.3. Each side trusts only the other's pinned certificate.
   The app swaps them over the SSH link that [pairing](#pairing) set up. Each Mac is pinned
   under its own callsign, so several can share one rig.
@@ -355,6 +358,7 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 | `device` | rig → Mac | `avd`: the device this connection now shows, or `null`. Sent on connect (when the rig serves devices) and on every change |
 | `pace` | rig → Mac | Nothing else. First on a stream over Wi-Fi: answer each picture |
 | `seen` | Mac → rig | Nothing else. A binary message has arrived. Only after `pace` |
+| `refresh` | Mac → rig | Nothing else. The next picture has to be a key frame. Only after `pace` |
 | `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Not sent since 2026-12-24: it told a Mac on a network to watch only, and `mobilerigd` listens on Thunderbolt and loopback alone. The app treats a connection as allowed until told otherwise, so the type stays reserved |
 | `log` | rig → Mac | `lines`: up to 200 of `{ t, level, tag, pid, msg }`: `t` ms since the epoch (device clock), `level` one of `V D I W E F`, `tag` ≤ 64 chars, `msg` ≤ 1000 chars (the rig cuts longer ones) |
 

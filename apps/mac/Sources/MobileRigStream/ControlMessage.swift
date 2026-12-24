@@ -17,6 +17,8 @@ public enum ControlMessage: Sendable, Equatable {
     case select(avd: String?)
     /// A picture has arrived. Only for a rig that sent `pace`.
     case seen
+    /// The next pictures can't be shown without a key frame. Only for a rig that sent `pace`.
+    case refresh
 
     var json: String {
         let fields: [String: Any] = switch self {
@@ -26,6 +28,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .rotate(let to): ["type": "rotate", "to": to.rawValue]
         case .posture(let to): ["type": "posture", "to": to.rawValue]
         case .seen: ["type": "seen"]
+        case .refresh: ["type": "refresh"]
         case .select(let avd): ["type": "select", "avd": avd ?? NSNull()]
         }
         // Strings, numbers and booleans always encode.

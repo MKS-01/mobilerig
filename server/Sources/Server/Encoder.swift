@@ -9,6 +9,7 @@ import VideoToolbox
 final class Encoder {
     private let box: Int
     private var bitrate: Int
+    private var hasRegularKeys = true
     private var wantsKey = false
     private let emit: (Packet) -> Void
 
@@ -41,10 +42,15 @@ final class Encoder {
     }
 
     /// For the pictures from here on. Called where `encode` is.
-    func tune(bitrate: Int, key: Bool) {
+    func tune(_ tuning: Tuning, key: Bool) {
         if key { wantsKey = true }
-        guard bitrate != self.bitrate else { return }
-        self.bitrate = bitrate
+        if tuning.hasRegularKeys != hasRegularKeys {
+            // VideoToolbox takes this only at the start: set later it says yes and goes on as before.
+            hasRegularKeys = tuning.hasRegularKeys
+            shape = nil
+        }
+        guard tuning.bitrate != bitrate else { return }
+        bitrate = tuning.bitrate
         if let session { VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber) }
     }
 
@@ -135,9 +141,9 @@ final class Encoder {
             kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality: true,
             kVTCompressionPropertyKey_AllowFrameReordering: false,
             kVTCompressionPropertyKey_ProfileLevel: kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel,
-            kVTCompressionPropertyKey_MaxKeyFrameInterval: 60,
+            kVTCompressionPropertyKey_MaxKeyFrameInterval: hasRegularKeys ? 60 : 1_000_000,
             // A still screen sends few frames, so time must bound the wait for a key frame too.
-            kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration: 5,
+            kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration: hasRegularKeys ? 5 : 0,
             kVTCompressionPropertyKey_AverageBitRate: bitrate,
             kVTCompressionPropertyKey_ExpectedFrameRate: 60,
         ]

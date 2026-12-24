@@ -395,6 +395,8 @@ enum ControlMessage: Equatable {
     case select(String?)
     /// A picture has arrived. Sent only after `pace`.
     case seen
+    /// It lost its place and needs a key frame. Sent only after `pace`.
+    case refresh
     /// Real, but only ever rig -> Mac.
     case rigOnly(String)
 
@@ -470,6 +472,9 @@ enum ControlMessage: Equatable {
         case "seen":
             try only([])
             return .seen
+        case "refresh":
+            try only([])
+            return .refresh
         case "log", "notice", "device", "drive", "pace":
             return .rigOnly(type)
         default:

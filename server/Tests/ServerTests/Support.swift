@@ -152,6 +152,9 @@ final class FakeSession: @unchecked Sendable, DeviceActions {
         return .done("Done.")
     }
 
+    /// How the daemon asked for the picture to be made.
+    var tunings: [(tuning: Tuning, key: Bool)] = []
+
     var session: DeviceSession {
         DeviceSession(
             start: { frame, _, log in
@@ -160,7 +163,8 @@ final class FakeSession: @unchecked Sendable, DeviceActions {
             touch: { self.note("touch \($0) \($1) \($2) \($3)") },
             key: { self.note("key \($0)") },
             actions: self,
-            close: { self.lock.withLock { self.closed = true } })
+            close: { self.lock.withLock { self.closed = true } },
+            tune: { tuning, key in self.lock.withLock { self.tunings.append((tuning, key)) } })
     }
 }
 

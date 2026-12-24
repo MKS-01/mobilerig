@@ -219,6 +219,7 @@ final class Latest<Value>: @unchecked Sendable {
     private var newest: Value?
     private var last: Value?
     private var ended = false
+    private var isHeld = false
 
     func put(_ value: Value) {
         changed.lock()
@@ -231,6 +232,14 @@ final class Latest<Value>: @unchecked Sendable {
     func again() {
         changed.lock()
         if newest == nil { newest = last }
+        changed.signal()
+        changed.unlock()
+    }
+
+    /// While held nothing is handed out, and only the newest is kept.
+    func hold(_ held: Bool) {
+        changed.lock()
+        isHeld = held
         changed.signal()
         changed.unlock()
     }
@@ -248,11 +257,11 @@ final class Latest<Value>: @unchecked Sendable {
         defer { changed.unlock() }
         while true {
             if ended { return nil }
-            if let value = newest {
+            if !isHeld, let value = newest {
                 (last, newest) = (value, nil)
                 return value
             }
-            if !changed.wait(until: Date() + idle), newest == nil, let last { return ended ? nil : last }
+            if !changed.wait(until: Date() + idle), !isHeld, newest == nil, let last { return ended ? nil : last }
         }
     }
 }
@@ -268,7 +277,7 @@ final class EmulatorScreen: @unchecked Sendable {
     private let lock = NSLock()
     private var shape: FrameShape
     private var stopped = false
-    private var tuning = (bitrate: 8_000_000, key: false)
+    private var tuning = Tuning(), wantsKey = false
 
     init(port: Int, token: String, box: Int, panel: FrameShape) {
         rpc = EmulatorRPC(port: port, token: token)
@@ -284,9 +293,10 @@ final class EmulatorScreen: @unchecked Sendable {
         pictures.end()
     }
 
-    func tune(bitrate: Int, key: Bool) {
-        lock.withLock { tuning = (bitrate, tuning.key || key) }
+    func tune(_ tuning: Tuning, key: Bool) {
+        lock.withLock { (self.tuning, wantsKey) = (tuning, wantsKey || key) }
         if key { pictures.again() }
+        pictures.hold(tuning.isHeld)
     }
 
     func start(frame: @escaping @Sendable (EncodedFrame) -> Void, failed: @escaping @Sendable (String) -> Void) {
@@ -325,11 +335,11 @@ final class EmulatorScreen: @unchecked Sendable {
                 autoreleasepool {
                     buffer = Self.fill(buffer, with: picture)
                     guard let buffer else { return }
-                    let tuning = self.lock.withLock {
-                        defer { self.tuning.key = false }
-                        return self.tuning
+                    let (tuning, key) = self.lock.withLock {
+                        defer { self.wantsKey = false }
+                        return (self.tuning, self.wantsKey)
                     }
-                    encoder.tune(bitrate: tuning.bitrate, key: tuning.key)
+                    encoder.tune(tuning, key: key)
                     encoder.encode(buffer, quarterTurns: 0)
                     encoder.drain()
                 }
