@@ -148,10 +148,22 @@ func parseRamSize(_ text: String) -> Int? {
     return n * 1024 * 1024 * (m.2.uppercased() == "G" ? 1024 : 1)
 }
 
+/// config.ini with the keyboard on, or nil when there is nothing to change. avdmanager leaves it off,
+/// and the emulator then drops every key sent to it.
+func withKeyboard(_ text: String) -> String? {
+    guard !text.isEmpty, ini(text)["hw.keyboard"] != "yes" else { return nil }
+    let others = text.split(separator: "\n").filter {
+        $0.split(separator: "=").first?.trimmingCharacters(in: .whitespaces) != "hw.keyboard"
+    }
+    return (others.map(String.init) + ["hw.keyboard=yes"]).joined(separator: "\n") + "\n"
+}
+
 private func isAvdName(_ text: String) -> Bool { Name.isDevice(text) }
 
+private func configPath(_ home: String, _ avd: String) -> String { "\(home)/.android/avd/\(avd).avd/config.ini" }
+
 private func config(_ home: String, _ avd: String) -> String {
-    (try? String(contentsOfFile: "\(home)/.android/avd/\(avd).avd/config.ini", encoding: .utf8)) ?? ""
+    (try? String(contentsOfFile: configPath(home, avd), encoding: .utf8)) ?? ""
 }
 
 /// The AVDs in <home>/.android/avd, by folder: <name>.avd/config.ini.
@@ -299,6 +311,10 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         }
         var env = ProcessInfo.processInfo.environment
         (env["ANDROID_SDK_ROOT"], env["ANDROID_HOME"]) = (sdk, sdk)
+        // Read at boot only, so it is set here.
+        let addedKeyboard = withKeyboard(config(home, avd)).map {
+            (try? $0.write(toFile: configPath(home, avd), atomically: true, encoding: .utf8)) != nil
+        } ?? false
         // A group of its own and nothing of ours open: the emulator outlives an mmld restart.
         guard let child = try? Child(["\(sdk)/emulator/emulator"] + arguments, env: env) else {
             release(avd)
@@ -310,6 +326,10 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
                 guard let e = running(avd) else { return false }
                 let r = Adb.run(adb, serial(e), ["shell", "getprop sys.boot_completed"], timeout: 30)
                 return r.ok && r.text.trimmingCharacters(in: .whitespaces) == "1"
+            }
+            // With a keyboard attached Android hides its own: keep it on screen. Once, so a later choice stays.
+            if up, addedKeyboard, child.exitCode == nil, let e = running(avd) {
+                _ = Adb.run(adb, serial(e), ["shell", "settings put secure show_ime_with_hard_keyboard 1"], timeout: 30)
             }
             release(avd)
             if !up { child.signal(SIGTERM) }

@@ -3,6 +3,15 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · Typing on the emulator
+
+- **`mmld` sets `hw.keyboard=yes` in an AVD's `config.ini` before booting it.** `avdmanager` leaves it off, and
+  the emulator then silently drops every key. This covers AVDs that exist already, with no setup step to rerun.
+- **The on-screen keyboard stays** (`show_ime_with_hard_keyboard`, set once, when the keyboard is added):
+  Android hides it when a keyboard is attached, and apps need trying with it.
+- An emulator already running keeps the old setting until it is stopped and started.
+- Not checked: typing on the rig, on an emulator or on a simulator. A simulator takes keys by its own path.
+
 ## 2026-12-24 · One stack: the rig's server moves to Swift
 
 The user's call: the server moves to Swift, the project keeps one stack, and nothing is made more complicated

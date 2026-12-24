@@ -33,6 +33,8 @@ struct DeviceTests {
         #expect(listAvds(home).count == 1 && avd.name == "Fold One" && avd.api == 36)
         #expect(avd.postures == [.closed, .half, .open])
         #expect(parseRamSize("hw.ramSize = 2048M") == 2 * gib)
+        #expect(withKeyboard("hw.keyboard = no\nhw.keyboard.lid=yes\n") == "hw.keyboard.lid=yes\nhw.keyboard=yes\n")
+        #expect(withKeyboard("hw.keyboard=yes\n") == nil)
         #expect(parseDiscovery("avd.name=alpha\ngrpc.port=8554\ngrpc.token=t\nport.serial=5554\n")?.consolePort == 5554)
         #expect(parseDiscovery("avd.name=alpha\n") == nil)
         let line = try #require(parseLogcat("  1734412345.123  1234  1256 I Tag     : \(String(repeating: "m", count: 2000))"))
