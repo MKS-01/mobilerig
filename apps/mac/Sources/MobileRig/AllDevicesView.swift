@@ -90,11 +90,6 @@ struct AllDevicesView: View {
                     .padding(.horizontal, 8)
                 }
             }
-            // Words, not a button: no glass behind them.
-            ToolbarItem {
-                Text(AppVersion.short).font(.caption).foregroundStyle(.secondary).monospacedDigit().padding(.horizontal, 8).help(AppVersion.shown)
-            }
-            .sharedBackgroundVisibility(.hidden)
             ToolbarItemGroup {
                 if DeviceHub.app == nil {
                     Button("Pair an Android phone", systemImage: "qrcode") { openWindow(id: "phone") }
