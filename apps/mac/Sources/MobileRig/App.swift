@@ -52,7 +52,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         // At login it only takes its place in the menu bar.
         let event = NSAppleEventManager.shared().currentAppleEvent
         let isLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
-        if !isLogin || Role.saved == nil { panel.show() }
+        if !isLogin || Role.saved == nil { panel.showOncePlaced() }
     }
 
     /// Opened again from Finder: macOS can hide the icon, so this shows the panel without it.

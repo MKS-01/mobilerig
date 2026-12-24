@@ -79,6 +79,14 @@ final class Panel: NSObject {
 
     // MARK: Opening and closing
 
+    /// At launch macOS puts the icon in its place a moment later; until then the panel would open at the left.
+    func showOncePlaced() {
+        Task {
+            for _ in 0..<50 where iconFrame == nil { try? await Task.sleep(for: .milliseconds(20)) }
+            show()
+        }
+    }
+
     func show(_ page: Page? = nil) {
         if let page { self.page = page }
         guard let window else { return }
@@ -220,7 +228,8 @@ final class Panel: NSObject {
     private var iconFrame: CGRect? {
         guard let item, item.isVisible, let button = item.button, let window = button.window else { return nil }
         let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
-        return NSScreen.screens.contains { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) } ? frame : nil
+        // A new icon starts at the bottom left of the screen, and a hidden one is on none.
+        return NSScreen.screens.contains { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) && frame.maxY > $0.frame.maxY - 60 } ? frame : nil
     }
 
     private func lightIcon() {
