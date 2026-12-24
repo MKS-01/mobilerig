@@ -21,9 +21,19 @@ final class Kept<Value: Codable & Equatable & Sendable>: @unchecked Sendable {
             let next = edit(values[id])
             guard next != values[id] else { return }
             values[id] = next
-            guard let path else { return }
-            try? json(values).write(to: URL(filePath: path), options: .atomic)
+            save()
         }
+    }
+
+    /// Its device is gone, and another may get its name.
+    func forget(_ id: String) {
+        lock.withLock { if values.removeValue(forKey: id) != nil { save() } }
+    }
+
+    /// With the lock held.
+    private func save() {
+        guard let path else { return }
+        try? json(values).write(to: URL(filePath: path), options: .atomic)
     }
 }
 

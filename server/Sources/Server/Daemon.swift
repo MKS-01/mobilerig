@@ -289,6 +289,7 @@ public final class Daemon: @unchecked Sendable {
     private var rested = false
     /// Devices that would not stop, so each is written down once.
     private var stuck: Set<String> = []
+    private let additions = Additions()
     private var lastState: State?
 
     private var pausedText: String { "\(o.rig) is paused. Resume it on the rig." }
@@ -705,6 +706,7 @@ public final class Daemon: @unchecked Sendable {
             feed.say(error: false, pausedText)
             close(feed)
         }
+        additions.cancelAll()
         guard let manager = o.devices?.manager else { return }
         // A real phone is never shut down.
         for device in manager.list() where device.kind != .usb && device.state != .off && device.state != .stopping {
@@ -831,6 +833,17 @@ public final class Daemon: @unchecked Sendable {
         case ("GET", "devices", 2):
             hear(by)
             return .json(deviceList())
+        case ("GET", "catalog", 2):
+            guard let manager = o.devices?.manager else { return noDevices }
+            return .json(manager.catalog())
+        case ("POST", "devices", 2):
+            return addDevice(request, by, &body)
+        case ("POST", "adding", 4) where path[3] == "cancel":
+            return additions.remove(buildID(path[2])) ? reply(.done("Canceled.")) : .failure("Nothing like that is being added.", status: 404)
+        case ("GET", "devices", 4) where path[3] == "belongings":
+            return belongings(path[2], by)
+        case ("POST", "devices", 4) where path[3] == "delete":
+            return deleteDevice(path[2], request, by, &body)
         case ("POST", "devices", 4):
             return deviceAction(path[2], path[3], request, by, &body)
         case ("GET", "builds", 2):
@@ -869,12 +882,68 @@ public final class Daemon: @unchecked Sendable {
     /// The body of a build request and of a clear: a project's name and nothing else.
     private func projectRequest(_ request: Request, _ body: inout Body, _ then: (String, BuildQueue) -> Response) -> Response {
         guard let builds = o.builds else { return noBuilds }
+        return smallRequest(request, &body, "bad build request", projectName) { then($0, builds) }
+    }
+
+    /// A small JSON body of a stated size, read whole and checked by `parse` before anything acts on it.
+    private func smallRequest<T>(
+        _ request: Request, _ body: inout Body, _ refusal: String, _ parse: (Data) -> T?, _ then: (T) -> Response
+    ) -> Response {
         guard let length = request.length else { return .failure("Content-Length is required.", status: 411) }
         guard length <= Limits.requestBodyBytes else { return .failure("Request too large.", status: 413) }
-        guard let data = body.all(limit: Limits.requestBodyBytes), let project = projectName(inRequest: data) else {
-            return .failure("bad build request", status: 400)
+        guard let data = body.all(limit: Limits.requestBodyBytes), let parsed = parse(data) else { return .failure(refusal, status: 400) }
+        return then(parsed)
+    }
+
+    // MARK: Adding and deleting devices
+
+    private var noDevices: Response { .failure("This rig has no device manager.", status: 404) }
+
+    private func addDevice(_ request: Request, _ by: String?, _ body: inout Body) -> Response {
+        guard let manager = o.devices?.manager else { return noDevices }
+        return smallRequest(request, &body, "bad device request", NewDevice.init(request:)) { new in
+            let target = new.auditTarget
+            if o.paused() { return refusePaused(by, "device.create", target) }
+            let audit = o.audit
+            let isTaken = additions.add(new) { making in
+                manager.create(new, making)
+            } ended: { result in
+                audit?.record("device.create", target, ok: result.ok, by: by)
+            }
+            guard isTaken else {
+                audit?.record("device.create", "\(target) (refused: too many)", ok: false, by: by)
+                return reply(.fail("\(o.rig) is still adding other devices."))
+            }
+            return reply(.done("Adding \(new.name)."))
         }
-        return then(project, builds)
+    }
+
+    private func belongings(_ avd: String, _ by: String?) -> Response {
+        guard let manager = o.devices?.manager else { return noDevices }
+        guard Name.isDevice(avd) else { return .failure("bad device name", status: 400) }
+        guard var found = manager.belongings(avd) else { return .failure("No device named \(avd) that can be deleted.", status: 404) }
+        found.openOn = lock.withLock {
+            Set(viewers.values.filter { $0.feed?.avd == avd && $0.by != by }.compactMap(\.by)).sorted().map { macNames[$0] ?? $0 }
+        }
+        return .json(found)
+    }
+
+    private func deleteDevice(_ avd: String, _ request: Request, _ by: String?, _ body: inout Body) -> Response {
+        guard let manager = o.devices?.manager else { return noDevices }
+        guard Name.isDevice(avd) else { return .failure("bad device name", status: 400) }
+        return smallRequest(request, &body, "bad delete request", deleteKey) { key in
+            if o.paused() { return refusePaused(by, "device.delete", avd) }
+            // Asked first: a refused delete must not close the windows of whoever uses the device.
+            guard manager.belongings(avd)?.key == key else {
+                o.audit?.record("device.delete", "\(avd) (refused: changed)", ok: false, by: by)
+                return reply(.fail("That device has changed or is gone. Look at it again before you delete it."))
+            }
+            if let watched = lock.withLock({ feeds[avd] }) { close(watched) }
+            let result = manager.delete(avd, key: key)
+            if result.ok { lock.withLock { (lastUsed[avd], warnedAt[avd], actions[avd]) = (nil, nil, nil) } }
+            o.audit?.record("device.delete", avd, ok: result.ok, by: by)
+            return reply(result)
+        }
     }
 
     private func deviceList() -> DeviceList {
@@ -883,7 +952,8 @@ public final class Daemon: @unchecked Sendable {
         for feed in lock.withLock({ Array(feeds.values) }) where !devices.contains(where: { $0.avd == feed.avd && $0.state == .running }) {
             close(feed)
         }
-        return DeviceList(devices: devices, active: lock.withLock { lastAvd })
+        let adding = additions.list
+        return DeviceList(devices: devices, adding: adding.isEmpty ? nil : adding, active: lock.withLock { lastAvd })
     }
 
     /// The rig's memory and how many devices it holds; `avd` sizes the next one, `whole` with all of iOS.

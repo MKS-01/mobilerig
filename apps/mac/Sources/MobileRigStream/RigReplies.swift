@@ -20,6 +20,9 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public let detail: String?
     /// The ways it folds; nil for a device that doesn't.
     public let postures: [Posture]?
+    /// Said by the rig; an older one leaves it out, and then the name has to do.
+    public let tablet: Bool?
+    public var isTablet: Bool { tablet ?? (name.contains("iPad") || name.contains("Tablet")) }
 
     public var id: String { avd }
     /// A real phone, the rig's or this Mac's: it is there or not, never started.
@@ -30,13 +33,13 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public init(phone id: String, name: String, api: Int?, isConnected: Bool = true) {
         (avd, self.name, platform, self.api, kind) = (id, name, .android, api, .wifi)
         state = isConnected ? .running : .off
-        (os, detail, postures) = (nil, isConnected ? nil : "Disconnected", nil)
+        (os, detail, postures, tablet) = (nil, isConnected ? nil : "Disconnected", nil, nil)
     }
 
     /// A real iPhone or iPad this Mac reaches itself.
     public init(iPhone id: String, name: String, os: String?, problem: String? = nil) {
         (avd, self.name, platform, api, kind) = (id, name, .ios, nil, .iphone)
-        (self.os, detail, postures) = (os, problem, nil)
+        (self.os, detail, postures, tablet) = (os, problem, nil, nil)
         state = problem == nil ? .running : .off
     }
 
@@ -44,8 +47,98 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public var system: String { os ?? api.map { "API \($0)" } ?? "" }
 }
 
-struct RigDeviceList: Decodable {
-    let devices: [RigDevice]
+public struct RigDeviceList: Decodable, Sendable {
+    public let devices: [RigDevice]
+    /// Devices being made; an older mobilerigd makes none.
+    let adding: [RigAddition]?
+    public var additions: [RigAddition] { adding ?? [] }
+}
+
+/// One device on its way.
+public struct RigAddition: Decodable, Sendable, Identifiable, Equatable {
+    public enum Phase: String, Decodable, Sendable { case waiting, downloading, creating, failed }
+    public let id: Int
+    public let name: String
+    public let platform: RigDevice.Platform
+    public let model: String
+    public let system: String
+    public let phase: Phase
+    public let doneBytes, totalBytes: Int?
+    /// Why it failed, in words for the person.
+    public let error: String?
+
+    public init(
+        id: Int, name: String, platform: RigDevice.Platform, model: String, system: String, phase: Phase,
+        doneBytes: Int? = nil, totalBytes: Int? = nil, error: String? = nil
+    ) {
+        (self.id, self.name, self.platform, self.model, self.system) = (id, name, platform, model, system)
+        (self.phase, self.doneBytes, self.totalBytes, self.error) = (phase, doneBytes, totalBytes, error)
+    }
+
+    /// 0 to 1, once a download is under way.
+    public var downloaded: Double? {
+        guard let doneBytes, let totalBytes, totalBytes > 0 else { return nil }
+        return Double(doneBytes) / Double(totalBytes)
+    }
+
+    /// "Android 17" for `android-37.2`.
+    public var systemName: String {
+        system.firstMatch(of: /^android-(\d+)/).flatMap { Int($0.1) }.map { "Android \($0 - 20)" } ?? "iOS"
+    }
+}
+
+/// `GET /v1/catalog`: what can be made on the rig.
+public struct RigCatalog: Decodable, Sendable, Equatable {
+    public struct Model: Decodable, Sendable, Identifiable, Equatable {
+        public enum Family: String, Decodable, Sendable { case phone, foldable, tablet }
+        public let id: String
+        public let name: String
+        public let platform: RigDevice.Platform
+        public let family: Family
+        public let systems: [String]
+        /// While it runs, about.
+        public let memBytes: Int
+    }
+
+    /// A version of Android or iOS.
+    public struct System: Decodable, Sendable, Identifiable, Equatable {
+        public let id: String
+        public let name: String
+        public let platform: RigDevice.Platform
+        /// Set when the rig does not have it yet.
+        public let downloadBytes: Int?
+        public let diskBytes: Int
+    }
+
+    /// Newest first.
+    public let models: [Model]
+    public let systems: [System]
+    public let freeBytes: Int
+    /// Google's list did not load.
+    public let isPartial: Bool?
+}
+
+/// A device to make.
+public struct RigNewDevice: Encodable, Sendable, Equatable {
+    public let model, system, name: String
+    public init(model: String, system: String, name: String) { (self.model, self.system, self.name) = (model, system, name) }
+
+    /// The rig's rule for a name (server/Sources/Server/Catalog.swift).
+    public static func isName(_ text: String) -> Bool {
+        text.utf16.count <= 40 && text.last != " "
+            && text.wholeMatch(of: /[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()'’\-]*/.matchingSemantics(.unicodeScalar)) != nil
+    }
+}
+
+/// What goes when a device is deleted.
+public struct RigBelongings: Decodable, Sendable, Equatable {
+    public let bytes: Int
+    /// Names this very device; sent back with the delete.
+    public let key: String
+    /// An Android version that goes too.
+    public let system: String?
+    /// The other Macs showing it now.
+    public let openOn: [String]
 }
 
 /// `GET /v1/activity`: how many devices the rig's memory holds, and what each takes now.

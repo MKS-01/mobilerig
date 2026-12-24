@@ -70,6 +70,8 @@ final class SimulatorNotes: Sendable {
         }
     }
 
+    func forget(_ udid: String) { notes.forget(udid) }
+
     private func change(_ udid: String, _ edit: (inout Note) -> Void) {
         notes.change(udid) {
             var note = $0 ?? Note()

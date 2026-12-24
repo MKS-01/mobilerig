@@ -41,6 +41,14 @@ if arguments.first == "sim" {
         box: given["box"]?.last.flatMap { Int($0) } ?? box)
 }
 
+// `mobilerigd devices list | catalog | add <model> <system> <name> | delete <id> <key>`, for the rig's own window.
+private var deviceWords: [String]?
+if arguments.first == "devices" {
+    let end = arguments.firstIndex { $0.hasPrefix("--") } ?? arguments.endIndex
+    deviceWords = Array(arguments[1..<end])
+    arguments = Array(arguments[end...])
+}
+
 private let given = options(
     arguments,
     [
@@ -51,7 +59,7 @@ private func value(_ name: String, _ fallback: String) -> String { given[name]?.
 
 private let userHome = ProcessInfo.processInfo.environment["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
 private let binds = given["bind"] ?? []
-if binds.isEmpty { fail("--bind <bridge address> is required (never a wildcard)") }
+if binds.isEmpty, deviceWords == nil { fail("--bind <bridge address> is required (never a wildcard)") }
 private let idle = value("idle-minutes", "30")
 // "30m" must not quietly mean never.
 if idle.wholeMatch(of: #/[0-9]{1,4}/#) == nil { fail("--idle-minutes takes whole minutes, or 0 for never") }
@@ -61,6 +69,44 @@ private let home = value("home", "\(userHome)/.mobilerig")
 private let rig = value("rig", "rig-alpha")
 private let sdk = value("sdk", "/opt/homebrew/share/android-commandlinetools")
 private let buildSDK = value("build-sdk", "\(userHome)/android-sdk")
+
+private let jdk = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+
+// The rig's devices: AVDs, USB phones and, with Xcode, iOS simulators. None runs until a Mac boots one.
+private func deviceManager() -> CombinedDevices {
+    CombinedDevices(
+        AndroidDevices(home: userHome, sdk: sdk, box: box, notes: "\(home)/emulators.json", java: value("java-home", jdk)),
+        [
+            ("usb-", UsbDevices(sdk: sdk, jar: value("phone-jar", URL(filePath: ownPath()).deletingLastPathComponent().appending(path: "mobilerig-android.jar").path))),
+            ("ios-", SimulatorDevices(developerDir: value("developer-dir", xcode), mirror: ownPath(), box: box, notes: "\(home)/simulators.json")),
+        ])
+}
+
+if let words = deviceWords {
+    // The window may close before a download ends, which goes on.
+    signal(SIGPIPE, SIG_IGN)
+    let say: @Sendable (Data) -> Void = { data in
+        let line = [UInt8](data) + [10]
+        var sent = 0
+        while sent < line.count {
+            let n = line[sent...].withUnsafeBytes { write(1, $0.baseAddress, $0.count) }
+            if n <= 0 { return }
+            sent += n
+        }
+    }
+    let making = DeviceCommand.making(say: say)
+    // The window's Cancel ends this process: what it started must not go on.
+    signal(SIGTERM, SIG_IGN)
+    let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: DispatchQueue(label: "mobilerig.stop"))
+    stop.setEventHandler { making.cancel() }
+    stop.resume()
+    let command = DeviceCommand(
+        manager: deviceManager(), audit: AuditLog(path: "\(home)/audit.log"),
+        isPaused: { FileManager.default.fileExists(atPath: "\(home)/paused") })
+    let code = command.run(words, making, say: say)
+    if code == 2 { fail("devices takes list, catalog, add <model> <system> <name> or delete <id> <key>") }
+    exit(code)
+}
 
 private func read(_ path: String) -> String {
     guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
@@ -93,7 +139,7 @@ private var buildOptions = BuildOptions(
     env: [
         "HOME": userHome,
         "PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-        "JAVA_HOME": value("java-home", "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"),
+        "JAVA_HOME": value("java-home", jdk),
         "ANDROID_HOME": buildSDK,
         "ANDROID_SDK_ROOT": buildSDK,
         "LANG": "en_US.UTF-8",
@@ -122,14 +168,8 @@ daemonOptions.stateFile = "\(home)/state.json"
 daemonOptions.namesFile = "\(home)/names.json"
 daemonOptions.computer = computerName()
 
-// The rig's devices: AVDs, USB phones and, with Xcode, iOS simulators. None runs until a Mac boots one.
 if given["no-devices"] == nil {
-    let manager = CombinedDevices(
-        AndroidDevices(home: userHome, sdk: sdk, box: box, notes: "\(home)/emulators.json"),
-        [
-            ("usb-", UsbDevices(sdk: sdk, jar: value("phone-jar", URL(filePath: ownPath()).deletingLastPathComponent().appending(path: "mobilerig-android.jar").path))),
-            ("ios-", SimulatorDevices(developerDir: value("developer-dir", xcode), mirror: ownPath(), box: box, notes: "\(home)/simulators.json")),
-        ])
+    let manager = deviceManager()
     daemonOptions.devices = .init(manager: manager, uploads: "\(home)/uploads")
     daemonOptions.sampler = MacmonSampler(value("macmon", "/opt/homebrew/bin/macmon"))
     daemonOptions.source = "emulator"

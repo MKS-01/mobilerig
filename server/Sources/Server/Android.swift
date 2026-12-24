@@ -110,7 +110,11 @@ struct Avd {
     var abi: String?
     /// Only on a foldable: the postures its hinge sensor defines.
     var postures: [Posture]?
+    var isTablet = false
 }
+
+/// By the model's id in Google's list, as "pixel_tablet".
+private func isTablet(_ model: String) -> Bool { model.contains("tablet") || model == "pixel_c" }
 
 private func ini(_ text: String) -> [String: String] {
     var out: [String: String] = [:]
@@ -138,7 +142,8 @@ func parseAvdConfig(_ avd: String, _ text: String) -> Avd {
         } : []
     return Avd(
         avd: avd, name: display.replacingOccurrences(of: "_", with: " ").cut(to: 64), api: api,
-        abi: values["abi.type"].flatMap { $0.isEmpty ? nil : $0.cut(to: 32) }, postures: postures.isEmpty ? nil : postures)
+        abi: values["abi.type"].flatMap { $0.isEmpty ? nil : $0.cut(to: 32) }, postures: postures.isEmpty ? nil : postures,
+        isTablet: isTablet(values["hw.device.name"] ?? ""))
 }
 
 /// hw.ramSize from config.ini ("2048", "2048M" or "2G"), in bytes.
@@ -146,6 +151,20 @@ func parseRamSize(_ text: String) -> Int? {
     guard let m = text.firstMatch(of: #/(?im)^hw\.ramSize[ \t]*=[ \t]*(\d+)[ \t]*([MG]?)B?[ \t]*\r?$/#), let n = Int(m.1)
     else { return nil }
     return n * 1024 * 1024 * (m.2.uppercased() == "G" ? 1024 : 1)
+}
+
+/// The emulator raises an AVD's memory to this whatever its config says, by its screen and not by its Android version
+/// (measured on 37.3.10: 2.5 GB up to 1080x2424, 4 GB from 1280x2856).
+private func leastRAM(isLarge: Bool) -> Int { (isLarge ? 4096 : 2560) * 1024 * 1024 }
+
+/// The memory an emulator with this config.ini really gets.
+func emulatorRAM(_ text: String) -> Int? {
+    let values = ini(text)
+    guard let configured = parseRamSize(text) else { return nil }
+    guard let width = values["hw.lcd.width"].flatMap({ Int($0) }), let height = values["hw.lcd.height"].flatMap({ Int($0) }),
+        (1...10_000).contains(width), (1...10_000).contains(height)
+    else { return configured }
+    return max(configured, leastRAM(isLarge: width * height > 3_000_000))
 }
 
 /// config.ini with the keyboard on, or nil when there is nothing to change. avdmanager leaves it off,
@@ -196,6 +215,64 @@ func freePorts(_ used: [Int]) -> EmulatorPorts? {
         .map { EmulatorPorts(console: $0, grpc: 8554 + ($0 - 5554)) }
 }
 
+// MARK: Making one
+
+/// Google's own tool for AVDs. It is a Java program, and asks a question that "no" answers.
+private func avdmanager(_ arguments: [String], home: String, sdk: String, java: String) -> Output {
+    var env = ProcessInfo.processInfo.environment
+    (env["HOME"], env["ANDROID_AVD_HOME"], env["ANDROID_HOME"], env["ANDROID_SDK_ROOT"]) = (home, "\(home)/.android/avd", sdk, sdk)
+    if !java.isEmpty { env["JAVA_HOME"] = java }
+    // Each argument stays one word: "$@" is not read by the shell again.
+    return Child.run(
+        ["/bin/sh", "-c", #"echo no | "$0" "$@""#, "\(sdk)/cmdline-tools/latest/bin/avdmanager"] + arguments, env: env, timeout: 90)
+}
+
+/// `avdmanager list device`: phones, foldables and tablets, the ones most likely wanted first. Watches, TVs, cars
+/// and the old generic sizes are left out. Nil when the tool said nothing useful.
+func avdModels(_ said: Output) -> [Model]? {
+    let found = said.text.matches(of: #/id: \d+ or "([a-z0-9_]+)"\s+Name: ([^\n]+)/#).compactMap { m -> Model? in
+        let id = String(m.1)
+        guard matches(id, #/pixel(_[a-z0-9_]+)?|(small|medium)_(phone|tablet)/#) else { return nil }
+        let family: Model.Family = id.contains("fold") ? .foldable : isTablet(id) ? .tablet : .phone
+        return Model(id: id, name: m.2.trimmingCharacters(in: .whitespaces).cut(to: 64), platform: .android, family: family, systems: [],
+            // Google's list says no screen size; this holds for all of its 38 models.
+            memBytes: footprint(leastRAM(isLarge: id.contains(#/fold|_pro|[^a]_xl|pixel_xl|pixel_tablet|medium_tablet|pixel_c$/#))))
+    }
+    func generation(_ id: String) -> Int { id.firstMatch(of: #/^pixel_(\d+)/#).flatMap { Int($0.1) } ?? 0 }
+    let newest = found.map { generation($0.id) }.max() ?? 0
+    func rank(_ id: String) -> Int {
+        switch id {
+        case _ where generation(id) == newest && newest > 0: 0
+        case "pixel_\(newest - 1)": 1
+        case "pixel_\(newest - 2)": 2
+        case "pixel_tablet": 3
+        case "small_phone": 4
+        default: 100 - generation(id)
+        }
+    }
+    let sorted = found.enumerated().sorted { (rank($0.element.id), $0.offset) < (rank($1.element.id), $1.offset) }.map(\.element)
+    return sorted.isEmpty ? nil : sorted
+}
+
+/// An AVD name for a device's name: "Pixel 10 Pro" is Pixel_10_Pro, a second one Pixel_10_Pro_2. No dash, so it never
+/// looks like a phone's or a simulator's id.
+func freeAvdName(_ name: String, isTaken: (String) -> Bool) -> String {
+    let words = name.replacing(#/[^A-Za-z0-9]+/#, with: "_").trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+    let base = words.isEmpty ? "Device" : String(words.prefix(48))
+    return ([base] + (2...).lazy.prefix(200).map { "\(base)_\($0)" }).first { !isTaken($0) } ?? "\(base)_\(UUID().uuidString.prefix(8))"
+}
+
+/// A fresh config.ini made to run the image at `path`, with the name a person gave the device.
+func pointed(_ text: String, at path: String, _ system: String, named name: String) -> String {
+    let new = [
+        "image.sysdir.1": "\(path)/", "target": system, "avd.ini.displayname": name,
+    ]
+    let kept = text.split(separator: "\n").filter { line in
+        line.split(separator: "=").first.map { new[$0.trimmingCharacters(in: .whitespaces)] == nil } ?? true
+    }
+    return (kept.map(String.init) + new.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }).joined(separator: "\n") + "\n"
+}
+
 // MARK: What is running
 
 /// What a running emulator publishes about itself: its gRPC port and per-run token.
@@ -241,6 +318,10 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private let stopTimeout: TimeInterval
     /// What each emulator took when last measured.
     private let notes: Kept<Int>
+    private let images: AndroidImages
+    private let java: String
+    private let changing: ChangeLock
+    private let models: Shared<[Model]>
     private let lock = NSLock()
     /// Only what mobilerigd is in the middle of; everything else is read from the system.
     private var transient: [String: Device.State] = [:]
@@ -248,10 +329,23 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private var adb: String { "\(sdk)/platform-tools/adb" }
 
     /// `notes` is the file that keeps what each emulator took.
-    public init(
-        home: String, sdk: String, box: Int, notes: String? = nil, bootTimeout: TimeInterval = 180, stopTimeout: TimeInterval = 30
+    public convenience init(
+        home: String, sdk: String, box: Int, notes: String? = nil, java: String = "", bootTimeout: TimeInterval = 180,
+        stopTimeout: TimeInterval = 30
+    ) {
+        self.init(
+            home: home, sdk: sdk, box: box, notes: notes, java: java, bootTimeout: bootTimeout, stopTimeout: stopTimeout, fetch: curl)
+    }
+
+    init(
+        home: String, sdk: String, box: Int, notes: String?, java: String, bootTimeout: TimeInterval, stopTimeout: TimeInterval,
+        fetch: @escaping Fetch
     ) {
         self.notes = Kept(path: notes)
+        self.java = java
+        images = AndroidImages(sdk: sdk, folder: "\(home)/android-images", fetch: fetch)
+        changing = ChangeLock(path: "\(home)/.android/mobilerig.lock")
+        models = Shared(age: 3600) { avdModels(avdmanager(["list", "device"], home: home, sdk: sdk, java: java)) }
         (self.home, self.sdk, self.box, self.bootTimeout, self.stopTimeout) = (home, sdk, box, bootTimeout, stopTimeout)
     }
 
@@ -276,7 +370,8 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         return listAvds(home).map { a in
             Device(
                 avd: a.avd, name: a.name, platform: .android, api: a.api, abi: a.abi,
-                state: state(of: a.avd) ?? (live.contains(a.avd) ? .running : .off), postures: a.postures)
+                state: state(of: a.avd) ?? (live.contains(a.avd) ? .running : .off), postures: a.postures,
+                tablet: a.isTablet ? true : nil)
         }
     }
 
@@ -290,7 +385,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             if let bytes = settled.flatMap(memorable) { notes.change(a.avd) { _ in bytes } }
             return DeviceMemory(
                 avd: a.avd, name: a.name, running: e != nil, usedBytes: settled,
-                configuredBytes: parseRamSize(config(home, a.avd)), expectedBytes: notes[a.avd])
+                configuredBytes: emulatorRAM(config(home, a.avd)), expectedBytes: notes[a.avd])
         }
     }
 
@@ -361,6 +456,128 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             }
         }
         return .done("Stopping \(avd).")
+    }
+
+    // MARK: Adding and deleting
+
+    public func catalog() -> Catalog {
+        var out = Catalog()
+        // A new AVD starts from an image in the SDK, which setup puts there.
+        guard images.base != nil, let models = models.get() else { return out }
+        let systems = images.systems()
+        out.systems = systems.systems
+        out.models = models.map { model in
+            var model = model
+            model.systems = systems.systems.map(\.id)
+            return model
+        }
+        (out.freeBytes, out.isPartial) = (freeDisk(home), systems.isPartial ? true : nil)
+        return out
+    }
+
+    public func create(_ new: NewDevice, _ making: Making) -> ActionResult {
+        let offer = catalog()
+        guard offer.models.contains(where: { $0.id == new.model }), let system = offer.systems.first(where: { $0.id == new.system }),
+            let base = images.base
+        else { return .fail("This rig can't make that device.") }
+        if let why = nameTaken(new.name) { return why }
+        let free = freeDisk(home)
+        guard free >= system.diskBytes else {
+            return .fail("\(new.name) needs about \(gigabytes(system.diskBytes)) and the rig has \(gigabytes(free)) free.")
+        }
+        return images.lock.hold {
+            if let why = images.bring(new.system, making) { return .fail(why) }
+            return changing.hold { make(new, from: base, making) }
+        }
+    }
+
+    private func nameTaken(_ name: String) -> ActionResult? {
+        listAvds(home).contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            ? .fail("There is already a device called \(name). Give this one another name.") : nil
+    }
+
+    /// With `changing` held. avdmanager knows only the SDK's own images, so the AVD is made from one of those and
+    /// then pointed at the image it is to run.
+    private func make(_ new: NewDevice, from base: String, _ making: Making) -> ActionResult {
+        if let why = nameTaken(new.name) { return why }
+        if making.isCanceled { return .fail("Canceled.") }
+        guard let image = images.path(of: new.system) else { return .fail("\(androidName(new.system)) is no longer on this rig. Try again.") }
+        let avds = "\(home)/.android/avd"
+        try? FileManager.default.createDirectory(atPath: avds, withIntermediateDirectories: true)
+        let avd = freeAvdName(new.name) { FileManager.default.fileExists(atPath: "\(avds)/\($0).avd") || FileManager.default.fileExists(atPath: "\(avds)/\($0).ini") }
+        let made = avdmanager(
+            ["create", "avd", "-n", avd, "-d", new.model, "-k", "system-images;\(base);google_apis_playstore;arm64-v8a"],
+            home: home, sdk: sdk, java: java)
+        let text = config(home, avd)
+        let ready = pointed(text, at: image, new.system, named: new.name)
+        // Google's tools read the version here, beside the folder.
+        let beside = "\(avds)/\(avd).ini"
+        if let said = try? String(contentsOfFile: beside, encoding: .utf8) {
+            try? said.replacing(#/(?m)^target=.*$/#, with: "target=\(new.system)").write(toFile: beside, atomically: true, encoding: .utf8)
+        }
+        guard made.ok, !text.isEmpty, (try? ready.write(toFile: configPath(home, avd), atomically: true, encoding: .utf8)) != nil else {
+            remove(avd)
+            return .fail("The rig's Android tools could not make \(new.name). Press Check every step again on the rig.")
+        }
+        return .done("Created \(new.name).")
+    }
+
+    private func key(_ avd: String) -> String? {
+        var info = stat()
+        // The folder's own number: another AVD with the same name has a new one.
+        guard known(avd), lstat("\(home)/.android/avd/\(avd).avd", &info) == 0 else { return nil }
+        return identityKey("\(avd) \(info.st_ino) \(info.st_birthtimespec.tv_sec)")
+    }
+
+    /// The version mobilerigd downloaded for this AVD, when no other AVD runs it.
+    private func onlyUser(_ avd: String) -> String? {
+        guard let id = images.brought(config(home, avd)) else { return nil }
+        return listAvds(home).contains { $0.avd != avd && images.brought(config(home, $0.avd)) == id } ? nil : id
+    }
+
+    public func belongings(_ avd: String) -> Belongings? {
+        guard let key = key(avd) else { return nil }
+        let system = onlyUser(avd)
+        let bytes = diskUse("\(home)/.android/avd/\(avd).avd") + (system.map { diskUse("\(images.folder)/\($0)") } ?? 0)
+        return Belongings(bytes: bytes, key: key, system: system.map(androidName))
+    }
+
+    public func delete(_ avd: String, key wanted: String) -> ActionResult {
+        guard let name = listAvds(home).first(where: { $0.avd == avd })?.name, key(avd) == wanted else {
+            return .fail("That device has changed. Look at it again before you delete it.")
+        }
+        if running(avd) != nil {
+            _ = stop(avd)
+            guard waitFor(stopTimeout + 10, every: 0.5, { running(avd) == nil && state(of: avd) == nil }) else {
+                return .fail("\(name) did not stop, so it was not deleted.")
+            }
+        }
+        // Nothing boots it from here on.
+        guard claim(avd, .stopping, unless: [.booting, .stopping]) else {
+            return .fail("\(name) is still booting. Stop it, or wait a moment.")
+        }
+        defer { release(avd) }
+        return changing.hold {
+            guard running(avd) == nil, key(avd) == wanted else { return .fail("\(name) has just changed, so it was not deleted.") }
+            guard remove(avd) else { return .fail("\(name) could not be deleted.") }
+            notes.forget(avd)
+            // One being added may be about to use it: then it stays until the next delete.
+            images.lock.holdIfFree {
+                images.dropUnused { id in listAvds(home).contains { images.brought(config(home, $0.avd)) == id } }
+            }
+            return .done("Deleted \(name).")
+        }
+    }
+
+    /// Its folder first gets a name that no list shows, so it is there whole or not at all.
+    @discardableResult
+    private func remove(_ avd: String) -> Bool {
+        guard isAvdName(avd) else { return false }
+        let folder = "\(home)/.android/avd", gone = "\(folder)/.deleted-\(UUID().uuidString)"
+        let moved = rename("\(folder)/\(avd).avd", gone) == 0
+        guard moved || errno == ENOENT else { return false }
+        unlink("\(folder)/\(avd).ini")
+        return !moved || (try? FileManager.default.removeItem(atPath: gone)) != nil
     }
 
     public func open(_ avd: String) throws -> DeviceSession? {

@@ -76,6 +76,21 @@ public protocol DeviceManager: Sendable {
     func open(_ id: String) throws -> DeviceSession?
     /// Installs an app already written to a private file on the rig.
     func install(_ id: String, path: String) -> ActionResult
+    /// What can be made here.
+    func catalog() -> Catalog
+    /// Makes a device and returns when it is there: minutes, when its Android has to be downloaded first.
+    func create(_ new: NewDevice, _ making: Making) -> ActionResult
+    /// What a delete would take; nil for a device that can't be deleted.
+    func belongings(_ id: String) -> Belongings?
+    /// Stops the device if it runs, then deletes it and its data, if `key` is still its own. Returns when it is gone.
+    func delete(_ id: String, key: String) -> ActionResult
+}
+
+extension DeviceManager {
+    public func catalog() -> Catalog { Catalog() }
+    public func create(_: NewDevice, _: Making) -> ActionResult { .fail("This rig can't make that device.") }
+    public func belongings(_: String) -> Belongings? { nil }
+    public func delete(_: String, key _: String) -> ActionResult { .fail("That is a real device. It can't be deleted.") }
 }
 
 /// Several managers as one list. Each but the first owns the ids that start with its prefix
@@ -112,6 +127,19 @@ public struct CombinedDevices: DeviceManager {
     public func stop(_ id: String) -> ActionResult { owner(id)?.stop(id) ?? none }
     public func open(_ id: String) throws -> DeviceSession? { try owner(id)?.open(id) }
     public func install(_ id: String, path: String) -> ActionResult { owner(id)?.install(id, path: path) ?? none }
+    public func catalog() -> Catalog {
+        gather { [$0.catalog()] }.reduce(into: Catalog()) { all, one in
+            all.models += one.models
+            all.systems += one.systems
+            all.freeBytes = max(all.freeBytes, one.freeBytes)
+            if one.isPartial == true { all.isPartial = true }
+        }
+    }
+    public func create(_ new: NewDevice, _ making: Making) -> ActionResult {
+        owner(new.platform == .ios ? "ios-" : "")?.create(new, making) ?? none
+    }
+    public func belongings(_ id: String) -> Belongings? { owner(id)?.belongings(id) }
+    public func delete(_ id: String, key: String) -> ActionResult { owner(id)?.delete(id, key: key) ?? none }
 }
 
 /// An APK or a zipped .app is a zip: refuse anything else before a tool sees it.

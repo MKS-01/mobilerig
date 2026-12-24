@@ -3,11 +3,38 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
-## 2026-12-24 · Create and delete devices from the app (asked for, not designed)
+## 2026-12-24 · Create and delete devices from the app (built)
 
-**Asked by the user:** make and delete simulators and emulators from the Mac and from the rig. Today setup makes one Pixel 8 and
-Xcode makes the iPhones; there is no way to add or remove one in the app. To settle first: the screens (variants on the canvas), what
-a delete asks before it takes a device's data, and that both are audited and refused while the rig is paused.
+**Decided by the user:** variant A, everything about a new device on one sheet, opened from the toolbar's `+`. Turned down: B, a page of drawings, and
+C, making one from Search.
+
+**As built**
+- **The sheet:** Android, iPhone or iPad; the model, newest first; a name; the system; about how much memory and disk it takes. The device then shows
+  under "Being added" until it is there.
+- **Delete** is in a row's own menu and always asks: what goes, how much it frees, which other Mac has it open. A running device is stopped first. It
+  goes with a key of the very device asked about, because a simulator's id passes to its namesake.
+- **On the rig**, its window has a Devices page, largest first, for making room.
+- Real phones have no Delete. AI agents have no tool for either. Creating is never refused for memory; booting is, as before.
+
+**Android versions are downloaded by `mobilerigd` itself**, into `_mobilerig`'s `~/android-images`: over HTTPS, against Google's checksum, and only under
+terms the owner accepted at setup. Not `sdkmanager`: the SDK is the owner's, and it would bring a second emulator along. `avdmanager` only knows images of the SDK,
+so a device is made from the installed one and then pointed at its own. A version nobody uses any more is deleted with its last device. Only
+released Play Store images from Android 13 on, one per version.
+
+**An emulator's memory goes by its screen.** 37.3.10 raises an AVD to 2.5 GB up to 1080x2424 and to 4 GB from 1280x2856, whatever the
+version (12 models tried, on Android 16 and 17). Counted that way until it is measured.
+
+**Tried on this Mac:** Android 13 downloaded, made and deleted with its image; a foldable on Android 16 booted in 19 s; a simulator made and
+deleted. **Not tried:** any of it on the rig.
+
+**Done when**
+1. `+` opens the sheet with models, name, system, memory and disk.
+2. A device on a system that is there appears in the list, off, and boots.
+3. A version that is not there shows its size and downloads with progress. Cancel leaves nothing behind; a damaged file, terms not accepted and too little disk are refused in clear words.
+4. Delete always asks, and only the device asked about goes.
+5. While paused both are refused, and audited.
+6. The rig's window lists sizes, deletes and makes devices.
+7. A real phone has no Delete, and an agent can do neither.
 
 ## 2026-12-24 · Dropping today's Android emulator (the user's goal, nothing decided)
 
@@ -67,8 +94,7 @@ window asks the same tool, as `_mobilerig`.
 - **Turning off 25 Google apps:** 2% less memory. Android fills what RAM it has with its cache.
 - **Always a cold boot:** 0.6 GiB less than a quick boot, but 11 s and not 2.5.
 
-**Android 17 needs 4 GB of RAM**, says Google, and the emulator raises an AVD to its least by itself. Before the app can make such a device, one not measured yet has
-to be counted with that and not with its `hw.ramSize`.
+**The emulator raises an AVD's RAM to its least by itself**, by its screen: see "Create and delete devices".
 
 **Done when**
 1. A running emulator's memory is within 10% of its footprint on the rig.

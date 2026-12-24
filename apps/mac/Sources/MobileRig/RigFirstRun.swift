@@ -433,12 +433,19 @@ private struct RigCode<Cancel: View>: View {
 /// The rig once it runs, also what the menu bar shows on it.
 struct RigHome: View {
     let model: RigFirstRun
+    @State private var devices = RigDeviceList()
+    @State private var showsDevices = false
 
     var body: some View {
+        if showsDevices { RigDevicesPage(model: model, list: devices) { showsDevices = false } } else { home }
+    }
+
+    private var home: some View {
         SetupPage(title: model.title, words: "This Mac is the rig. It runs the devices and builds for your other Mac.", isCentred: false) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     RigFacts(model: model)
+                    if model.done.contains(.password) { devicesLine }
                     if !model.isCabled {
                         Label("The Thunderbolt cable is not connected.", systemImage: "cable.connector").padding(.top, 8)
                     }
@@ -459,6 +466,26 @@ struct RigHome: View {
             .help("A device nobody taps, types on or installs to is shut down, to free this Mac's memory")
             Spacer()
             ResetButton(isRig: true)
+        }
+        .task(id: model.done.contains(.password)) { if model.done.contains(.password) { await devices.look() } }
+    }
+
+    private var devicesLine: some View {
+        VStack(spacing: 0) {
+            Divider().padding(.top, 6)
+            Button { showsDevices = true } label: {
+                HStack(spacing: 6) {
+                    Text("Devices").fontWeight(.semibold)
+                    Spacer()
+                    if let items = devices.items {
+                        Text("\(items.count) · \(devices.bytes.formatted(.byteCount(style: .file))) on disk").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                .frame(minHeight: 40)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
     }
 }

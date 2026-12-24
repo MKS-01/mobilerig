@@ -94,19 +94,23 @@ public struct Device: Encodable, Sendable {
     public var os: String?
     public var detail: String?
     public var postures: [Posture]?
+    /// True on a tablet, whose name need not say so.
+    public var tablet: Bool?
 
     public init(
         avd: String, name: String, platform: Platform, api: Int? = nil, abi: String? = nil, state: State,
-        kind: Kind? = nil, os: String? = nil, detail: String? = nil, postures: [Posture]? = nil
+        kind: Kind? = nil, os: String? = nil, detail: String? = nil, postures: [Posture]? = nil, tablet: Bool? = nil
     ) {
         (self.avd, self.name, self.platform, self.state) = (avd, name, platform, state)
         (self.kind, self.os, self.detail, self.postures) = (kind, os, detail, postures)
-        (self.api, self.abi) = (api, abi)
+        (self.api, self.abi, self.tablet) = (api, abi, tablet)
     }
 }
 
 struct DeviceList: Encodable {
     let devices: [Device]
+    /// Devices being made; absent when there are none.
+    var adding: [Addition]?
     @Null var active: String?
 }
 
@@ -467,4 +471,12 @@ func projectName(inRequest body: Data) -> String? {
         let project = object["project"] as? String, Name.isProject(project)
     else { return nil }
     return project
+}
+
+/// The body of a delete: the key of the device the person was asked about.
+func deleteKey(inRequest body: Data) -> String? {
+    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], Set(object.keys) == ["key"],
+        let key = object["key"] as? String, matches(key, #/[0-9a-f]{16}/#)
+    else { return nil }
+    return key
 }

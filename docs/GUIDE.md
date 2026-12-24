@@ -35,6 +35,10 @@ Security. Open it on both Macs, and pick **The spare one** there and **The one I
 - The rest installs by itself, including a Pixel 8 emulator. Your Mac tells you when it is ready
   (early), and the menu bar offers to boot it.
 
+**More devices:** press **+** in the window and choose **New device…** for another emulator or simulator. To delete one, right-click it. The
+spare Mac's own window has a **Devices** page too, with what each one takes on disk. An Android version that is not there yet is downloaded
+first, about 2 GB. Simulators need Xcode on the spare Mac.
+
 **Using an AI coding agent?** For two Macs, open the clone in Claude Code and say "set up my rig". The
 [setup skill](../.claude/skills/mobilerig-setup/SKILL.md) has it run what it can and tell you the
 steps that need a person.

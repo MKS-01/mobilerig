@@ -1,4 +1,5 @@
 // What goes to adb, a phone and simctl, and what is read back from them.
+import CryptoKit
 import Foundation
 import Testing
 
@@ -81,6 +82,65 @@ struct DeviceTests {
         #expect(stubborn.wait(15) != nil)
     }
 
+    @Test func `an Android version comes only under accepted terms and undamaged, and goes with its last device`() throws {
+        let home = temporaryFolder(), sdk = "\(home)/sdk", images = "\(home)/android-images"
+        write("", to: "\(sdk)/system-images/android-36/google_apis_playstore/arm64-v8a/system.img")
+        write("Pkg.Revision=37.3.10", to: "\(sdk)/emulator/source.properties")
+        // As Google's own tool: it lists models, and makes an AVD from an image of the SDK.
+        write(
+            """
+            #!/bin/sh
+            if [ "$1" = list ]; then printf 'id: 3 or "wearos_square"\\n    Name: Wear\\n---\\nid: 4 or "pixel_9"\\n    Name: Pixel 9\\n'; exit; fi
+            mkdir -p "$ANDROID_AVD_HOME/$4.avd" && : > "$ANDROID_AVD_HOME/$4.ini"
+            printf 'hw.ramSize=2G\\nhw.lcd.width=1280\\nhw.lcd.height=2856\\nimage.sysdir.1=system-images/android-36/x/\\n' > "$ANDROID_AVD_HOME/$4.avd/config.ini"
+
+            """, to: "\(sdk)/cmdline-tools/latest/bin/avdmanager", executable: true)
+        write("", to: "\(home)/zip/arm64-v8a/system.img")
+        #expect(Child.run(["/usr/bin/bsdtar", "-a", "-cf", "\(home)/image.zip", "-C", "\(home)/zip", "arm64-v8a"]).ok)
+        let zip = try Data(contentsOf: URL(filePath: "\(home)/image.zip"))
+        let hex = { (data: Data) in Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+        func package(_ id: String, _ emulator: Int, channel: Int = 0) -> String {
+            """
+            <remotePackage path="system-images;\(id);google_apis_playstore;arm64-v8a"><uses-license ref="terms"/>
+            <dependencies><dependency path="emulator"><min-revision><major>\(emulator)</major></min-revision></dependency></dependencies>
+            <channelRef ref="channel-\(channel)"/><archives><archive><complete><size>\(zip.count)</size>
+            <checksum type="sha1">\(hex(zip))</checksum><url>image.zip</url></complete></archive></archives></remotePackage>
+            """
+        }
+        // Too new for this emulator, a beta, and a second name for what is here: none is offered.
+        let list = "<sdk><license id=\"terms\">Be  good.</license>" + package("android-37.0", 37) + package("android-37.1", 99)
+            + package("android-38", 37, channel: 1) + package("android-36.1", 37) + "</sdk>"
+        let damaged = Held<Bool>()
+        damaged.set(true)
+        let android = AndroidDevices(
+            home: home, sdk: sdk, box: 1600, notes: nil, java: "", bootTimeout: 1, stopTimeout: 1,
+            fetch: { url, file, _, _ in
+                let isList = url.hasSuffix(".xml")
+                try? (isList ? Data(list.utf8) : damaged.end() == true ? Data("half".utf8) : zip).write(to: URL(filePath: file))
+                return nil
+            })
+        let offer = android.catalog()
+        #expect(offer.models.map(\.id) == ["pixel_9"])
+        #expect(offer.systems.map(\.id) == ["android-37.0", "android-36"] && offer.systems.map { $0.downloadBytes != nil } == [true, false])
+
+        func add(_ name: String) -> ActionResult { android.create(NewDevice(model: "pixel_9", system: "android-37.0", name: name)!, Making()) }
+        #expect(add("delta").text.contains("terms"))
+        write(hex(Data("Be good.".utf8)), to: "\(sdk)/licenses/terms")
+        #expect(add("delta").text.contains("damaged"))
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: images)) == [] && android.list().isEmpty)
+        #expect(add("delta").ok && add("echo two").ok && !add("Delta").ok)
+        #expect(android.list().map(\.avd) == ["delta", "echo_two"] && android.list().map(\.api) == [37, 37])
+        // The emulator takes 4 GB for a screen this large whatever it is told, so it is counted as that.
+        #expect(android.memory().first?.configuredBytes == 4 * gib)
+
+        let first = try #require(android.belongings("delta")), second = try #require(android.belongings("echo_two"))
+        #expect(first.system == nil && !android.delete("echo_two", key: first.key).ok)
+        #expect(android.delete("delta", key: first.key).ok && FileManager.default.fileExists(atPath: "\(images)/android-37.0"))
+        #expect(android.belongings("echo_two")?.system == "Android 17" && android.delete("echo_two", key: second.key).ok)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: images)) == [])
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: "\(home)/.android/avd")) == [])
+    }
+
     @Test func `phones are listed only on a cable, by a hash, and driven with our messages`() {
         let phones = parseUsbPhones("""
             List of devices attached
@@ -107,6 +167,13 @@ struct DeviceTests {
         let found = try #require(parseSimulators(Data(json.utf8)))
         #expect(found.map(\.id) == ["ios-iphone-17e-27.0", "ios-ipad-mini-27.0"])
         #expect(found[0].state == .running)
+        // What can be made: iPhones and iPads for an iOS that is installed, twins that differ in memory last.
+        let types = ["iPad Pro (M5) (16GB)", "iPad Pro (M5)", "Apple TV"].enumerated().map {
+            #"{"identifier":"type.\#($0)","name":"\#($1)","productFamily":"\#($1.prefix(4) == "iPad" ? "iPad" : "Apple TV")"}"#
+        }.joined(separator: ",")
+        let kinds = #"{"runtimes":[{"identifier":"x.iOS-27-0","version":"27.0","platform":"iOS","isAvailable":true,"supportedDeviceTypes":[\#(types)]},{"identifier":"x.iOS-26-0","version":"26.0","platform":"iOS","isAvailable":false}]}"#
+        let catalog = try #require(parseSimulatorCatalog(Data(kinds.utf8)))
+        #expect(catalog.systems.map(\.name) == ["iOS 27.0"] && catalog.models.map(\.id) == ["type.1", "type.0"])
         var input = SimulatorInput()
         #expect(input.touch(id: 0, x: 0.5, y: 0.25, pressed: true) == "t d 0.50000 0.25000")
         #expect(input.touch(id: 0, x: 0.5, y: 0.5, pressed: true) == "t m 0.50000 0.50000")

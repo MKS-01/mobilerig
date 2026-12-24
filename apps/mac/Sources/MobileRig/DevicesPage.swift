@@ -64,9 +64,12 @@ struct DevicesPage: View {
         let theirs = found(rig.isSpareAway ? [] : rig.devices)
         let running = theirs.filter { $0.state != .off }, off = theirs.filter { $0.state == .off }
         let mine = found(rig.phones.devices)
+        let adding = rig.isSpareAway ? [] : rig.additions.filter {
+            (group == .all || (group == .ios) == ($0.platform == .ios)) && (search.isEmpty || $0.name.localizedStandardContains(search))
+        }
         // Only All says there are no phones, and how to get one.
         let asksToPair = group == .all && search.isEmpty && rig.phones.devices.isEmpty && rig.phones.hasLooked
-        let hasNone = running.isEmpty && off.isEmpty && mine.isEmpty && !asksToPair && !rig.isReachingSpare
+        let hasNone = running.isEmpty && off.isEmpty && mine.isEmpty && adding.isEmpty && !asksToPair && !rig.isReachingSpare
         // With nothing else to show, the empty state takes the middle of the page.
         let isBare = hasNone && !rig.isSpareAway && rig.message == nil
         // Not a List: it cuts rows to 24 points when they all arrive at once, as on launch.
@@ -75,6 +78,15 @@ struct DevicesPage: View {
                 if let message = rig.message { MessageCard(rig: rig, message: message) }
                 if rig.isSpareAway { SpareBanner(rig: rig) }
                 if rig.isPaused { PausedNote(rig: rig) }
+                if !adding.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        heading("Being added", "On the spare Mac")
+                        ForEach(adding) { one in
+                            Divider()
+                            AdditionRow(addition: one) { Task { await rig.cancel(one) } } retry: { Task { await rig.retry(one) } }
+                        }
+                    }
+                }
                 if !running.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         heading("Running")
@@ -111,6 +123,15 @@ struct DevicesPage: View {
         .overlay { if isBare { none } }
         .searchable(text: $search, prompt: "Search")
         .task { await rig.phones.watch() }
+        .alert(
+            rig.deleting.map { DeleteWords.title($0.device.name, isRunning: $0.device.state == .running) } ?? "",
+            isPresented: Binding(get: { rig.deleting != nil }, set: { if !$0 { rig.deleting = nil } }), presenting: rig.deleting
+        ) { asked in
+            Button("Delete", role: .destructive) { Task { await rig.delete(asked.device, key: asked.takes.key) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { asked in
+            Text(DeleteWords.line(asked.takes, isRunning: asked.device.state == .running, on: "on the spare Mac"))
+        }
     }
 
     private func phones(_ mine: [RigDevice], besideRigDevices: Bool) -> some View {

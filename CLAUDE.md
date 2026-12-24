@@ -40,6 +40,8 @@ server/                     mobilerigd, the rig's server: one Swift package
                             gRPC, encoded in-process), USB phones (Phones.swift, through
                             native/mobilerig-android), iOS simulators (simctl, and the mirror child), builds and
                             the mobilerig.toml reader, the audit log, the rig's memory and hardware
+                            Making and deleting devices: Catalog.swift, AndroidImages.swift (downloads), and DeviceCommand.swift
+                            (`mobilerigd devices`, for the rig's own window)
   Sources/SimBridge/        Objective-C over the private simulator APIs
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
@@ -109,7 +111,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     bound only to that private address, hearing only the phone, open only while its window is.
   - AI agents reach the app only by a Unix socket (folder 0700, socket 0600, the caller's user checked), never
     a network port, listening only while the user has agent access on, which starts off. Tools act only on
-    devices the app lists; a real phone gets no logs, rotation, start or stop; no tool runs a build or a shell
+    devices the app lists; a real phone gets no logs, rotation, start or stop; no tool makes or deletes a device, runs a build or a shell
     command. Each action is listed in the app, never with the typed text.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
     loopback. `adb` on your Mac, for a wireless phone, keeps its server on loopback: never `-a`. The one
@@ -118,7 +120,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   - Every message is schema-validated with size limits; unknown types are rejected.
   - Signing keys live only in `_mobilerig`'s keychain, are redacted from logs, and are never
     synced or committed.
-  - Every privileged action (build, install, pair, unpair, secrets) is written to the
+  - Every privileged action (build, install, making or deleting a device, pair, unpair, secrets) is written to the
     rig's audit log. A Wi-Fi phone or a real iPhone never touches
     the rig, so pairing one and installing on it are not.
   - Memory is the device limit, enforced in `mobilerigd` (warn past comfortable, refuse at the
