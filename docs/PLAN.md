@@ -171,7 +171,7 @@ The rules are in the `mobilerig-design-system` skill. Behind them, all the user'
 - **Apple's system colours only, and no blue buttons.** Row buttons are symbols on grey rounded squares ("for now").
 - **A device's window is only the device**, with the real body read from Xcode or the Android SDK at run time: that art is not ours to ship.
 - **A short side list** and friendly empty states. **Logs** have their own window, are kept to 5000 lines and never written to disk.
-- **The icon** is a MacBook, a Mac mini and a phone, white on graphite.
+- **The icon** is a MacBook, a Mac mini and a phone, black on white; the menu bar has the MacBook and phone (the user, 2026-12-25).
 - **README:** one poster, short sections, long steps in the guide.
 
 ## Turned down
@@ -204,6 +204,9 @@ Don't propose one of these again unless the user asks.
 - Side list: by where a thing runs; a rail of icons. Empty states: a column for each Mac; a drawing of the broken link.
 - Settings: toolbar tabs; sizes per project. New device: a page of drawings; making one from Search.
 - Icon: a phone in a viewfinder, the abstract marks (Lift, Link, Touch), coloured or outline marks, and the other drawings of the three devices.
+- Menu bar icon (the user, 2026-12-24): state marks on it, and new marks (memory gauge, slots, hanging phone, stack, tile). Today's stays, with no state.
+- Notches and the phone's island on either icon (the user, 2026-12-24): both are drawn flat.
+- The app icon without the Mac mini, matching the menu bar exactly, and a wide phone that reads as an iPad (the user, 2026-12-25).
 - README: a picture in every section, a row of seven links, a one-screen version, six redrawings of the How it works diagram, and three other posters.
 
 ## Measured
