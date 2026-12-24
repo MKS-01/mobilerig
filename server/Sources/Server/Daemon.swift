@@ -7,6 +7,8 @@ import Foundation
 let maxUnsentBytes = 512 * 1024
 /// Actions one device may have running or waiting.
 private let maxActions = 8
+/// Devices that may be opening at once; each has a thread.
+private let maxOpening = 8
 let logHistory = 500
 /// The most addresses one mmld listens on.
 let maxListeners = 4
@@ -118,10 +120,6 @@ final class Viewer: @unchecked Sendable {
     var gone = false
     /// The device asked for last, so a slow open does not undo a later choice.
     var wanted: String?
-    /// One thread opens for this viewer, whatever it sends: it takes the newest choice when free.
-    var asked = 0
-    var choosing = false
-    let queue = DispatchQueue(label: "mml.viewer", qos: .userInitiated)
 
     init(_ sink: any FrameSink, by: String?) { (self.sink, self.by) = (sink, by) }
 
@@ -143,10 +141,6 @@ final class Viewer: @unchecked Sendable {
 final class Feed: @unchecked Sendable {
     let avd: String
     let session: DeviceSession
-    /// Actions run one at a time, off every shared queue: a hung adb holds up this device only.
-    let actions = DispatchQueue(label: "mml.actions", qos: .userInitiated)
-    /// Actions running or waiting. Guarded by the daemon.
-    var acting = 0
     private let lock = NSLock()
     private var viewers: [Viewer] = []
     /// The frames since the last key frame: a new viewer is caught up from this, not made to wait.
@@ -255,6 +249,17 @@ final class Feed: @unchecked Sendable {
 private final class Opening: @unchecked Sendable {
     let done = DispatchGroup()
     var result: Result<Feed, OpenError> = .failure(OpenError(""))
+    /// Viewers to show it to once it is open.
+    var viewers: [Viewer] = []
+    /// A request is waiting for it too, so it stays open without a viewer.
+    var held = false
+}
+
+/// One device's actions, one at a time. Kept by id: reopening must not start another beside a hung one.
+private final class Actions: @unchecked Sendable {
+    let queue = DispatchQueue(label: "mml.actions", qos: .userInitiated)
+    /// Running or waiting. Guarded by the daemon.
+    var count = 0
 }
 
 // MARK: The daemon
@@ -268,6 +273,7 @@ public final class Daemon: @unchecked Sendable {
     private var viewers: [ObjectIdentifier: Viewer] = [:]
     private var feeds: [String: Feed] = [:]
     private var opening: [String: Opening] = [:]
+    private var actions: [String: Actions] = [:]
     /// The device most recently shown: where a new viewer starts, and what /v1/devices calls active.
     private var lastAvd: String?
     /// What each pinned Mac calls itself. Shown on screens, never written to a log.
@@ -345,9 +351,9 @@ public final class Daemon: @unchecked Sendable {
     // MARK: Feeds
 
     /// Ends a feed; whoever still watches it is shown nothing.
-    private func close(_ feed: Feed) {
+    private func close(_ feed: Feed, ifUnwatched: Bool = false) {
         lock.lock()
-        guard let watching = feed.end() else {
+        guard !ifUnwatched || feed.watchers.isEmpty, let watching = feed.end() else {
             lock.unlock()
             return
         }
@@ -365,7 +371,7 @@ public final class Daemon: @unchecked Sendable {
         if o.devices != nil { viewer.sink.send(text: Outgoing.device(device)) }
     }
 
-    /// The feed for a running device, opening its session on first use; or the reason it can't.
+    /// The feed for a running device, waiting for it to open; or the reason there is none.
     private func feed(for avd: String) -> Result<Feed, OpenError> {
         if o.paused() { return .failure(OpenError(pausedText)) }
         lock.lock()
@@ -373,24 +379,50 @@ public final class Daemon: @unchecked Sendable {
             lock.unlock()
             return .success(have)
         }
-        if let pending = opening[avd] {
-            lock.unlock()
-            pending.done.wait()
-            return pending.result
-        }
+        let pending = startOpening(avd)
+        pending?.held = true
+        lock.unlock()
+        guard let pending else { return .failure(OpenError(openingText)) }
+        pending.done.wait()
+        return pending.result
+    }
+
+    private var openingText: String { "\(o.rig) is still opening other devices." }
+
+    /// With the lock held: the open under way, or a new one on a thread of its own. Nil when too many are.
+    private func startOpening(_ avd: String) -> Opening? {
+        if let pending = opening[avd] { return pending }
+        guard opening.count < maxOpening else { return nil }
         let mine = Opening()
         mine.done.enter()
         opening[avd] = mine
-        lock.unlock()
-        mine.result = openFeed(avd)
-        lock.withLock {
-            if case .success(let feed) = mine.result { feeds[avd] = feed }
-            opening[avd] = nil
+        Thread.detachNewThread { [self] in
+            let result = openFeed(avd)
+            // Before anyone can see the feed, and outside the lock: it starts processes.
+            if case .success(let feed) = result { feed.start() }
+            deliver(mine, avd, result)
         }
-        // Outside the lock: it starts processes. A session closed meanwhile ends what it starts.
-        if case .success(let feed) = mine.result { feed.start() }
+        return mine
+    }
+
+    /// Shows what was opened to whoever still wants it, and closes it when nobody does.
+    private func deliver(_ mine: Opening, _ avd: String, _ result: Result<Feed, OpenError>) {
+        var left: [Feed] = []
+        lock.lock()
+        mine.result = result
+        opening[avd] = nil
+        let takers = mine.viewers.filter { !$0.gone && $0.wanted == avd }
+        switch result {
+        case .success(let feed):
+            feeds[avd] = feed
+            for viewer in takers { if let old = move(viewer, to: feed) { left.append(old) } }
+            if !mine.held { left.append(feed) }
+        case .failure(let why):
+            for viewer in takers { refuse(viewer, why.words) }
+        }
+        lock.unlock()
+        for feed in left { close(feed, ifUnwatched: true) }
         mine.done.leave()
-        return mine.result
     }
 
     private func openFeed(_ avd: String) -> Result<Feed, OpenError> {
@@ -416,77 +448,54 @@ public final class Daemon: @unchecked Sendable {
         feed.attach(viewer)
     }
 
+    /// With the lock held. Returns the feed it left, when nobody watches that one now.
+    private func move(_ viewer: Viewer, to feed: Feed?) -> Feed? {
+        guard viewer.feed !== feed else { return nil }
+        var abandoned: Feed?
+        if let old = viewer.feed {
+            viewer.feed = nil
+            if old.detach(viewer) == 0 { abandoned = old }
+        }
+        if let feed { watch(viewer, feed) }
+        return abandoned
+    }
+
     /// Takes a viewer off its feed. A device nobody watches is closed, freeing the rig.
     private func unwatch(_ viewer: Viewer) {
-        let abandoned: Feed? = lock.withLock {
-            guard let feed = viewer.feed else { return nil }
-            viewer.feed = nil
-            return feed.detach(viewer) == 0 ? feed : nil
-        }
-        if let abandoned { close(abandoned) }
+        if let abandoned = lock.withLock({ move(viewer, to: nil) }) { close(abandoned, ifUnwatched: true) }
     }
 
-    /// Shows a device (or none) to one viewer. A failure leaves it where it was, and says why.
-    /// False when the session was closed before this viewer got to it: worth one more try.
-    private func show(_ viewer: Viewer, _ avd: String?, last: Bool) -> Bool {
-        guard let avd else {
-            unwatch(viewer)
-            tell(viewer, device: nil)
-            return true
-        }
-        if lock.withLock({ viewer.feed?.avd }) == avd {
-            tell(viewer, device: avd)
-            return true
-        }
-        let found = feed(for: avd)
-        lock.lock()
-        defer { lock.unlock() }
-        // The viewer may have gone, or asked for another, while the session opened.
-        guard !viewer.gone, viewer.wanted == avd else {
-            if case .success(let feed) = found, feed.watchers.isEmpty { close(feed) }
-            return true
-        }
-        switch found {
-        case .failure(let why):
-            viewer.sink.send(text: Outgoing.notice(error: true, why.words))
-            tell(viewer, device: viewer.feed?.avd)
-        case .success(let feed):
-            guard feed.isOpen else {
-                // Whoever else opened it gave up on it first.
-                if last { tell(viewer, device: viewer.feed?.avd) }
-                return last
-            }
-            if viewer.feed === feed {
-                tell(viewer, device: avd)
-                return true
-            }
-            unwatch(viewer)
-            watch(viewer, feed)
-        }
-        return true
+    /// With the lock held: says why, and what the viewer is still shown.
+    private func refuse(_ viewer: Viewer, _ why: String) {
+        viewer.sink.send(text: Outgoing.notice(error: true, why))
+        tell(viewer, device: viewer.feed?.avd)
     }
 
+    /// Shows a device (or none) to one viewer. It never waits, so a window can leave a slow one.
     private func select(_ viewer: Viewer, _ avd: String?) {
-        let idle = lock.withLock {
-            viewer.wanted = avd
-            viewer.asked += 1
-            defer { viewer.choosing = true }
-            return !viewer.choosing
-        }
-        if idle { viewer.queue.async { [self] in choose(viewer) } }
-    }
-
-    private func choose(_ viewer: Viewer) {
-        while true {
-            let (asked, avd) = lock.withLock { (viewer.asked, viewer.wanted) }
-            if !show(viewer, avd, last: false) { _ = show(viewer, avd, last: true) }
-            let done = lock.withLock {
-                guard viewer.asked == asked else { return false }
-                viewer.choosing = false
-                return true
+        let paused = o.paused()
+        var abandoned: Feed?
+        lock.lock()
+        viewer.wanted = avd
+        if viewer.gone {
+        } else if let avd {
+            if viewer.feed?.avd == avd {
+                tell(viewer, device: avd)
+            } else if paused {
+                refuse(viewer, pausedText)
+            } else if let feed = feeds[avd] {
+                abandoned = move(viewer, to: feed)
+            } else if let pending = startOpening(avd) {
+                if !pending.viewers.contains(where: { $0 === viewer }) { pending.viewers.append(viewer) }
+            } else {
+                refuse(viewer, openingText)
             }
-            if done { return }
+        } else {
+            abandoned = move(viewer, to: nil)
+            tell(viewer, device: nil)
         }
+        lock.unlock()
+        if let abandoned { close(abandoned, ifUnwatched: true) }
     }
 
     // MARK: The stream
@@ -512,6 +521,7 @@ public final class Daemon: @unchecked Sendable {
         lock.withLock {
             viewer.gone = true
             viewers[ObjectIdentifier(viewer)] = nil
+            for pending in opening.values { pending.viewers.removeAll { $0 === viewer } }
         }
         unwatch(viewer)
     }
@@ -559,18 +569,20 @@ public final class Daemon: @unchecked Sendable {
             return viewer.sink.send(text: Outgoing.notice(error: true, why))
         }
         used(feed.avd)
-        let room = lock.withLock {
-            guard feed.acting < maxActions else { return false }
-            feed.acting += 1
-            return true
+        let line: Actions? = lock.withLock {
+            let line = actions[feed.avd] ?? Actions()
+            actions[feed.avd] = line
+            guard line.count < maxActions else { return nil }
+            line.count += 1
+            return line
         }
-        guard room else {
+        guard let line else {
             o.audit?.record(action, target, ok: false, by: viewer.by)
             return viewer.sink.send(text: Outgoing.notice(error: true, "\(feed.avd) is still working on earlier requests."))
         }
-        feed.actions.async { [self] in
+        line.queue.async { [self] in
             let result = run(feed.session.actions)
-            lock.withLock { feed.acting -= 1 }
+            lock.withLock { line.count -= 1 }
             o.audit?.record(action, target, ok: result.ok, by: viewer.by)
             viewer.sink.send(text: Outgoing.notice(error: !result.ok, result.text))
         }
@@ -707,30 +719,36 @@ public final class Daemon: @unchecked Sendable {
     // MARK: Requests
 
     private func serve(_ connection: Connection) {
-        while let request = Request.read(from: connection) {
-            /// The peer's callsign, when it is one of the pinned ones. A label from a peer that already
-            /// passed mutual TLS, not a second proof of who it is.
-            let by = request.headers["x-mml-from"].flatMap { o.peerNames.contains($0) ? $0 : nil }
-            if request.path == ["v1", "stream"] {
-                guard let socket = WebSocket.accept(request, on: connection) else {
-                    _ = Response(status: 426, type: "text/plain", body: Data("expected a WebSocket upgrade".utf8))
-                        .send(on: connection, keep: false)
-                    return
-                }
-                let viewer = join(socket, by: by)
-                socket.read(limit: Limits.controlMessageBytes) { data, isText in receive(data, from: viewer, isText: isText) }
-                return leave(viewer)
+        // A pool for each request: a kept-alive connection's thread never ends to drain one.
+        while autoreleasepool(invoking: { serveOne(connection) }) {}
+    }
+
+    /// False when the connection is done with.
+    private func serveOne(_ connection: Connection) -> Bool {
+        guard let request = Request.read(from: connection) else { return false }
+        /// The peer's callsign, when it is one of the pinned ones. A label from a peer that already
+        /// passed mutual TLS, not a second proof of who it is.
+        let by = request.headers["x-mml-from"].flatMap { o.peerNames.contains($0) ? $0 : nil }
+        if request.path == ["v1", "stream"] {
+            guard let socket = WebSocket.accept(request, on: connection) else {
+                _ = Response(status: 426, type: "text/plain", body: Data("expected a WebSocket upgrade".utf8))
+                    .send(on: connection, keep: false)
+                return false
             }
-            if request.headers["expect"]?.lowercased() == "100-continue" {
-                connection.write(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
-            }
-            var body = Body(connection: connection, left: request.length ?? 0)
-            let response = respond(to: request, by: by, body: &body)
-            // Unread bytes would be taken for the next request, and a client still sending may never
-            // see the answer.
-            let keep = body.drain() && request.headers["connection"]?.lowercased() != "close"
-            guard response.send(on: connection, keep: keep) else { return }
+            let viewer = join(socket, by: by)
+            socket.read(limit: Limits.controlMessageBytes) { data, isText in receive(data, from: viewer, isText: isText) }
+            leave(viewer)
+            return false
         }
+        if request.headers["expect"]?.lowercased() == "100-continue" {
+            connection.write(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
+        }
+        var body = Body(connection: connection, left: request.length ?? 0)
+        let response = respond(to: request, by: by, body: &body)
+        // Unread bytes would be taken for the next request, and a client still sending may never
+        // see the answer.
+        let keep = body.drain() && request.headers["connection"]?.lowercased() != "close"
+        return response.send(on: connection, keep: keep)
     }
 
     /// What is left of a request's body.
@@ -981,14 +999,12 @@ public final class Daemon: @unchecked Sendable {
                 case .failure(let why): return reply(.fail(why.words))
                 }
             }
-            lock.withLock {
+            let left: [Feed] = lock.withLock {
                 lastAvd = avd
-                guard let chosen else { return }
-                for viewer in viewers.values where viewer.feed !== chosen {
-                    unwatch(viewer)
-                    watch(viewer, chosen)
-                }
+                guard let chosen, feeds[avd] === chosen else { return [] }
+                return viewers.values.compactMap { move($0, to: chosen) }
             }
+            for feed in left { close(feed, ifUnwatched: true) }
             return reply(.done("Showing \(device.name)."))
         case "install":
             return inUse(avd) { install(device, request, by, &body) }

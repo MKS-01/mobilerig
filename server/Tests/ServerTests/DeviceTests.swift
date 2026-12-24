@@ -175,13 +175,20 @@ struct DeviceTests {
         #expect(warm.comfortable == 1 && bootGuard(warm) == .warn)
     }
 
-    @Test func `what a running tool prints arrives while it still runs`() throws {
+    @Test func `what a running tool prints arrives while it runs, and is freed as it goes`() throws {
         let child = try Child(["/bin/sh", "-c", "echo one; exec sleep 30"], output: .pipe)
         defer { child.signalGroup(SIGKILL) }
         let lock = NSLock()
         var got = Data()
-        child.stream { piece in lock.withLock { got.append(piece) } }
+        weak var temporary: NSObject?
+        child.stream { piece in
+            let object = NSObject()
+            _ = Unmanaged.passRetained(object).autorelease()
+            lock.withLock { (got, temporary) = (got + piece, object) }
+        }
         #expect(eventually { lock.withLock { got == Data("one\n".utf8) } })
+        // The thread is still reading, so only a pool of its own can have freed it.
+        #expect(eventually { lock.withLock { temporary == nil } })
     }
 
     @Test func `this Mac's memory and a macmon line are read`() throws {

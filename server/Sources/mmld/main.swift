@@ -1,6 +1,5 @@
-// mmld, the rig's server. It runs under launchd as _mml.
-//   mmld --bind 10.0.0.1 [--port 7412]
-//   mmld sim <udid> [--box 1600] [--developer-dir <Xcode>/Contents/Developer]   (its own child process)
+// mmld, the rig's server, under launchd as _mml: `mmld --bind 10.0.0.1 [--port 7412]`. Each simulator has a
+// child of its own: `mmld sim <udid> [--box 1600] [--developer-dir <Xcode>/Contents/Developer]`.
 import Darwin
 import Foundation
 import Server

@@ -136,7 +136,7 @@ final class Child: @unchecked Sendable {
             for one in polled where one.revents != 0 {
                 let n = read(one.fd, &buffer, buffer.count)
                 if n > 0 {
-                    got(open.first { $0.0 == one.fd }?.1 ?? false, Data(buffer[0..<n]))
+                    autoreleasepool { got(open.first { $0.0 == one.fd }?.1 ?? false, Data(buffer[0..<n])) }
                 } else if n == 0 || errno != EINTR {
                     open.removeAll { $0.0 == one.fd }
                 }
@@ -151,7 +151,8 @@ final class Child: @unchecked Sendable {
             var buffer = [UInt8](repeating: 0, count: 64 * 1024)
             while let fd = output?.fileDescriptor {
                 let n = Darwin.read(fd, &buffer, buffer.count)
-                if n > 0 { got(Data(buffer[0..<n])) } else if n == 0 || errno != EINTR { break }
+                // A pool for each piece: this thread can run for days.
+                if n > 0 { autoreleasepool { got(Data(buffer[0..<n])) } } else if n == 0 || errno != EINTR { break }
             }
             wait()
             end()

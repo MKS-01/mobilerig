@@ -1,6 +1,5 @@
-// HTTP/1.1 and WebSocket, as much of each as the app uses, over Network.framework. Only a paired Mac
-// gets past the TLS handshake to reach this. Every connection has a thread and a queue of its own,
-// so a slow request holds up nobody else's.
+// HTTP/1.1 and WebSocket, as much of each as the app uses, over Network.framework. Past the handshake a
+// connection has its own thread and queue, so a slow request holds up nobody else's.
 import CryptoKit
 import Foundation
 import Network
@@ -46,17 +45,20 @@ final class Listener: @unchecked Sendable {
                 return self.arriving.count > Self.mostArriving ? self.arriving.removeFirst() : nil
             }
             oldest?.drop()
-            Thread.detachNewThread {
-                let ready = connection.start()
+            connection.start { [weak self] ready in
+                guard let self else { return connection.drop() }
                 let taken = self.lock.withLock {
                     self.arriving.removeAll { $0 === connection }
                     guard ready, self.open.count < Self.most else { return false }
                     self.open[ObjectIdentifier(connection)] = connection
                     return true
                 }
-                if taken { serve(connection) }
-                connection.close()
-                _ = self.lock.withLock { self.open.removeValue(forKey: ObjectIdentifier(connection)) }
+                guard taken else { return connection.drop() }
+                Thread.detachNewThread {
+                    serve(connection)
+                    connection.close()
+                    _ = self.lock.withLock { self.open.removeValue(forKey: ObjectIdentifier(connection)) }
+                }
             }
         }
         listener.start(queue: DispatchQueue(label: "mml.listen"))
@@ -95,22 +97,26 @@ final class Connection: @unchecked Sendable {
     /// Ends it now, with nothing more sent.
     func drop() { nw.cancel() }
 
-    /// Waits for the handshake. False for a peer that fails it: unpaired, no certificate, old TLS.
-    func start() -> Bool {
-        let done = DispatchSemaphore(value: 0)
-        var ready = false
+    /// Calls `then` once the handshake is over: false for a peer that fails it (unpaired, no
+    /// certificate, old TLS) or takes too long. Nothing waits on it meanwhile.
+    func start(_ then: @escaping @Sendable (Bool) -> Void) {
+        var answered = false  // only on the queue
         nw.stateUpdateHandler = { state in
+            let ready: Bool
             switch state {
-            case .ready:
-                ready = true
-                done.signal()
-            case .failed, .cancelled, .waiting: done.signal()
-            default: break
+            case .ready: ready = true
+            case .failed, .cancelled, .waiting: ready = false
+            default: return
+            }
+            if !answered {
+                answered = true
+                then(ready)
             }
         }
         nw.start(queue: queue)
-        _ = done.wait(timeout: .now() + 5)
-        return queue.sync { ready }
+        queue.asyncAfter(deadline: .now() + 5) { [weak nw] in
+            if !answered { nw?.cancel() }
+        }
     }
 
     /// Reads more into the buffer. False at the end, on an error or when `timeout` passed.
@@ -324,35 +330,45 @@ final class WebSocket: FrameSink, @unchecked Sendable {
 
     /// Reads messages until the other end closes or breaks a rule. `message` gets whole messages only.
     func read(limit: Int, message: (_ data: Data, _ isText: Bool) -> Void) {
-        while !lock.withLock({ closed }) {
-            // The app pings every second: two silent minutes is a Mac that went without saying.
-            guard let head = connection.read(2, timeout: 120) else { return }
-            let first = head[head.startIndex], second = head[head.startIndex + 1]
-            let op = first & 0x0F
-            // No fragments and no extensions: the app sends neither, and an unmasked client is broken.
-            guard first & 0xF0 == 0x80, second & 0x80 != 0 else { return close(code: 1002, reason: "not supported") }
-            var length = Int(second & 0x7F)
-            if length >= 126 {
-                guard let more = connection.read(length == 126 ? 2 : 8, timeout: 10) else { return }
-                length = more.reduce(0) { min($0 << 8 | Int($1), Int(Int32.max)) }
-            }
-            guard length <= limit else { return close(code: 1009, reason: "message too large") }
-            // Control frames are short by the standard, and a pong sends one back.
-            guard op < Op.close || length <= 125 else { return close(code: 1002, reason: "not supported") }
-            guard let mask = connection.read(4, timeout: 10), var payload = connection.read(length, timeout: 10) else { return }
-            payload.withUnsafeMutableBytes { raw in
-                let key = Array(mask)
-                for i in 0..<raw.count { raw[i] ^= key[i & 3] }
-            }
-            switch op {
-            case Op.text: message(payload, true)
-            case Op.binary: message(payload, false)
-            case Op.ping: frame(Op.pong, payload)
-            case Op.pong: break
-            case Op.close: return close(code: 1000, reason: "")
-            default: return close(code: 1002, reason: "not supported")
-            }
+        // A pool for each message: this thread lives as long as the window is open.
+        while !lock.withLock({ closed }), autoreleasepool(invoking: { readOne(limit: limit, message: message) }) {}
+    }
+
+    /// False once the socket is over.
+    private func readOne(limit: Int, message: (_ data: Data, _ isText: Bool) -> Void) -> Bool {
+        // The app pings every second: two silent minutes is a Mac that went without saying.
+        guard let head = connection.read(2, timeout: 120) else { return false }
+        let first = head[head.startIndex], second = head[head.startIndex + 1]
+        let op = first & 0x0F
+        // No fragments and no extensions: the app sends neither, and an unmasked client is broken.
+        guard first & 0xF0 == 0x80, second & 0x80 != 0 else { return end(1002, "not supported") }
+        var length = Int(second & 0x7F)
+        if length >= 126 {
+            guard let more = connection.read(length == 126 ? 2 : 8, timeout: 10) else { return false }
+            length = more.reduce(0) { min($0 << 8 | Int($1), Int(Int32.max)) }
         }
+        guard length <= limit else { return end(1009, "message too large") }
+        // Control frames are short by the standard, and a pong sends one back.
+        guard op < Op.close || length <= 125 else { return end(1002, "not supported") }
+        guard let mask = connection.read(4, timeout: 10), var payload = connection.read(length, timeout: 10) else { return false }
+        payload.withUnsafeMutableBytes { raw in
+            let key = Array(mask)
+            for i in 0..<raw.count { raw[i] ^= key[i & 3] }
+        }
+        switch op {
+        case Op.text: message(payload, true)
+        case Op.binary: message(payload, false)
+        case Op.ping: frame(Op.pong, payload)
+        case Op.pong: break
+        case Op.close: return end(1000, "")
+        default: return end(1002, "not supported")
+        }
+        return true
+    }
+
+    private func end(_ code: Int, _ reason: String) -> Bool {
+        close(code: code, reason: reason)
+        return false
     }
 
     static func header(op: UInt8, length: Int) -> Data {

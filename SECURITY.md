@@ -41,6 +41,8 @@ These are known, so no need to report them. A way to get further than described 
 - A build runs your project's own scripts as the same user as `mmld`. They can read the rig's key
   and edit the audit log. Build only code you trust.
 - Every paired Mac can do everything: there are no per-Mac permissions yet.
+- Something on the Thunderbolt link, or a program on the rig, that opens thousands of connections a
+  second can keep a paired Mac out while it does.
 - The app copies a project's source to the rig over SSH, which `mmld` does not check or audit.
 - **Pause** on the rig is for freeing its memory, not for shutting a Mac out: a paired Mac has an SSH
   login to the rig and can lift it. To shut one out, use **Reset…** on the rig.

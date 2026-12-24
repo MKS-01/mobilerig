@@ -16,7 +16,7 @@ struct RefusalTests {
         #expect(exchange(port: rig.port, as: nil, hello) == nil)
         #expect(exchange(port: rig.port, as: macIdentity, version: .TLSv12, hello) == nil)
         #expect(exchange(port: rig.port, as: nil, tls: false, hello)?.contains("rig-alpha") != true)
-        // Connections that never show a certificate don't shut the paired Mac out.
+        // Idle connections that never show a certificate don't shut the paired Mac out.
         let idle = (0..<70).map { _ in openSocket(rig.port) }
         defer { idle.forEach { close($0) } }
         Thread.sleep(forTimeInterval: 0.5)
@@ -93,11 +93,14 @@ struct RefusalTests {
         #expect(sink.heard("still working"))
         #expect(rig.audited.contains("rotate portrait false"))
 
-        // Choosing a slow device over and over takes one thread, so others still get in.
+        // Choosing a slow device over and over holds up nothing: not others, not this window.
         rig.rig.slow = 8
         let other = rig.daemon.join(Sink(), by: "alpha")
         for _ in 0..<100 { rig.daemon.receive(Data(#"{"type":"select","avd":"bravo"}"#.utf8), from: other) }
         #expect(exchange(port: rig.port, as: macIdentity, hello)?.contains("rig-alpha") == true)
+        rig.daemon.receive(Data(#"{"type":"select","avd":null}"#.utf8), from: other)
+        rig.daemon.receive(Data(#"{"type":"select","avd":"alpha"}"#.utf8), from: other)
+        #expect(eventually(2) { other.feed?.avd == "alpha" })
     }
 
     @Test func `a build request names a project and nothing else, and is small`() throws {

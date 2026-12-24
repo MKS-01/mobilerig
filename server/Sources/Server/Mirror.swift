@@ -112,7 +112,7 @@ private final class Mirror {
             self.dirty = false
             guard let picture = self.picture else { return }
             self.lastEncode = .now()
-            self.encoder.encode(picture, quarterTurns: self.turns)
+            autoreleasepool { self.encoder.encode(picture, quarterTurns: self.turns) }
         }
     }
 

@@ -1,6 +1,5 @@
-// Real Android phones on the rig's USB, mirrored and driven through scrcpy-server: the phone's own
-// encoder and input injector. Its wire format changes between versions and both ends must match, so the
-// version is pinned here with the parser, and the app's setup refuses a file with any other SHA-256.
+// Android phones on the rig's USB, driven through scrcpy-server. Its wire format changes between versions,
+// so the version and SHA-256 are pinned here with the parser, and the app's setup refuses any other file.
 import CryptoKit
 import Darwin
 import Foundation
@@ -187,10 +186,12 @@ private final class ScrcpySession: @unchecked Sendable {
             var chunk: Data? = first
             do {
                 while let piece = chunk {
-                    let cut = min(skip, piece.count)
-                    skip -= cut
-                    for f in try parser.push(Data(piece.dropFirst(cut))) { frame(f) }
-                    chunk = video.read()
+                    try autoreleasepool {
+                        let cut = min(skip, piece.count)
+                        skip -= cut
+                        for f in try parser.push(Data(piece.dropFirst(cut))) { frame(f) }
+                        chunk = video.read()
+                    }
                 }
                 if !lock.withLock({ closed }) { failed("the phone stopped sending its screen") }
             } catch {

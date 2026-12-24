@@ -1,6 +1,5 @@
-// What an Xcode or Android update can break, checked on this Mac. Prints no identifiers or home paths.
-// Usage: swift check.swift [--online] [--iphone] [--accept] [--json]
-// Exit: 0 all as before, 1 something is broken, 3 only versions moved, 2 the check could not run.
+// What an Xcode or Android update can break, checked on this Mac; prints no identifiers or home paths.
+// swift check.swift [--online] [--iphone] [--accept] [--json]. Exit 0 as before, 1 broken, 3 moved, 2 not run.
 import Foundation
 
 struct Result: Encodable {

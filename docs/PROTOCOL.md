@@ -336,7 +336,7 @@ An unknown `type`, an extra key, non-JSON, an oversized message or a binary one 
 the socket with code `1008` (policy violation). A control frame over 125 bytes closes it with `1002`.
 
 A peer can't make `mmld` hold work or bytes without end. Of the `select`s sent while a device opens,
-only the newest is acted on. A device takes 8 actions at once, running and waiting; further ones are
+only the newest is acted on, and a rig opens at most 8 devices at once. A device takes 8 actions at once, running and waiting; further ones are
 answered with an error `notice` and audited as failed. A connection with over 16 MiB unsent is closed.
 
 ## Refusals

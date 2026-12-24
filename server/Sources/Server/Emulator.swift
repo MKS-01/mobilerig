@@ -284,9 +284,11 @@ final class EmulatorScreen: @unchecked Sendable {
                 $0.int(4, self.box)
             }
             let result = self.rpc.call("streamScreenshot", format, timeout: 0, stop: { self.isStopped }) { message in
-                guard let picture = Picture(message) else { return }
-                self.lock.withLock { self.shape = FrameShape(width: picture.width, height: picture.height, fold: picture.fold) }
-                self.pictures.put(picture)
+                autoreleasepool {
+                    guard let picture = Picture(message) else { return }
+                    self.lock.withLock { self.shape = FrameShape(width: picture.width, height: picture.height, fold: picture.fold) }
+                    self.pictures.put(picture)
+                }
             }
             if !self.isStopped { failed("the emulator's screen closed (\(result))") }
             self.pictures.end()
