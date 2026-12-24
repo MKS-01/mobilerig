@@ -55,6 +55,8 @@ All of it is built and installed on both Macs. None of it has been seen working 
 5. **Later, nothing agreed in detail:** a wireless protocol of our own (the user's call, once the phones are settled); release signing and `.aab`; a
    dev-server tunnel; the rig's adb for Studio and Maestro; a separate build user, so that a recipe can't read the rig's key; permissions per Mac.
 
+**Broken:** Home does nothing on the iPhone Duo, on either screen (seen on the rig, 2026-12-24).
+
 **Small, any time:** the rig's idle picker is blank for a value its list lacks; ending the build daemons after idle has no test; the landing page is
 renamed in mksbrew but not deployed.
 
@@ -130,6 +132,8 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
   Kept: push, StoreKit, HealthKit, calendar, contacts, location, Apple Pay.
 - **The iPhone Duo folds** (2026-12-24), by the event Xcode's own fold slider sends. Touches on its inner screen go by CoreDevice's service in the simulator,
   which names the screen. The lit screen is the one that isn't black. Delay with this change: not measured.
+- **The iPhone Duo turns by its motion sensors** and ignores the message other simulators take: it gets the event of Xcode's orientation picker
+  (2026-12-24). Seen on the rig, cover and inner screen.
 - **Rotate turns a simulator's picture even when the app stays upright** (the user, 2026-12-24), as Apple's Simulator does.
 - **Android itself is not made lighter** (the user, 2026-12-24): it saved little and made apps slower.
 - **Making and deleting** (the user, 2026-12-24): one sheet from the toolbar's `+`. Delete always asks, and carries a key of the very device, because a simulator's id

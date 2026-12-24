@@ -176,11 +176,15 @@ private final class Mirror {
         case "r" where w.count == 2:
             let orientation = w[1] == "landscape" ? 3 : 1
             guard sim.setDeviceOrientation(UInt32(orientation)) else { return note("the simulator did not take the rotation") }
-            // The picture turns even when the app doesn't, as in Apple's Simulator. Late enough for one
-            // that does to have turned first.
-            work.asyncAfter(deadline: .now() + 0.5) {
-                self.turns = Mirror.turns(for: orientation)
-                self.mark()
+            // The picture turns even when the app doesn't, as in Apple's Simulator, if iOS has reported
+            // nothing new by then. A foldable's inner screen is a quarter turn from its cover.
+            work.async {
+                let before = self.reported
+                self.work.asyncAfter(deadline: .now() + 0.8) {
+                    guard self.reported == before else { return }
+                    self.turns = (Mirror.turns(for: orientation) + (self.shown > 0 ? 1 : 0)) % 4
+                    self.mark()
+                }
             }
         case "f" where w.count == 2:
             guard let degrees = ["closed": 0.0, "half": 90, "open": 180][w[1]] else { return }
