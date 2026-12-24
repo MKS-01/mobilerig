@@ -3,6 +3,18 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · Delay to an Android phone over Wi-Fi
+
+- **Touch to changed frame on this Mac: 98 ms median** (p90 159, 68 to 237, 30 of 30 seen). A Galaxy S22 and the
+  Mac on the same Wi-Fi (5 GHz, Wi-Fi 6). Decoding took 2 ms; ping averaged 7 to 12 ms.
+- The app's window was streaming the phone during the run, so the phone encoded two streams. Drawing on the
+  Mac's display is not counted.
+- **The user's verdict:** hardly any noticeable difference in use, so no tuning and no second run.
+- **Steps:** unlock the phone; push the pinned scrcpy-server and start it with the app's options; turn on
+  Android's pointer overlay (`pointer_location`); press Home; put a finger down mid-screen 30 times, 0.8 to 1.4 s
+  apart, timing each to the first decoded frame that changes there; cancel each touch (`ACTION_CANCEL`) so
+  nothing is pressed; restore the overlay. The script was temporary and is not in the repo.
+
 ## 2026-12-24 · Typing on the emulator
 
 - **`mmld` sets `hw.keyboard=yes` in an AVD's `config.ini` before booting it.** `avdmanager` leaves it off, and

@@ -18,8 +18,7 @@ Device**, with both on the same Wi-Fi, and turn on **Developer Mode** on the iPh
 
 ## What is checked so far
 
-- **Android** (early): tried on one phone, a Galaxy S22. Installing on it, its logs and the delay
-  over Wi-Fi are not checked.
+- **Android** (early): tried on one phone, a Galaxy S22. Installing on it and its logs are not checked.
 - **iPhone** (early): needs iOS 27 and Xcode 27. The screen and taps work on an iPhone 13 mini over
   Wi-Fi; typing, installing a signed `.app` and the delay are not checked.
 
