@@ -12,7 +12,7 @@ One build serves both: the app on each Mac, and the rig's server inside it (`mob
    has passed review (`change-evaluator`).
 2. **Commit**, so what is installed can be named.
 3. **Ask, then run.** It quits the app on both Macs, drops a live stream for a few seconds and, when
-   the server changed, stops a running build. Name both Macs in the question. A request to update counts as the answer.
+   the server changed, stops a running build and a device being made (its download starts over). Name both Macs in the question. A request to update counts as the answer.
 
    ```bash
    .claude/skills/mobilerig-app-update/scripts/update.sh rig-alpha

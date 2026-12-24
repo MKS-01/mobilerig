@@ -271,7 +271,7 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
         }
     }
 
-    public func boot(_: String) -> ActionResult { .fail("A plugged-in phone is already on. Open it from the list.") }
+    public func boot(_: String, whole _: Bool) -> ActionResult { .fail("A plugged-in phone is already on. Open it from the list.") }
     public func stop(_: String) -> ActionResult { .fail("Unplug the phone to disconnect it.") }
 
     public func open(_ id: String) throws -> DeviceSession? {

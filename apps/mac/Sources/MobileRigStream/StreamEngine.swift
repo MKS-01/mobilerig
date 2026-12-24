@@ -316,7 +316,7 @@ public actor StreamEngine: DeviceStream {
         askingDevices = true
         lastAsked = clock.now
         defer { askingDevices = false }
-        guard let devices = try? await link.devices(), !isOurs, socket != nil else { return }
+        guard let devices = try? await link.devices().devices, !isOurs, socket != nil else { return }
         if devices.contains(where: { $0.avd == avd && $0.state == .running }) { select() }
     }
 

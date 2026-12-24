@@ -185,9 +185,9 @@ final class FakeRig: DeviceManager, @unchecked Sendable {
     func workloads() -> [Workload] {
         list().filter { $0.state == .running }.map { Workload(id: $0.avd, name: $0.name, kind: .emulator, state: .running, memBytes: 1000) }
     }
-    func boot(_ id: String) -> ActionResult {
+    func boot(_ id: String, whole: Bool) -> ActionResult {
         lock.withLock {
-            calls.append("boot \(id)")
+            calls.append(whole ? "boot \(id) whole" : "boot \(id)")
             set(id, .running)
         }
         return .done("Booting \(id).")
@@ -212,6 +212,22 @@ final class FakeRig: DeviceManager, @unchecked Sendable {
     func install(_ id: String, path: String) -> ActionResult {
         lock.withLock { calls.append("install \(id)") }
         return .done("Installed.")
+    }
+    func create(_ new: NewDevice, _ making: Making) -> ActionResult {
+        lock.withLock { calls.append("create \(new.model) \(new.system) \(new.name)") }
+        while lock.withLock({ slow > 0 }), !making.isCanceled { Thread.sleep(forTimeInterval: 0.01) }
+        return making.isCanceled ? .fail("Canceled.") : .done("Created.")
+    }
+    /// Every device but a phone has something to delete.
+    func belongings(_ id: String) -> Belongings? {
+        list().contains { $0.avd == id && $0.kind != .usb } ? Belongings(bytes: 1000, key: identityKey(id)) : nil
+    }
+    func delete(_ id: String, key: String) -> ActionResult {
+        lock.withLock {
+            calls.append("delete \(id)")
+            devices.removeAll { $0.avd == id }
+        }
+        return .done("Deleted.")
     }
     var said: [String] { lock.withLock { calls } }
     func session(_ id: String) -> FakeSession? { lock.withLock { sessions[id] } }

@@ -39,6 +39,24 @@ Security. Open it on both Macs, and pick **The spare one** there and **The one I
 [setup skill](../.claude/skills/mobilerig-setup/SKILL.md) has it run what it can and tell you the
 steps that need a person.
 
+## Add and delete devices
+
+Early: tried on one Mac by itself. On a real rig only deleting a simulator has been.
+
+**Add one:** press **+** in the window, then **New device…**. Pick Android, iPhone or iPad, a model, a name and a system, and press
+**Create**. It shows under **Being added**, then in the list, off.
+
+- An Android version that is not on the spare Mac says how much it downloads, 1.5 to 2.3 GB. **Cancel** ends it. The first boot needs more room:
+  the sheet says about how much disk and memory to expect.
+- iPhones and iPads need Xcode on the spare Mac, and come in the iOS versions it has.
+
+**Delete one:** right-click it and choose **Delete…**. It says what goes and how much room that frees, and asks first. The device's apps and
+data go for good. An Android version goes with the last device that uses it, unless setup installed it.
+
+**On the spare Mac**, open the app's window and choose **Devices**: every device by size on disk, to make room, with the same two actions.
+
+While the spare Mac is paused nothing can be added or deleted. Your own phones have no Delete.
+
 ## Update the app
 
 Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac, press
@@ -90,5 +108,5 @@ Early: Claude Code connects and lists devices, but no action on a device has bee
 | Your phone | take screenshots, tap, swipe, type, press Home, open and install apps, switch dark mode |
 | Emulators and simulators | screenshots, tap, swipe, type, install, rotate, read logs, start and shut down. Dark mode and opening an app by name are not there yet |
 
-It cannot run a build or a command. Settings lists the last 100 actions until you quit the app. What the agent sees on a screen goes
+It cannot add or delete a device, or run a build or a command. Settings lists the last 100 actions until you quit the app. What the agent sees on a screen goes
 to the service that agent runs on.

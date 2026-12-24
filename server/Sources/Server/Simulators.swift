@@ -3,12 +3,6 @@
 import Darwin
 import Foundation
 
-/// What one booted simulator takes, until it can be measured. iOS 27 runs some 280 processes:
-/// 10 GiB settled and 14 GiB just after a first boot, on the rig (docs/PLAN.md).
-let simulatorBytes = 10 * 1024 * 1024 * 1024
-/// A young simulator is still growing, so its reading would let one boot too many through.
-private let settleSeconds = 60
-
 struct Simulator: Equatable {
     /// CoreSimulator's own id; only simctl and the mirror see it.
     var udid: String
@@ -17,6 +11,7 @@ struct Simulator: Equatable {
     var name: String
     var os: String
     var state: Device.State
+    var isTablet = false
 }
 
 /// `simctl list devices -j`: usable iOS simulators, iPhones first. Watches and TVs are left out.
@@ -41,10 +36,41 @@ func parseSimulators(_ data: Data) -> [Simulator]? {
             // Two simulators may share a name; the second says which one it is.
             if used.contains(id) { id += "-\(udid.prefix(4).lowercased())" }
             used.insert(id)
-            out.append(Simulator(udid: udid, id: id, name: name, os: "iOS \(version)", state: states[d["state"] as? String ?? ""] ?? .off))
+            out.append(Simulator(udid: udid, id: id, name: name, os: "iOS \(version)", state: states[d["state"] as? String ?? ""] ?? .off,
+                    isTablet: (d["deviceTypeIdentifier"] as? String ?? name).contains("iPad")))
         }
     }
-    return out.filter { $0.name.hasPrefix("iPhone") } + out.filter { !$0.name.hasPrefix("iPhone") }
+    return out.filter { !$0.isTablet } + out.filter(\.isTablet)
+}
+
+/// `simctl list devicetypes runtimes -j`: the iPhones and iPads each installed iOS can run, newest first as Apple lists
+/// them. Those that differ only in memory come last.
+func parseSimulatorCatalog(_ data: Data) -> Catalog? {
+    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let runtimes = root["runtimes"] as? [[String: Any]]
+    else { return nil }
+    var out = Catalog()
+    for runtime in runtimes.sorted(by: { ($0["version"] as? String ?? "").localizedStandardCompare($1["version"] as? String ?? "") == .orderedDescending }) {
+        guard runtime["isAvailable"] as? Bool == true, runtime["platform"] as? String == "iOS",
+            let id = runtime["identifier"] as? String, matches(id, #/[A-Za-z0-9.\-]{1,128}/#), let version = runtime["version"] as? String
+        else { continue }
+        out.systems.append(
+            System(id: id, name: "iOS \(version.cut(to: 16))", platform: .ios, diskBytes: 3_000_000_000))
+        for type in runtime["supportedDeviceTypes"] as? [[String: Any]] ?? [] {
+            guard let model = type["identifier"] as? String, matches(model, #/[A-Za-z0-9.\-]{1,128}/#), let name = type["name"] as? String,
+                let family = type["productFamily"] as? String, ["iPhone", "iPad"].contains(family)
+            else { continue }
+            if let at = out.models.firstIndex(where: { $0.id == model }) {
+                out.models[at].systems.append(id)
+            } else {
+                out.models.append(
+                    Model(id: model, name: name.cut(to: 64), platform: .ios, family: family == "iPad" ? .tablet : .phone, systems: [id],
+                        memBytes: lightBytes))
+            }
+        }
+    }
+    let rare: (Model) -> Bool = { $0.name.hasSuffix("GB)") }
+    out.models = out.models.filter { !rare($0) } + out.models.filter(rare)
+    return out
 }
 
 private func isBundle(_ text: String) -> Bool { Name.isPackage(text) }
@@ -290,8 +316,13 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
     private let simctl: String
     private let environment: [String: String]
     private let listed: Shared<[Simulator]>
+    private let offered: Shared<Catalog>
+    private let changing: ChangeLock
+    private let notes: SimulatorNotes
     private let lock = NSLock()
     private var transient: [String: Device.State] = [:]
+    /// Counts each simulator's boots and stops: a boot still waiting after a stop must not touch the next one.
+    private var turns: [String: Int] = [:]
     /// Each simulator's CPU time at the last reading.
     private var before: [String: (cpuMs: Int, at: Date)] = [:]
 
@@ -303,8 +334,9 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
     private var measured: Shared<[String: Usage]>!
 
     /// `developerDir` is Xcode's Contents/Developer: without one the rig simply has no simulators.
-    /// `mirror` is mobilerigd itself.
-    public init(developerDir: String, mirror: String, box: Int, bootTimeout: TimeInterval = 180) {
+    /// `mirror` is mobilerigd itself. `notes` is the file that keeps what each simulator took.
+    public init(developerDir: String, mirror: String, box: Int, notes: String? = nil, bootTimeout: TimeInterval = 180) {
+        self.notes = SimulatorNotes(path: notes)
         (self.developerDir, self.mirror, self.box, self.bootTimeout) = (developerDir, mirror, box, bootTimeout)
         let simctl = "\(developerDir)/usr/bin/simctl"
         var environment = ProcessInfo.processInfo.environment
@@ -316,6 +348,12 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             // A failure keeps the last list: a slow rig must not look like one with no simulators.
             return r.ok ? parseSimulators(r.out) : nil
         }
+        offered = Shared(age: 60) { [environment] in
+            guard FileManager.default.isExecutableFile(atPath: simctl) else { return Catalog() }
+            let r = Child.run([simctl, "list", "devicetypes", "runtimes", "-j"], env: environment, timeout: 30)
+            return r.ok ? parseSimulatorCatalog(r.out) : nil
+        }
+        changing = ChangeLock(path: (notes ?? NSTemporaryDirectory() + "mobilerig-simulators") + ".lock")
         measured = Shared(age: 0.9) { [weak self] in self?.measure() }
     }
 
@@ -350,7 +388,8 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
 
     public func list() -> [Device] {
         simulators.map { s in
-            Device(avd: s.id, name: s.name, platform: .ios, abi: "arm64", state: state(s), kind: .simulator, os: s.os)
+            Device(avd: s.id, name: s.name, platform: .ios, abi: "arm64", state: state(s), kind: .simulator, os: s.os,
+                tablet: s.isTablet ? true : nil)
         }
     }
 
@@ -359,8 +398,12 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
         return simulators.map { s in
             let now = state(s)
             let settled = now == .running ? use[s.udid].flatMap { $0.upS >= settleSeconds ? $0 : nil } : nil
+            if let settled { notes.measured(s.udid, settled.memBytes) }
+            let note = notes[s.udid]
+            // One that is off boots light next, however it last ran.
             return DeviceMemory(
-                avd: s.id, name: s.name, running: now != .off, usedBytes: settled?.memBytes, expectedBytes: simulatorBytes)
+                avd: s.id, name: s.name, running: now != .off, usedBytes: settled?.memBytes,
+                expectedBytes: now == .off ? note.light ?? lightBytes : note.expected, wholeBytes: note.whole ?? wholeBytes)
         }
     }
 
@@ -375,32 +418,50 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
         }
     }
 
-    /// Holds a transient state while `work` runs.
-    private func settle(_ id: String, _ work: @escaping @Sendable () -> Void) {
+    /// With the lock held: `state` until this turn settles.
+    private func begin(_ id: String, _ state: Device.State) -> Int {
+        transient[id] = state
+        turns[id, default: 0] += 1
+        return turns[id]!
+    }
+
+    private func isCurrent(_ id: String, _ turn: Int) -> Bool { lock.withLock { turns[id] == turn } }
+
+    /// Holds the turn's transient state while `work` runs.
+    private func settle(_ id: String, _ turn: Int, _ work: @escaping @Sendable () -> Void) {
         Thread.detachNewThread { [self] in
             work()
             // Only a list read after it ended may take over, or a booted one would show as off.
             listed.fresh()
-            _ = lock.withLock { transient.removeValue(forKey: id) }
+            lock.withLock { if turns[id] == turn { transient[id] = nil } }
         }
     }
 
-    public func boot(_ id: String) -> ActionResult {
+    public func boot(_ id: String, whole: Bool) -> ActionResult {
         guard let s = find(id) else { return .fail("No device named \(id) on this rig.") }
-        let claimed = lock.withLock {
-            guard (transient[id] ?? s.state) == .off else { return false }
-            transient[id] = .booting
-            return true
-        }
-        guard claimed else { return .fail("\(s.name) is already running.") }
+        let claimed = lock.withLock { (transient[id] ?? s.state) == .off ? begin(id, .booting) : nil }
+        guard let turn = claimed else { return .fail("\(s.name) is already running.") }
+        // Before it boots, so the memory limit counts it right from the start.
+        notes.booted(s.udid, whole ? .whole : .unknown)
         guard sim(["boot", s.udid]).ok else {
             _ = lock.withLock { transient.removeValue(forKey: id) }
             listed.drop()
             return .fail("\(s.name) did not start. Check that Xcode on the rig is set up.")
         }
-        settle(id) { [self] in
+        settle(id, turn) { [self] in
             // Killed at the limit: a half-booted simulator would hold its memory for nothing.
-            if !sim(["bootstatus", s.udid], timeout: bootTimeout).ok { _ = sim(["shutdown", s.udid]) }
+            let isUp = sim(["bootstatus", s.udid], timeout: bootTimeout).ok
+            guard isCurrent(id, turn) else { return }
+            guard isUp else {
+                _ = sim(["shutdown", s.udid])
+                return
+            }
+            guard !whole else { return }
+            let root = sim(["getenv", s.udid, "SIMULATOR_ROOT"]).text.trimmingCharacters(in: .whitespacesAndNewlines)
+            // If it fails the simulator is only heavier, and stays counted as one with all of iOS.
+            guard let stop = stopUnneeded(root: root), isCurrent(id, turn) else { return }
+            // 113: one of them was not loaded, and the others are stopped all the same.
+            if [0, 113].contains(sim(["spawn", s.udid] + stop).code), isCurrent(id, turn) { notes.booted(s.udid, .light) }
         }
         return .done("Booting \(s.name).")
     }
@@ -411,9 +472,62 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
         guard let s = found, [.running, .booting].contains(state(s)) else {
             return .fail("\(found?.name ?? id) is not running.")
         }
-        lock.withLock { transient[id] = .stopping }
-        settle(id) { [self] in _ = sim(["shutdown", s.udid]) }
+        let turn = lock.withLock { begin(id, .stopping) }
+        settle(id, turn) { [self] in _ = sim(["shutdown", s.udid]) }
         return .done("Stopping \(s.name).")
+    }
+
+    // MARK: Adding and deleting
+
+    public func catalog() -> Catalog {
+        var out = offered.get() ?? Catalog()
+        out.freeBytes = freeDisk(NSHomeDirectory())
+        return out
+    }
+
+    public func create(_ new: NewDevice, _ making: Making) -> ActionResult {
+        let offer = catalog()
+        guard let model = offer.models.first(where: { $0.id == new.model }), model.systems.contains(new.system),
+            let system = offer.systems.first(where: { $0.id == new.system })
+        else { return .fail("This rig can't make that device.") }
+        guard offer.freeBytes >= system.diskBytes else {
+            return .fail("\(new.name) needs about \(gigabytes(system.diskBytes)) and the rig has \(gigabytes(offer.freeBytes)) free.")
+        }
+        return changing.hold {
+            listed.fresh()
+            // Names, not only ids: two of the same can't be told apart in a list.
+            guard !simulators.contains(where: { $0.name.caseInsensitiveCompare(new.name) == .orderedSame }) else {
+                return .fail("There is already a device called \(new.name). Give this one another name.")
+            }
+            if making.isCanceled { return .fail("Canceled.") }
+            let made = sim(["create", new.name, new.model, new.system])
+            listed.fresh()
+            return made.ok ? .done("Created \(new.name).") : .fail("Xcode on the rig could not make \(new.name).")
+        }
+    }
+
+    public func belongings(_ id: String) -> Belongings? {
+        find(id).map { s in
+            Belongings(bytes: diskUse("\(NSHomeDirectory())/Library/Developer/CoreSimulator/Devices/\(s.udid)"), key: identityKey(s.udid))
+        }
+    }
+
+    public func delete(_ id: String, key: String) -> ActionResult {
+        changing.hold {
+            listed.fresh()
+            // By its key, not its id: once one of two namesakes is gone, the other takes its id.
+            guard let s = find(id), identityKey(s.udid) == key else {
+                return .fail("That device has changed. Look at it again before you delete it.")
+            }
+            let turn = lock.withLock { begin(id, .stopping) }
+            defer { lock.withLock { if turns[id] == turn { transient[id] = nil } } }
+            if s.state != .off { _ = sim(["shutdown", s.udid]) }
+            let gone = sim(["delete", s.udid]).ok
+            listed.fresh()
+            guard gone else { return .fail("\(s.name) could not be deleted.") }
+            notes.forget(s.udid)
+            return .done("Deleted \(s.name).")
+        }
     }
 
     public func open(_ id: String) throws -> DeviceSession? {

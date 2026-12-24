@@ -113,6 +113,53 @@ struct RefusalTests {
         #expect(send("GET", "/v1/shell", port: rig.port)?.status == 404)
     }
 
+    @Test func `a device is added or deleted only as asked, never while paused, and each try is audited`() throws {
+        let fake = FakeRig(["alpha", "bravo"])
+        fake.devices.append(Device(avd: "usb-0000000a", name: "charlie", platform: .android, state: .running, kind: .usb))
+        var paused = false
+        let rig = try TestRig(fake) { options, _ in options.paused = { paused } }
+        func post(_ path: String, _ body: String) -> Answer? { send("POST", path, port: rig.port, body: Data(body.utf8)) }
+        func order(_ name: String, _ more: String = "") -> String { #"{"model":"pixel_9","system":"android-36","name":"\#(name)"\#(more)}"# }
+
+        for bad in [order("-delta"), order("a=b"), order(#"a\nhw.x=1"#), order(""), order("delta", #","path":"/x""#), "[]"] {
+            #expect(post("/v1/devices", bad)?.status == 400, "\(bad)")
+        }
+        #expect(send("POST", "/v1/devices", port: rig.port)?.status == 411)
+        #expect(send("POST", "/v1/devices", port: rig.port, body: Data(count: 70_000))?.status == 413)
+        // A delete names the device the person was asked about, and a phone is not one.
+        #expect(post("/v1/devices/alpha/delete", "{}")?.status == 400)
+        #expect(post("/v1/devices/alpha/delete", #"{"key":"\#(identityKey("bravo"))"}"#)?.status == 409)
+        #expect(send("GET", "/v1/devices/usb-0000000a/belongings", port: rig.port)?.status == 404)
+        #expect(post("/v1/devices/usb-0000000a/delete", #"{"key":"\#(identityKey("usb-0000000a"))"}"#)?.status == 409)
+        paused = true
+        #expect(post("/v1/devices", order("delta"))?.status == 409)
+        #expect(post("/v1/devices/alpha/delete", #"{"key":"\#(identityKey("alpha"))"}"#)?.status == 409)
+        #expect(fake.said.isEmpty)
+        #expect(rig.audited.suffix(2) == ["device.create pixel_9 with android-36 (refused: paused) false", "device.delete alpha (refused: paused) false"])
+
+        // At the rig itself, one under way ends as soon as the rig is paused.
+        fake.slow = 1
+        let log = AuditLog(path: "\(rig.home)/window.log"), since = Date()
+        let atRig = DeviceCommand(manager: fake, audit: log) { Date().timeIntervalSince(since) > 0.3 }
+        #expect(atRig.run(["add", "pixel_9", "android-36", "delta"]) { _ in } == 1)
+        fake.slow = 0
+        #expect(try String(contentsOfFile: "\(rig.home)/window.log", encoding: .utf8).contains(#""ok":false"#))
+
+        paused = false
+        let (sink, _) = rig.watch("alpha")
+        #expect(post("/v1/devices/alpha/delete", #"{"key":"\#(identityKey("alpha"))"}"#)?.status == 200)
+        #expect(sink.texts.last?.contains(#""avd":null"#) == true && !fake.list().contains { $0.avd == "alpha" })
+        // One that takes long shows in the list, can be canceled, and only so many may wait.
+        fake.slow = 1
+        #expect((0..<9).map { post("/v1/devices", order("delta \($0)"))?.status } == Array(repeating: 200, count: 8) + [409])
+        #expect(send("GET", "/v1/devices", port: rig.port)?.body.contains(#""name":"delta 7""#) == true)
+        #expect(send("POST", "/v1/adding/1/cancel", port: rig.port)?.status == 200)
+        #expect(eventually { fake.said.contains("create pixel_9 android-36 delta 1") })
+        paused = true
+        rig.daemon.settle()
+        #expect(send("GET", "/v1/devices", port: rig.port)?.body.contains("delta") == false)
+    }
+
     @Test func `an upload must be an APK of a stated size, onto a running device`() throws {
         let rig = try TestRig()
         let path = "/v1/devices/alpha/install"

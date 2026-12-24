@@ -27,6 +27,7 @@ struct AllDevicesView: View {
     @State private var spareTab = SpareTab.status
     @State var page: Page? = .devices(.all)
     @State private var problem: String?
+    @State private var isAdding = false
     /// A folder chosen as a project that has no `mobilerig.toml` yet.
     @State private var recipeless: URL?
     @Environment(\.openWindow) private var openWindow
@@ -90,13 +91,21 @@ struct AllDevicesView: View {
                     .padding(.horizontal, 8)
                 }
             }
-            // Words, not a button: no glass behind them.
-            ToolbarItem {
-                Text(AppVersion.short).font(.caption).foregroundStyle(.secondary).monospacedDigit().padding(.horizontal, 8).help(AppVersion.shown)
-            }
-            .sharedBackgroundVisibility(.hidden)
             ToolbarItemGroup {
-                if DeviceHub.app == nil {
+                if rig.hasRig {
+                    Menu("Add a device", systemImage: "plus") {
+                        Section("On the spare Mac") {
+                            Button("New device…", systemImage: "macmini") { isAdding = true }
+                                .disabled(rig.isAnswering != true || rig.isPaused)
+                        }
+                        Section("On this Mac") {
+                            Button("Android phone, with a QR code", systemImage: "qrcode") { openWindow(id: "phone") }
+                            if DeviceHub.app != nil { Button("iPhone, in Device Hub", systemImage: "iphone", action: DeviceHub.open) }
+                        }
+                    }
+                    .menuIndicator(.hidden)
+                    .help("Make a device on the spare Mac, or pair a phone with this one")
+                } else if DeviceHub.app == nil {
                     Button("Pair an Android phone", systemImage: "qrcode") { openWindow(id: "phone") }
                         .help("Pair an Android phone with this Mac")
                 } else {
@@ -134,6 +143,14 @@ struct AllDevicesView: View {
                     .help("Build a project on the rig, or add one")
                     .disabled(rig.isAnswering != true || rig.sending != nil || rig.isPaused)
                 }
+            }
+        }
+        .sheet(isPresented: $isAdding) {
+            NewDeviceSheet(place: "on the spare Mac", taken: rig.devices.map(\.name) + rig.additions.map(\.name)) { await rig.catalog() } create: { new in
+                let why = await rig.add(new)
+                // To where it can be seen coming.
+                if why == nil { page = .devices(.all) }
+                return why
             }
         }
         .alert("That did not work", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
@@ -421,6 +438,7 @@ private struct ActivityPage: View {
     }
 
     private static let words = [
+        "device.create": "Create device", "device.delete": "Delete device",
         "device.boot": "Boot", "device.stop": "Stop", "install": "Install app", "app.launch": "Open app",
         "app.stop": "Stop app", "app.clear": "Clear app data", "app.uninstall": "Uninstall app", "openUrl": "Open link",
         "rotate": "Rotate", "posture": "Fold", "build.start": "Build",

@@ -1,4 +1,5 @@
 // What goes to adb, a phone and simctl, and what is read back from them.
+import CryptoKit
 import Foundation
 import Testing
 
@@ -65,14 +66,95 @@ struct DeviceTests {
         let home = temporaryFolder()
         write("#!/bin/sh\nexit 0\n", to: "\(home)/sdk/platform-tools/adb", executable: true)
         write("", to: "\(home)/.android/avd/alpha.avd/config.ini")
+        // Remembered for this very AVD, by what its folder is and not by its name.
+        var folder = stat()
+        #expect(lstat("\(home)/.android/avd/alpha.avd", &folder) == 0)
+        let key = identityKey("alpha \(folder.st_ino) \(folder.st_birthtimespec.tv_sec)")
+        write(#"{"\#(key)":\#(3 * gib),"alpha":\#(9 * gib)}"#, to: "\(home)/emulators.json")
         let stubborn = try Child(["/bin/sleep", "60"])
         write(
             "avd.name=alpha\ngrpc.port=1\ngrpc.token=t\n",
             to: "\(home)/Library/Caches/TemporaryItems/avd/running/pid_\(stubborn.pid).ini")
-        let android = AndroidDevices(home: home, sdk: "\(home)/sdk", box: 1600, stopTimeout: 0.2)
+        let android = AndroidDevices(home: home, sdk: "\(home)/sdk", box: 1600, notes: "\(home)/emulators.json", stopTimeout: 0.2)
         #expect(android.list().first?.state == .running)
+        // Just started, so it counts as what it last took and not as the little it holds yet.
+        let memory = try #require(android.memory().first)
+        #expect(memory.running && memory.usedBytes == nil && memory.expectedBytes == 3 * gib)
+        // Read by a tool of Apple's, whose words may change: a real process and not a sample.
+        #expect(try #require(processStats([stubborn.pid])[stubborn.pid]?.memBytes) > 0)
         #expect(android.stop("alpha").ok)
         #expect(stubborn.wait(15) != nil)
+    }
+
+    @Test func `an Android version comes only under accepted terms and undamaged, and goes with its last device`() throws {
+        let home = temporaryFolder(), sdk = "\(home)/sdk", images = "\(home)/android-images"
+        write("", to: "\(sdk)/system-images/android-36/google_apis_playstore/arm64-v8a/system.img")
+        write("Pkg.Revision=37.3.10", to: "\(sdk)/emulator/source.properties")
+        // As Google's own tool: it lists models, and makes an AVD from an image of the SDK.
+        write(
+            """
+            #!/bin/sh
+            if [ "$1" = list ]; then printf 'id: 3 or "wearos_square"\\n    Name: Wear\\n---\\nid: 4 or "pixel_9"\\n    Name: Pixel 9\\n'; exit; fi
+            mkdir -p "$ANDROID_AVD_HOME/$4.avd" && : > "$ANDROID_AVD_HOME/$4.ini"
+            printf 'hw.ramSize=2G\\nhw.lcd.width=1280\\nhw.lcd.height=2856\\nimage.sysdir.1=system-images/android-36/x/\\n' > "$ANDROID_AVD_HOME/$4.avd/config.ini"
+
+            """, to: "\(sdk)/cmdline-tools/latest/bin/avdmanager", executable: true)
+        write("", to: "\(home)/zip/arm64-v8a/system.img")
+        #expect(Child.run(["/usr/bin/bsdtar", "-a", "-cf", "\(home)/image.zip", "-C", "\(home)/zip", "arm64-v8a"]).ok)
+        let zip = try Data(contentsOf: URL(filePath: "\(home)/image.zip"))
+        let hex = { (data: Data) in Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+        func package(_ id: String, _ emulator: Int, channel: Int = 0) -> String {
+            """
+            <remotePackage path="system-images;\(id);google_apis_playstore;arm64-v8a"><uses-license ref="terms"/>
+            <dependencies><dependency path="emulator"><min-revision><major>\(emulator)</major></min-revision></dependency></dependencies>
+            <channelRef ref="channel-\(channel)"/><archives><archive><complete><size>\(zip.count)</size>
+            <checksum type="sha1">\(hex(zip))</checksum><url>image.zip</url></complete></archive></archives></remotePackage>
+            """
+        }
+        // Too new for this emulator, a beta, and a second name for what is here: none is offered.
+        let list = "<sdk><license id=\"terms\">Be  good.</license>" + package("android-37.0", 37) + package("android-37.1", 99)
+            + package("android-38", 37, channel: 1) + package("android-36.1", 37) + "</sdk>"
+        let damaged = Held<Bool>()
+        damaged.set(true)
+        let android = AndroidDevices(
+            home: home, sdk: sdk, box: 1600, notes: nil, java: "", bootTimeout: 1, stopTimeout: 1,
+            fetch: { url, file, _, _ in
+                let isList = url.hasSuffix(".xml")
+                try? (isList ? Data(list.utf8) : damaged.end() == true ? Data("half".utf8) : zip).write(to: URL(filePath: file))
+                return nil
+            })
+        let offer = android.catalog()
+        #expect(offer.models.map(\.id) == ["pixel_9"])
+        #expect(offer.systems.map(\.id) == ["android-37.0", "android-36"] && offer.systems.map { $0.downloadBytes != nil } == [true, false])
+
+        func add(_ name: String) -> ActionResult { android.create(NewDevice(model: "pixel_9", system: "android-37.0", name: name)!, Making()) }
+        #expect(add("delta").text.contains("terms"))
+        write(hex(Data("Be good.".utf8)), to: "\(sdk)/licenses/terms")
+        #expect(add("delta").text.contains("damaged"))
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: images)) == [] && android.list().isEmpty)
+        #expect(add("delta").ok && add("echo two").ok && !add("Delta").ok)
+        #expect(android.list().map(\.avd) == ["delta", "echo_two"] && android.list().map(\.api) == [37, 37])
+        // The emulator takes 4 GB for a screen this large whatever it is told, so it is counted as that.
+        #expect(android.memory().first?.configuredBytes == 4 * gib)
+
+        let first = try #require(android.belongings("delta")), second = try #require(android.belongings("echo_two"))
+        #expect(first.system == nil && !android.delete("echo_two", key: first.key).ok)
+        #expect(android.delete("delta", key: first.key).ok && FileManager.default.fileExists(atPath: "\(images)/android-37.0"))
+        // One whose config can't be read might run it too, so the image stays.
+        write("", to: "\(home)/.android/avd/foxtrot.avd/config.ini")
+        #expect(android.belongings("echo_two")?.system == nil)
+        try FileManager.default.removeItem(atPath: "\(home)/.android/avd/foxtrot.avd")
+        // Started by the other mobilerigd a moment ago: not to be pulled from under it.
+        let starting = try Child(["/bin/sh", "-c", "sleep 30; :", "emulator", "-avd", "echo_two", "-no-window"])
+        #expect(android.delete("echo_two", key: second.key).text.contains("booting"))
+        starting.signal(SIGKILL)
+        _ = starting.wait(5)
+        write("half", to: "\(images)/.new-android-35/image.zip")
+        write("half", to: "\(home)/.android/avd/.deleted-1/data.img")
+        android.tidy()
+        #expect(android.belongings("echo_two")?.system == "Android 17" && android.delete("echo_two", key: second.key).ok)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: images)) == [])
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: "\(home)/.android/avd")) == [])
     }
 
     @Test func `phones are listed only on a cable, by a hash, and driven with our messages`() {
@@ -101,6 +183,13 @@ struct DeviceTests {
         let found = try #require(parseSimulators(Data(json.utf8)))
         #expect(found.map(\.id) == ["ios-iphone-17e-27.0", "ios-ipad-mini-27.0"])
         #expect(found[0].state == .running)
+        // What can be made: iPhones and iPads for an iOS that is installed, twins that differ in memory last.
+        let types = ["iPad Pro (M5) (16GB)", "iPad Pro (M5)", "Apple TV"].enumerated().map {
+            #"{"identifier":"type.\#($0)","name":"\#($1)","productFamily":"\#($1.prefix(4) == "iPad" ? "iPad" : "Apple TV")"}"#
+        }.joined(separator: ",")
+        let kinds = #"{"runtimes":[{"identifier":"x.iOS-27-0","version":"27.0","platform":"iOS","isAvailable":true,"supportedDeviceTypes":[\#(types)]},{"identifier":"x.iOS-26-0","version":"26.0","platform":"iOS","isAvailable":false}]}"#
+        let catalog = try #require(parseSimulatorCatalog(Data(kinds.utf8)))
+        #expect(catalog.systems.map(\.name) == ["iOS 27.0"] && catalog.models.map(\.id) == ["type.1", "type.0"])
         var input = SimulatorInput()
         #expect(input.touch(id: 0, x: 0.5, y: 0.25, pressed: true) == "t d 0.50000 0.25000")
         #expect(input.touch(id: 0, x: 0.5, y: 0.5, pressed: true) == "t m 0.50000 0.50000")
@@ -146,7 +235,7 @@ struct DeviceTests {
             "#!/bin/sh\necho \"$1\" >> \(home)/calls\ncase $1 in list) echo '\(list)';; bootstatus) sleep 2;; esac\n",
             to: "\(home)/xcode/usr/bin/simctl", executable: true)
         let simulators = SimulatorDevices(developerDir: "\(home)/xcode", mirror: "/usr/bin/true", box: 1600)
-        #expect(simulators.boot("ios-iphone-27.0").ok)
+        #expect(simulators.boot("ios-iphone-27.0", whole: false).ok)
         #expect(simulators.stop("ios-iphone-27.0").ok)
         #expect(eventually { (try? String(contentsOfFile: "\(home)/calls", encoding: .utf8))?.contains("shutdown") == true })
 
@@ -159,6 +248,56 @@ struct DeviceTests {
         #expect(slow.get() == 1)
         let started = Date()
         #expect(slow.get() == 1 && Date().timeIntervalSince(started) < 0.5)
+    }
+
+    @Test func `a simulator boots light, all of iOS only when asked, and what it took is remembered`() throws {
+        let home = temporaryFolder()
+        let services = "\(home)/ios/System/Library/LaunchDaemons"
+        write("", to: "\(services)/com.apple.chronod.plist")
+        write("", to: "\(services)/com.apple.apsd.plist")
+        write("Shutdown", to: "\(home)/state")
+        let id = "ios-iphone-27.0", udid = "0000000A-0000-0000-0000-000000000000"
+        // A boot waits for as long as `hold` is there.
+        write(
+            """
+            #!/bin/sh
+            echo "$*" >> \(home)/calls
+            case $1 in
+            list) echo '{"devices":{"x.iOS-27-0":[{"udid":"\(udid)","isAvailable":true,"name":"iPhone","state":"'$(cat \(home)/state)'"}]}}';;
+            boot) echo Booted > \(home)/state;;
+            shutdown) echo Shutdown > \(home)/state;;
+            bootstatus) while [ -e \(home)/hold ]; do sleep 0.1; done;;
+            getenv) echo \(home)/ios;;
+            esac
+            """, to: "\(home)/xcode/usr/bin/simctl", executable: true)
+        func stops() -> [Substring] {
+            ((try? String(contentsOfFile: "\(home)/calls", encoding: .utf8)) ?? "").split(separator: "\n").filter { $0.contains("bootout") }
+        }
+        let file = "\(home)/simulators.json"
+        let rig = SimulatorDevices(developerDir: "\(home)/xcode", mirror: "/usr/bin/true", box: 1600, notes: file)
+        func becomes(_ state: Device.State) -> Bool { eventually { rig.list().first?.state == state } }
+
+        // Stopped while it boots, then booted whole: the first boot ends late and leaves the second alone.
+        write("", to: "\(home)/hold")
+        #expect(rig.boot(id, whole: false).ok && rig.stop(id).ok && becomes(.off))
+        #expect(rig.boot(id, whole: true).ok)
+        try FileManager.default.removeItem(atPath: "\(home)/hold")
+        #expect(becomes(.running))
+        Thread.sleep(forTimeInterval: 0.5)
+        #expect(stops() == [] && SimulatorNotes(path: file)[udid].kind == .whole)
+
+        #expect(rig.stop(id).ok && becomes(.off) && rig.boot(id, whole: false).ok && becomes(.running))
+        // Only what is on the list, and push is not.
+        #expect(stops() == ["spawn \(udid) launchctl bootout user/foreground \(services)/com.apple.chronod.plist"])
+        #expect(SimulatorNotes(path: file)[udid].kind == .light)
+
+        let notes = SimulatorNotes(path: file)
+        notes.measured(udid, 5 * gib)
+        notes.measured(udid, gib)
+        #expect(SimulatorNotes(path: file)[udid].expected == 5 * gib)
+        // One nobody noted the boot of may have all of iOS: counted so, and never remembered as light.
+        notes.measured("bravo", 10 * gib)
+        #expect(notes["bravo"].expected == wholeBytes && notes["bravo"].light == nil)
     }
 
     @Test func `managers share one list and are routed by prefix`() {

@@ -3,10 +3,141 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
-## 2026-12-24 · Light simulators (next, not built)
+## 2026-12-24 · Create and delete devices from the app (built, installed on both Macs)
 
-**Decided by the user:** a simulator starts light by default, with "Start with all of iOS" in the device's menu for the rest. The device
-list shows each simulator's last measured memory in place of the same "~10 GB" for all.
+**Decided by the user:** variant A, everything about a new device on one sheet, opened from the toolbar's `+`. Turned down: B, a page of drawings, and
+C, making one from Search.
+
+**As built**
+- **The sheet:** Android, iPhone or iPad; the model, newest first; a name; the system; about how much memory and disk it takes. The device then shows
+  under "Being added" until it is there.
+- **Delete** is in a row's own menu and always asks: what goes, how much it frees, which other Mac has it open (not in the rig's own window, which can't know). A running device is stopped first. It
+  goes with a key of the very device asked about, because a simulator's id passes to its namesake.
+- **On the rig**, its window has a Devices page, largest first, for making room.
+- Real phones have no Delete. AI agents have no tool for either. Creating is never refused for memory; booting is, as before.
+
+**Android versions are downloaded by `mobilerigd` itself**, into `_mobilerig`'s `~/android-images`: over HTTPS, against Google's checksum, and only under
+terms the owner accepted at setup. Not `sdkmanager`: the SDK is the owner's, and it would bring a second emulator along. `avdmanager` only knows images of the SDK,
+so a device is made from the installed one and then pointed at its own. A version nobody uses any more is deleted with its last device. Only
+released Play Store images from Android 13 on, one per version.
+
+**An emulator's memory goes by its screen.** 37.3.10 raises an AVD to 2.5 GB up to 1080x2424 and to 4 GB from 1280x2856, whatever the
+version (12 models tried, on Android 16 and 17). Counted that way until it is measured.
+
+**Tried on this Mac:** Android 13 downloaded, made and deleted with its image; a foldable on Android 16 booted in 19 s; a simulator made and
+deleted. On the rig: one simulator deleted from the Mac. **Not tried there:** making a
+device, a download, and the rig window's own actions.
+
+**Reviewed** before it was relied on. The review found that a pause did not end a device being made from the rig's window, and five smaller faults; all are
+fixed, with tests for most. The fixes themselves were not reviewed again.
+
+**Done when**
+1. `+` opens the sheet with models, name, system, memory and disk.
+2. A device on a system that is there appears in the list, off, and boots.
+3. A version that is not there shows its size and downloads with progress. Cancel leaves nothing behind; a damaged file, terms not accepted and too little disk are refused in clear words.
+4. Delete always asks, and only the device asked about goes.
+5. While paused both are refused, and audited.
+6. The rig's window lists sizes, deletes and makes devices.
+7. A real phone has no Delete, and an agent can do neither.
+
+## 2026-12-24 · Dropping today's Android emulator (the user's goal, nothing decided)
+
+**Asked by the user:** drop today's emulator if one of Google's two new programs can take its place. Read about on 2026-12-24; neither was run here.
+
+| | Next emulator, "Android Emulator (Preview)" 37.1.12 | `droidsim` 0.1.0, in the Android CLI |
+|---|---|---|
+| What it is | A whole Android in a virtual machine, on a current QEMU | One app as a plain Mac process, on Android 17's framework with stand-ins for the system |
+| Memory | "Reduced", no figure given | About 0.3 to 0.5 GB (measured by others) |
+| Android | 17 (API 37) or later | 17 only |
+| Google Play services | Not checked | None |
+| Status | Preview, dev channel, a licence of its own | Preview behind an environment variable, no documentation from Google |
+
+- **The next emulator is the likely replacement:** still a whole device. Google keeps existing AVDs on the present one "for now".
+- **`droidsim` can't replace an emulator:** no Play services, no permission dialogs, no background or offline checks, one app at a time. For
+  us it also lacks a live picture: without a window it is said to give screenshots and an `adb` with a few commands, so neither the emulator's gRPC nor
+  `mobilerig-android` would work. An app in it is no longer inside a virtual machine: on a rig it would run with `_mobilerig`'s own
+  rights, next to the keys. It is light enough to run on the Mac you work on, without a rig.
+- **`apksim`** (aglose/apksim, Apache-2.0) is the same idea from someone else: not used, as we don't build on similar tools. It does say it has a sandbox.
+
+**Before today's emulator goes, its replacement has to**
+1. start without a window as `_mobilerig`, with every port on loopback and a token;
+2. give a live picture, touch, keys, rotation and logs, no slower than now (`make latency`);
+3. install and run the sample app, and one app that needs Play services;
+4. hold less memory than now, on the same Android version;
+5. run each Android version the user still tests, or the user gives those up;
+6. be on Google's stable channel.
+
+**Next:** try the next emulator beside the present one, with an Android 17 device. The user has to accept its preview licence first.
+
+## 2026-12-24 · Emulators counted right, not made lighter (built, installed on both Macs)
+
+**Decided by the user:** leave Android as it is, and count each emulator by what it really holds. The light simulator's idea does not carry over.
+
+**Why.** An emulator already holds about 3 GiB, half of a light simulator. `mobilerigd` read its memory with `ps`, which said 5.2 GiB where Apple's
+`footprint` said 3.0; shutting that one down gave the Mac 3.35 GiB back. This supersedes the 2026-12-18 choice of `ps`, made because
+the two were thought to be within a few percent. A 32 GB rig so refused its sixth emulator and asked before the fifth. By the same sum, with each one
+measured, it now holds seven at 3.6 GiB (after a quick boot) or nine at 3.0, and asks after five or six (worked out, not tried).
+
+**As built.** The server runs `footprint` (0.04 s). The reading is not used in the emulator's first minute, and the last one is kept in
+`emulators.json` (`Kept.swift`, shared with the simulators). Until it is measured it counts as its RAM plus 1.3 GiB, as before. The rig's own
+window asks the same tool, as `_mobilerig`.
+- **Not the kernel's own counter** (`proc_pid_rusage`, right for simulators) and not `top`: both said 5.6 GiB for an emulator whose
+  shutdown gave 3.2 back. They seem to have Android's RAM in twice. A first version used it, and only a real emulator showed the mistake.
+- `footprint` is a little low: 2.6 GiB for that one, and 3.0 for the one that gave 3.35 back.
+
+**Tried and dropped.** Pixel 8, Android 16 with the Play Store, the rig's settings, on this Mac, one run each, the three sizes side by side:
+
+| Android's RAM | Footprint after five apps | Maps, first start | Back to Maps |
+|---|---|---|---|
+| 2,560 MB, what the emulator picks itself | 3.0 GiB | 0.5 s | 0.07 s |
+| 2,048 MB (`-lowram`) | 2.9 GiB | 0.9 s | 0.19 s |
+| 1,536 MB (`-qemu -m 1536`) | 2.7 GiB | 2.2 s | 0.68 s |
+
+- **Less RAM:** saves 0.1 to 0.3 GiB, makes apps slower, and Android closes more of them in the background. `-memory 2048` is ignored:
+  the emulator raises it to 2,560 MB.
+- **Turning off 25 Google apps:** 2% less memory. Android fills what RAM it has with its cache.
+- **Always a cold boot:** 0.6 GiB less than a quick boot, but 11 s and not 2.5.
+
+**The emulator raises an AVD's RAM to its least by itself**, by its screen: see "Create and delete devices".
+
+**Done when**
+1. A running emulator's memory is within 10% of its footprint on the rig.
+2. The last figure outlives a restart of the server.
+3. The rig's limit counts with it.
+4. A quick boot on the rig is timed and still works.
+
+**Graded:** nothing on the rig yet. On this Mac, with a real emulator and the server's own code, 1 was met
+(2,402 MiB against `footprint`'s 2,403) and so was 2. The last figure can be an idle one, below what the same emulator takes in use.
+
+## 2026-12-24 · Light simulators (built, installed on both Macs)
+
+**Decided by the user:** a simulator starts light by default, with all of iOS as a choice in the device's menu ("Boot with all of iOS"). The
+device list shows each simulator's last measured memory in place of the same "~10 GB" for all. Boot has to be fast too.
+
+**As built.** `mobilerigd` waits for `bootstatus`, then stops up to 70 services with one `launchctl bootout user/foreground <plist> <plist> …`
+(`LightSimulator.swift`). `simulators.json` keeps each simulator's last figure, light and whole, so a restart forgets nothing.
+Until it is measured a light one counts as 7 GiB. One whose services are not known to be stopped counts as 10 and is never remembered as light.
+
+Measured on the rig, iPhone 17e, iOS 27.0, not its first boot:
+
+| | Light |
+|---|---|
+| Boot until `bootstatus` is done | 3.7 s |
+| Stopping the services | 1.3 to 1.4 s (61 calls, eight at a time: 21 s right after a boot) |
+| Memory 14 s after the boot, with the first 57 services stopped | 4.1 GiB, 115 processes |
+| The same after Settings, Safari and Maps | 6.1 GiB |
+| Ten minutes idle, with the full list (69 stopped) | 5.6 GiB after 1 minute, 5.9 after 3, 6.2 from 5 to 10, 6.6 at 11 (18 more processes had just started) |
+
+**Tried and dropped**
+- `simctl boot --disabledJob=…`: accepted, does nothing on iOS 27.0. The services ran, and `launchctl print-disabled` listed none.
+- Stopping them while it boots: `bootstatus` then never ended (stopped waiting after about 100 s).
+- The wallpaper extensions, 17 processes and about 1.2 GiB. `pluginkit -e ignore` hides them from its list and they still run; ended as
+  processes, 22 were back 15 s after 16 were ended.
+
+**Seen on the light one:** home screen and wallpaper normal, the Maps and Calendar widgets blank, Safari loads a page, the location prompt shows.
+
+**More services than first planned.** `remotemanagementd` started 14 helpers four minutes after boot, so it went, with 12 others nobody needs
+to test an app. `amsengagementd` stays: StoreKit may use it.
 
 **Why.** Its memory is some 220 to 280 small processes, most of them of no use when testing an app. Measured on the rig, an iPhone 17e on iOS 27.0,
 summed footprints (the rig's total fell by about as much):
@@ -18,7 +149,7 @@ summed footprints (the rig's total fell by about as much):
 | Less widgets too (`chronod`) | 6.2 GB |
 | Less the 17 or so wallpaper extensions (`…Poster…appex`) too | 5.1 GB |
 
-**What was found**
+**What was found first**
 - `simctl spawn <udid> launchctl bootout system/com.apple.<name>` stops a service until the next boot; some are under `user/foreground`
   instead. There is no shell in a simulator, so it is one call each; eight at a time worked.
 - `launchctl disable` does not outlast a restart: all came back. So `mobilerigd` has to do this after every `bootstatus`.
@@ -27,7 +158,7 @@ summed footprints (the rig's total fell by about as much):
 - What stops being testable: Siri, widgets, Reminders, HomeKit, Game Center, Screen Time, Apple Watch features. Kept on purpose: push, StoreKit,
   HealthKit, calendar, contacts, location, Apple Pay.
 
-**The 60 services:** `intelligenceflowd intelligencecontextd assistantd suggestd siriinferenced generativeexperiencesd corespeechd sirittsd
+**The 60 services** (four have no file of that name in iOS 27.0 and were left out; `chronod`, the widgets, was added; the list in use is in `LightSimulator.swift`): `intelligenceflowd intelligencecontextd assistantd suggestd siriinferenced generativeexperiencesd corespeechd sirittsd
 textunderstandingd modelcatalogd modelmanagerd siri.context.service assistant_cdmd siriknowledged voicebankingd
 spotlightknowledged.updater jetpackassetd siriactionsd newsd weatherd financed ap.promotedcontentd ap.adprivacyd triald email.maild
 icloudmailagent remindd eventkitsyncd homed homeeventsd nanotimekitcompaniond activitysharingd fitcore fitnesscoachingd activityawardsd
@@ -41,8 +172,8 @@ peopled gamed findmy.findmylocated SafariBookmarksSyncAgent WebBookmarks.webbook
 3. The list shows the last measured memory, and the rig's limit counts with it.
 4. The sample app installs and runs on a light one.
 
-**Where it goes:** `SimulatorDevices.boot` and `simulatorBytes` in `Simulators.swift`; the `boot` route in `Daemon.swift` and `docs/PROTOCOL.md` for the
-choice; `DeviceRow.swift` for the menu and the figure.
+**Graded:** 1 is not met in full: light by default, but 6.2 GiB after ten minutes and not about 5; the wallpaper extensions are the difference.
+**Still open:** 2, 3 and 4 on the real rig, through the app.
 
 ## 2026-12-24 · Our own iPhone stream code and Android phone program
 
@@ -1278,7 +1409,7 @@ Canvas (page, the sum, data sources, terminal view): https://claude.ai/artifact/
   ✓ / ! / ✕ and a word. The bar's parts are shades of that one tone.
 - **Per emulator: resident memory of its process** (pid from the discovery file) against
   the AVD's `hw.ramSize`. Rejected for now: `footprint`, slower and needs more parsing for
-  a number within a few percent.
+  a number within a few percent. (Superseded 2026-12-24: `ps` is some 2 GiB too high, so it is `footprint` now.)
 - **This Mac's numbers come from the proxy** (`/local/host`, same session check), never
   from the rig. The rig fields are optional, so an older lsimd still shows its single
   meter.

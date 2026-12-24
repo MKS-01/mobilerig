@@ -13,6 +13,8 @@ final class RigModel {
         let text: String
         let asks: Bool
         var isGood = false
+        /// What it asks about is a simulator with all of iOS.
+        var isWhole = false
     }
 
     /// `open MobileRig.app --args -rig rig-bravo` picks another rig.
@@ -79,6 +81,10 @@ final class RigModel {
     /// Nothing on the rig was booted or opened from this Mac yet.
     var isFirstRun: Bool { !devices.isEmpty && running.allSatisfy(\.isPhone) && !devices.contains { recent.contains($0.avd) } }
     private(set) var devices: [RigDevice] = []
+    /// Devices being made on the rig, whichever Mac asked.
+    private(set) var additions: [RigAddition] = []
+    /// The device a delete was asked for, and what would go with it.
+    var deleting: (device: RigDevice, takes: RigBelongings)?
     private(set) var activity: RigActivity?
     private(set) var message: Message?
     /// Which link this Mac is on, and how quick it is.
@@ -179,7 +185,7 @@ final class RigModel {
             while !Task.isCancelled {
                 await self?.refresh()
                 guard let self else { return }
-                try? await Task.sleep(for: watchers > 0 || !startingSince.isEmpty ? .seconds(2) : .seconds(15))
+                try? await Task.sleep(for: watchers > 0 || !startingSince.isEmpty || additions.contains { $0.phase != .failed } ? .seconds(2) : .seconds(15))
             }
         }
     }
@@ -199,10 +205,11 @@ final class RigModel {
             let reach = try await link.reach()
             (problem, needsUpdate) = (nil, false)
             async let activity = try? link.activity()
-            let devices = try await link.devices()
+            let list = try await link.devices(), devices = list.devices
             let now = await activity
             guard !Task.isCancelled else { return }
             self.devices = devices
+            additions = list.additions
             self.activity = now
             self.reach = reach
             isAnswering = true
@@ -227,9 +234,10 @@ final class RigModel {
         }
     }
 
-    func start(_ avd: String, confirmed: Bool = false) async {
+    /// `whole`: a simulator with all of iOS, not the light one.
+    func start(_ avd: String, whole: Bool = false, confirmed: Bool = false) async {
         remember(avd)
-        await act(on: avd) { try await $0.start(avd, confirmed: confirmed) }
+        await act(on: avd, whole: whole) { try await $0.start(avd, whole: whole, confirmed: confirmed) }
     }
 
     /// Its window goes as soon as the rig agrees; the rig shuts the device down on its own.
@@ -241,13 +249,61 @@ final class RigModel {
         }
     }
 
-    private func act(on avd: String, _ action: (RigLink) async throws -> ActionReply) async {
+    // MARK: Adding and deleting
+
+    private var oldServer: String { "The rig server on \(title) is too old for this. Update the app on both Macs." }
+
+    /// Nil with the reason why there is none.
+    func catalog() async -> (catalog: RigCatalog?, problem: String?) {
+        do { return (try await paired().catalog(), nil) } catch let error as URLError where error.code == .badServerResponse {
+            return (nil, oldServer)
+        } catch { return (nil, "\(title) is not answering.") }
+    }
+
+    /// Nil when it is on its way, else why not.
+    func add(_ new: RigNewDevice) async -> String? {
+        guard let reply = try? await paired().add(new) else { return "\(title) did not take it. Check that it answers and that its app is up to date." }
+        await refresh()
+        poll()
+        return reply.ok ? nil : reply.text
+    }
+
+    func cancel(_ addition: RigAddition) async {
+        _ = try? await paired().cancel(adding: addition.id)
+        await refresh()
+    }
+
+    func retry(_ addition: RigAddition) async {
+        // The failed one goes only once the new one is taken.
+        if let why = await add(.init(model: addition.model, system: addition.system, name: addition.name)) {
+            message = Message(avd: "", text: why, asks: false)
+        } else {
+            await cancel(addition)
+        }
+    }
+
+    /// Finds out what a delete would take, then `deleting` asks the person.
+    func askToDelete(_ device: RigDevice) async {
+        guard busy.insert(device.avd).inserted else { return }
+        defer { busy.remove(device.avd) }
+        message = nil
+        do { deleting = (device, try await paired().belongings(of: device.avd)) } catch let error as URLError where error.code == .badServerResponse {
+            message = Message(avd: device.avd, text: "\(device.name) can't be deleted now. If it is still there, update the app on both Macs.", asks: false)
+        } catch { message = Message(avd: device.avd, text: "\(title) is not answering.", asks: false) }
+    }
+
+    func delete(_ device: RigDevice, key: String) async {
+        close[device.avd]?()
+        await act(on: device.avd) { try await $0.delete(device.avd, key: key) }
+    }
+
+    private func act(on avd: String, whole: Bool = false, _ action: (RigLink) async throws -> ActionReply) async {
         guard busy.insert(avd).inserted else { return }
         defer { busy.remove(avd) }
         message = nil
         do {
             let reply = try await action(try await paired())
-            if !reply.ok { message = Message(avd: avd, text: reply.text, asks: reply.confirm ?? false) }
+            if !reply.ok { message = Message(avd: avd, text: reply.text, asks: reply.confirm ?? false, isWhole: whole) }
         } catch let error as RigLink.Problem {
             message = Message(avd: avd, text: error.localizedDescription, asks: false)
         } catch {

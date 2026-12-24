@@ -164,6 +164,11 @@ refused. `version` is the app's version and the server's last commit, stamped wh
 }
 ```
 
+`adding` (optional, absent when nothing is) lists the devices being made:
+`{ id, name, platform, model, system, phase, doneBytes?, totalBytes?, error? }`, with `phase` one of `waiting`,
+`downloading`, `creating` or `failed`. One that is there leaves it and is among `devices`; a failed one stays, with why in
+`error`, until it is dismissed. `tablet` (optional) is `true` on a tablet, whose name need not say so.
+
 `simctl` takes 20 s and more while a simulator boots, so the simulators here can be a read old: `mobilerigd`
 waits 1 s and then gives the last list, with `booting` and `stopping` still current. A Mac should give
 this request and `/v1/activity` longer than `hello`, which stays quick.
@@ -191,7 +196,7 @@ No body, except `install`. Every answer is `{ "ok": boolean, "text": string ≤ 
 
 | Action | Does | Audited |
 |---|---|---|
-| `boot` | Starts the emulator or simulator headless, as `_mobilerig`; answers at once, `state` shows `booting` until it is up | `device.boot` |
+| `boot` | Starts the emulator or simulator headless, as `_mobilerig`; answers at once, `state` shows `booting` until it is up. A simulator boots light, without iOS services an app test has no use for (the list is in `LightSimulator.swift`); `?whole=1` boots it with all of iOS | `device.boot`, the target ending in `(all of iOS)` for `whole` |
 | `stop` | Stops it, also while it boots; if it was on the stream, the stream shows nothing. An emulator still up after 30 s is killed. The rig does the same on its own to an emulator or simulator nothing was done on for `--idle-minutes` (30; 0 never; the rig's window can change it), after a 2-minute warning, audited with the target `<id> (idle)` | `device.stop` |
 | `select` | The older way: shows a running device on every connected viewer, each getting a `device` message and a key frame. A viewer now chooses for itself with the stream's `select` message | no |
 | `install` | Body: one APK, or for iOS a zip holding one simulator `.app`. `Content-Length` required, at most 512 MiB, streamed to a private file, checked for the zip signature, installed with `adb install -r -t` or `simctl install`, then deleted | `install` |
@@ -199,7 +204,8 @@ No body, except `install`. Every answer is `{ "ok": boolean, "text": string ≤ 
 `boot` also checks the rig's memory (see `GET /v1/activity`). At the most the rig holds it
 answers `409` and refuses, even with `?confirm=1`, and audits the refusal. Between
 comfortable and the most it answers `409` with `"confirm": true` (an optional field on any
-action answer) and does nothing until the request is repeated with `?confirm=1`.
+action answer) and does nothing until the request is repeated with `?confirm=1`. `whole=1`
+counts a simulator at its `wholeBytes`, and is repeated along with it. Any other device ignores `whole`.
 
 Refusals: an unknown AVD → `404`; a device in the wrong state → `409`; `install` without
 `Content-Length` → `411`, over the limit → `413`, not a zip → `415`.
@@ -207,6 +213,26 @@ Refusals: an unknown AVD → `404`; a device in the wrong state → `409`; `inst
 An iOS zip is unpacked and checked first. These answer `409`: more than 2 GiB or 50,000
 entries unpacked, a link that leaves the archive, not exactly one `.app`, or a build for a
 real iPhone.
+
+### Making and deleting devices
+
+Emulators and simulators only: a real phone is neither. Both are refused with `409` while the rig is [paused](#pause), and audited.
+
+| Request | Does | Audited |
+|---|---|---|
+| `GET /v1/catalog` | `{ models, systems, freeBytes, isPartial? }`: what can be made. A model is `{ id, name, platform, family, systems, memBytes }`, with `family` one of `phone`, `foldable`, `tablet`, and `systems` the ids it can run. A system is `{ id, name, platform, diskBytes, downloadBytes? }`; `downloadBytes` is there when the rig has to download it first. `memBytes` and `diskBytes` are about what to expect. `isPartial` is `true` when Google's list did not load. Up to 256 KiB | no |
+| `POST /v1/devices` `{ "model", "system", "name" }` | Starts making one and answers at once; it is in `adding` until it is there. At most 8 wait, one per platform is made at a time. A download is checked against Google's checksum, and refused unless the rig's owner has accepted that version's terms | `device.create`, when it ends, with the model and system and never the name |
+| `POST /v1/adding/:id/cancel` | Ends one that is being made, or takes a failed one off the list. `404` for any other | the `device.create` it ends, as failed |
+| `GET /v1/devices/:avd/belongings` | `{ bytes?, key, system?, openOn }`: what a delete frees (absent when it could not be measured), an Android version that goes too as no other device uses it, and the names of the other Macs showing the device. `404` for a phone | no |
+| `POST /v1/devices/:avd/delete` `{ "key": "<key>" }` | Stops the device if it runs, then deletes it and its data. `key` is from `belongings` and names that very device: an id can pass to another one. A wrong key answers `409` and nothing is touched | `device.delete` |
+
+`name` is at most 40 letters, digits, spaces and `. _ - ( ) '`, starting with a letter or digit. A body needs a `Content-Length` (`411`), is at
+most 64 KiB (`413`) and takes no other key (`400`). A name in use, a model or system not in the catalog and too little disk space end as
+`failed` in `adding`.
+
+The rig's own window holds no key, so it does the same with `mobilerigd devices`, run as `_mobilerig`: `list`, `catalog`, `add <model> <system>
+<name>`, `delete <id> <key>`. JSON lines out, the last one the answer; exit `0` done, `1` refused or failed, `2` not a command. It obeys the pause, also
+one that begins while a device is made, and writes the same audit entries, without `by`.
 
 ### Builds
 
@@ -276,11 +302,13 @@ Added in M0 step 5, both optional (an older mobilerigd leaves them out):
   − purgeable, cached = file-backed + purgeable; used = app + wired + compressed).
   `pressure` is `"normal" | "warn" | "critical"`, the kernel's
   `kern.memorystatus_vm_pressure_level`. When present, `memUsedBytes` is that used total.
-- `emulators`: up to 64 `{ avd, name, running, usedBytes, configuredBytes, expectedBytes? }`,
-  simulators included. `usedBytes` is the emulator process's resident memory, or the summed
-  footprint of a simulator's processes; null when off, and for a simulator's first minute.
-  `configuredBytes` is the AVD's `hw.ramSize`, null if unset. `expectedBytes` is what a
-  simulator, which has no configured size, is counted as until it is measured.
+- `emulators`: up to 64 `{ avd, name, running, usedBytes, configuredBytes, expectedBytes?, wholeBytes? }`,
+  simulators included. `usedBytes` is the footprint of the emulator's process (as `footprint` says it, not `ps`), or of a
+  simulator's processes together; null when off, and for a device's first minute.
+  `configuredBytes` is the AVD's `hw.ramSize`, null if unset. `expectedBytes` is what the device took when
+  last measured. An emulator not measured yet has none, and counts as `configuredBytes` plus 1.3 GiB. A
+  simulator has no configured size: its `expectedBytes` is for running light while it is off, and a stand-in
+  until it is measured. `wholeBytes` is the same with all of iOS.
 
 ## WebSocket `/v1/stream`
 

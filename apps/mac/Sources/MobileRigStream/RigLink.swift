@@ -91,8 +91,28 @@ public struct RigLink: Sendable {
         return socket
     }
 
-    public func devices() async throws -> [RigDevice] {
-        try await answer(to: patient("/v1/devices"), as: RigDeviceList.self).devices
+    public func devices() async throws -> RigDeviceList {
+        try await answer(to: patient("/v1/devices"), as: RigDeviceList.self)
+    }
+
+    /// What can be made there. The rig may have to ask Google first.
+    public func catalog() async throws -> RigCatalog {
+        try await answer(to: patient("/v1/catalog"), as: RigCatalog.self, limit: 256 * 1024)
+    }
+
+    /// Answers at once; the device is among `additions` until it is there.
+    public func add(_ new: RigNewDevice) async throws -> ActionReply { try await post("/v1/devices", body: JSONEncoder().encode(new)) }
+
+    /// Also takes a failed one off the list.
+    public func cancel(adding id: Int) async throws -> ActionReply { try await post("/v1/adding/\(id)/cancel") }
+
+    public func belongings(of avd: String) async throws -> RigBelongings {
+        try await answer(to: patient("/v1/devices/\(avd)/belongings"), as: RigBelongings.self)
+    }
+
+    /// A running device is shut down first, which takes a while.
+    public func delete(_ avd: String, key: String) async throws -> ActionReply {
+        try await post("/v1/devices/\(avd)/delete", body: JSONEncoder().encode(["key": key]), timeout: 150)
     }
 
     public func activity() async throws -> RigActivity {
@@ -164,9 +184,11 @@ public struct RigLink: Sendable {
         return RigReach(isThunderbolt: tls.isOnBridge, ms: (ContinuousClock.now - asked) / .milliseconds(1), server: hello.version)
     }
 
-    /// `confirmed` answers the rig's question when it is past its comfortable number of devices.
-    public func start(_ avd: String, confirmed: Bool = false) async throws -> ActionReply {
-        try await act("boot", on: avd, query: confirmed ? "confirm=1" : nil)
+    /// `confirmed` answers the rig's question when it is past its comfortable number of devices. `whole` boots
+    /// a simulator with all of iOS, which an older mobilerigd always does.
+    public func start(_ avd: String, whole: Bool = false, confirmed: Bool = false) async throws -> ActionReply {
+        let query = [whole ? "whole=1" : nil, confirmed ? "confirm=1" : nil].compactMap(\.self)
+        return try await act("boot", on: avd, query: query.isEmpty ? nil : query.joined(separator: "&"))
     }
 
     public func stop(_ avd: String) async throws -> ActionReply { try await act("stop", on: avd) }
