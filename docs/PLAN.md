@@ -3,6 +3,30 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
+## 2026-12-24 · Later: our own iPhone stream code and Android phone program
+
+**Status:** proposed, for later. Nothing started, no branch.
+
+The user wants our own code in place of other people's for the two real-phone paths.
+
+Stages, smaller first:
+1. **Our own real-iPhone stream code**, replacing what is adapted from `baguette` and `ios-remote-screen`.
+2. **Our own Android program in place of `scrcpy`**, for a phone on Wi-Fi and one on the rig's USB.
+
+Acceptance:
+1. A real iPhone's screen and input work as before.
+2. `NOTICE` drops a project only once none of its code is left. The new code comes from public standards
+   and our own observation of Apple's tools, not from the old files: rewording them doesn't count.
+3. A real Android phone's screen and input work as before, both ways of connecting, and nothing of `scrcpy`
+   is downloaded. No security rule is loosened for it.
+4. Each stage reports glass-to-glass latency before and after, measured.
+
+- **Risk:** the request that starts the iPhone stream is known only from `baguette`. If we can't work it out
+  ourselves, that credit stays.
+- **Changes a rule:** the Android program would likely be Kotlin, so "Swift only" in `CLAUDE.md` needs an
+  exception when it is built. It is by far the bigger stage.
+- **Staying, the user's call:** `macmon`, Xcode, the Android SDK, `adb` and Java.
+
 ## 2026-12-24 · Renamed from mac-mobile-lab to MobileRig
 
 - **The project is MobileRig** (the user's call, and their name for it). It drops "Mac", which is Apple's
