@@ -48,16 +48,16 @@ No spare Mac needed. The phone connects straight to the Mac you work on.
   and on Android also Back and Rotate. Screenshots go to your Downloads folder, and an Android phone's logs
   are in the Device menu.
 
-Early: tried on one Galaxy S22 and one iPhone 13 mini. The [guide](docs/GUIDE.md#what-is-checked-so-far) says what is not
-checked yet. The code that shows both phones has been rewritten since and not yet tried on them again.
+Early: works on the two phones tried, a Galaxy S22 and an iPhone 13 mini. The [guide](docs/GUIDE.md#what-is-checked-so-far) says what is not
+checked yet.
 
 ## The spare Mac
 
 The app calls it **the rig**. The same app runs on it, sets it up and keeps watch over it.
 
 - **Emulators and simulators** open on your Mac, in the real device's body where Xcode or the Android
-  SDK has it, and Android foldables fold. Each has a log window you can search. Early: a simulator boots
-  from the app, but its picture is not confirmed on the current setup.
+  SDK has it, and Android foldables fold. Each has a log window you can search. Early: of the
+  simulators, only an iPhone 17e has been tried.
 - **Make and delete devices** from either Mac: pick a model and an Android or iOS version. An Android version that is
   missing is downloaded for you. Early: making one is not tried on a real rig yet. [How](docs/GUIDE.md#add-and-delete-devices)
 - **Builds** run there too, as a separate user ([below](#builds-and-ai-agents)).
