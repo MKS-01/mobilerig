@@ -17,7 +17,7 @@ for this repo; use that one's sweep only where this is silent.
 | Every pairing step, builds, agents, updating, and what is checked on phones | `docs/GUIDE.md` | README, beyond a line |
 | How to report a flaw, and the known limits | `SECURITY.md` | README |
 | How to contribute | `CONTRIBUTING.md` | README |
-| `mmld`'s flags | `server/daemon/src/index.ts` | README |
+| `mmld`'s flags | `server/Sources/mmld/main.swift` | README |
 | Build and verify commands, traps, invariants, the file map | `CLAUDE.md` | README |
 | A wire message, route, field, size limit or version rule | `docs/PROTOCOL.md`, in the same commit as the code | README |
 | Why, what was rejected, what supersedes what | `docs/PLAN.md` (dated, newest first) | README, CLAUDE.md |
@@ -62,8 +62,8 @@ Find the change, then update only the homes it touches:
 1. `git diff` and `git log` since the last doc commit: list each user-visible fact that moved
    (a command, flag, default, number, screen, message, limit, name).
 2. Re-derive, don't recall. The app's wording: its views in `apps/mac/Sources`.
-   Daemon flags: `server/daemon/src/index.ts`. Defaults and limits: the constant in code
-   (for example `DEFAULT_MAX_MACS`). Wire: `server/packages/protocol/src/index.ts`,
+   Daemon flags: `server/Sources/mmld/main.swift`. Defaults and limits: the constant in code
+   (for example `defaultMaxMacs`). Wire: `server/Sources/Server/Wire.swift`,
    and `apps/mac/Sources/LabSetup/PairMessages.swift` for pairing.
 3. Edit each home. If the wire changed, `docs/PROTOCOL.md` is part of the same commit.
 4. If a decision was made or reversed, add or amend a dated entry in `docs/PLAN.md` and mark
@@ -83,7 +83,7 @@ Find the change, then update only the homes it touches:
   name, email, home path or an IP outside the bridge. Sample data uses NATO callsigns.
 - Never claim a latency, capacity or hardware result that was not measured: say it is not
   measured. A skipped check is reported as skipped.
-- Commands must be runnable as written, and Bun only, never npm.
+- Commands must be runnable as written.
 - No Mermaid for diagrams people look at: inline SVG or HTML in the project's tokens.
 - Comments in docs say why, and detail belongs in the commit or `docs/PLAN.md`.
 
@@ -91,7 +91,7 @@ Find the change, then update only the homes it touches:
 
 ```bash
 bash scripts/check-private.sh   # no emails, home paths or keys
-make check                      # markdown is excluded from Biome; this still catches code
+make check                      # the server and its tests still build
 ```
 
 Commit docs apart from code when they describe code already committed, with a sentence-case

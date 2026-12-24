@@ -87,11 +87,10 @@ final class SetupTests {
         // The folder has a space in its name, and a file that can't be copied stops the rest.
         let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
         for folder in [from, to] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        try "helper".write(to: from.appending(path: "mml-helper"), atomically: true, encoding: .utf8)
         #expect(try await !Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        try "server".write(to: from.appending(path: "mmld.js"), atomically: true, encoding: .utf8)
+        try "server".write(to: from.appending(path: "mmld"), atomically: true, encoding: .utf8)
         #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        #expect(try read("Application Support/mmld.js") == "server")
+        #expect(try read("Application Support/mmld") == "server")
     }
 
     @Test func `a first run that was quit halfway is gone back to`() {
@@ -302,8 +301,8 @@ final class SetupTests {
 
     @Test func `the phone mirroring file is the one the rig server asks for`() throws {
         let repo = URL(filePath: #filePath).appending(path: "../../../../..").standardizedFileURL
-        let pinned = try String(contentsOf: repo.appending(path: "server/packages/stream/src/scrcpy.ts"), encoding: .utf8)
-        #expect(pinned.contains("SCRCPY_VERSION = \"\(RigSetup.scrcpy)\"") && pinned.contains(RigSetup.scrcpySum))
+        let pinned = try String(contentsOf: repo.appending(path: "server/Sources/Server/Phones.swift"), encoding: .utf8)
+        #expect(pinned.contains("scrcpyVersion = \"\(RigSetup.scrcpy)\"") && pinned.contains(RigSetup.scrcpySum))
     }
 
     private func file(_ path: String) -> URL { home.appending(path: path) }

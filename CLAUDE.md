@@ -29,18 +29,19 @@ on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the
 
 ## Layout
 
+One stack: Swift. No outside packages, no JavaScript.
+
 ```
-server/                   the TypeScript side, with its Bun files (package.json, biome.json, tsconfig)
-  daemon/                 mmld: Bun.serve, mTLS-only (rig)
-    src/jobs/             build queue (runs recipes as _mml)
-    src/audit/            append-only audit log of privileged actions
-  packages/protocol/      the wire contract: message schemas, versions, size limits; depends on nothing
-  packages/security/      mTLS pinning and key fingerprints
-  packages/devices/       DeviceAdapter port; android/ (emulator gRPC + adb, USB phones via scrcpy),
-                          ios/ (simulators: simctl + mml-helper), combine, capacity, macmon sampler
-  packages/stream/        encoder bridge, H.264 Annex-B framing, scrcpy packet parser (holds the pinned
-                          scrcpy-server version and SHA-256)
-  packages/builds/        mml.toml parser, recipe runner
+server/                   mmld, the rig's server: one Swift package
+  Sources/mmld/           the entry point: flags, and `mmld sim <udid>`
+  Sources/Server/         Daemon (routes, stream, idle, pause), HTTP and WebSocket, TLS pinning, the wire
+                          contract (Wire.swift), the device port (Devices.swift), Android emulators (their
+                          gRPC, encoded in-process), USB phones (scrcpy; Phones.swift holds the pinned
+                          version and SHA-256), iOS simulators (simctl, and the mirror child), builds and
+                          the mml.toml reader, the audit log, the rig's memory and hardware
+  Sources/SimBridge/      Objective-C over the private simulator APIs
+  Sources/CCurl/          the one gRPC call, over macOS's libcurl
+  Tests/ServerTests/      refusals in RefusalTests.swift
 apps/mac/                 the Mac app: Swift package, macOS 26 or later
   Sources/LabStream/      the pinned link to mmld, stream client, VideoToolbox decode, input mapping
   Sources/LabPhone/       phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
@@ -49,25 +50,21 @@ apps/mac/                 the Mac app: Swift package, macOS 26 or later
   Sources/LabAgent/       the way in for an AI agent: the MCP messages, the tools' checks and the socket
   Sources/LabSetup/       the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                           steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
-  Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it, mmld and
-                          mml-helper to the .app
+  Rig/system.sh           what the app runs as root on a rig, once; build-app.sh adds it and mmld to the .app
   Sources/MacMobileLab/   the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                           from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
-native/mml-helper/        Swift package, two programs. mml-helper (the rig's): the H.264 encoder for emulators
-                          and simulators, simulator screen, HID input, memory use. mml-iphone (your Mac's):
-                          a real iPhone's screen and input through CoreDevice, with our interfaces for it in
-                          Interfaces/ and the testable wire code in PhoneWire
+native/mml-iphone/        Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
+                          with our interfaces for it in Interfaces/ and the testable wire code in PhoneWire
 design/app-icon/          the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/     NitroUI sample app + its mml.toml: the test fixture, not part of the tool
-scripts/                  check-private.sh
+scripts/                  check-private.sh, latency.swift
 docs/                     GUIDE.md (how to use it), PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (pictures)
 .claude/skills/           project skills (below)
 ```
 
-Dependencies point one way: `server/daemon` → `server/packages/*` → `server/packages/protocol`. Packages never
-import the daemon; the Swift helper is called as a subprocess, never linked. Tests live next to
-their code (`<package>/tests/`, `apps/mac/Tests/`); security refusal tests live in
-`server/packages/security/tests/`, and pairing's in `apps/mac/Tests/LabSetupTests/`.
+The server is one library and a thin `mmld` executable; nothing in it imports the app. Tests live next to
+their code (`server/Tests/`, `apps/mac/Tests/`); the server's refusal tests are in
+`server/Tests/ServerTests/RefusalTests.swift`, and pairing's in `apps/mac/Tests/LabSetupTests/`.
 The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the rules below.
 
 ## Rules
@@ -75,11 +72,13 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - **Framework-blind.** The rig runs devices and shell recipes from `mml.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI is
   only the sample app.
-- **Ports and adapters.** The device contract lives in `server/packages/devices`. Private Apple
-  APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `native/mml-helper`,
-  never in TypeScript or the app.
+- **Ports and adapters.** The device contract is `server/Sources/Server/Devices.swift`. Private Apple
+  APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `server/Sources/SimBridge`
+  and `native/mml-iphone`, never elsewhere in the server or in the app.
+- **No shared bottleneck.** No thread, queue or lock on one device's video path is shared with another
+  device's, and a slow `simctl` or `adb` holds up no other request (the order of locks is in `Daemon.swift`).
 - **The wire contract is additive-only** within a protocol version. Every change to
-  `server/packages/protocol`, or to the pairing messages (`apps/mac/Sources/LabSetup/PairMessages.swift`),
+  `server/Sources/Server/Wire.swift`, or to the pairing messages (`apps/mac/Sources/LabSetup/PairMessages.swift`),
   updates `docs/PROTOCOL.md` in the same commit.
 - **Latency is a feature.** A change to the stream path reports glass-to-glass latency
   before and after, measured, not estimated. No buffering added "to be safe".
@@ -94,7 +93,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     minutes. The Mac shows 6 digits derived from both SSH keys and fresh nonces; the user types
     them on the rig, then confirms on the Mac. At most 3 tries, and reconnects count as tries.
     The rig commits to its nonce before seeing the Mac's: never reorder those messages. No
-    home-made crypto: only primitives from CryptoKit and Bun's WebCrypto/`node:crypto`.
+    home-made crypto: only primitives from CryptoKit and Security.
   - The Mac app holds this Mac's key itself and talks to `mmld` directly, over TLS 1.3 only and only
     to the exact certificate pinned at pairing. It opens no listening port there, and the key is never
     logged, shown or written anywhere new. On the rig the app opens one port, the pairing listener,
@@ -141,18 +140,16 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 ## Commands
 
 ```bash
-make setup    # bun install, in server/
-make check    # tsc --noEmit in every workspace, biome check, then scripts/check-private.sh
-make format   # biome check --write (markdown is excluded: Biome breaks skill frontmatter)
-make test     # bun test, in server/
-make helper   # release build of native/mml-helper, which mmld run by hand looks for
-make helper-test # its Swift tests: the iPhone stream's wire code and refusals
-make app      # the Mac app, as apps/mac/dist/mac-mobile-lab.app
-make app-test # its Swift tests; they start mmld on loopback, so run make setup first
+make check      # swift build of the server and its tests, then scripts/check-private.sh
+make test       # the server's tests
+make app        # the Mac app, as apps/mac/dist/mac-mobile-lab.app, with mmld inside
+make app-test   # its Swift tests; builds mmld first and runs it on loopback for the link tests
+make phone-test # the tests of the real iPhone stream's wire code and refusals
+make latency    # touch to changed frame on a paired rig (boots an emulator there if none runs)
 ```
 
-Bun only (`bun install`, `bun run`, `bun --bun x`), never npm/npx. Add a command here when
-the code it runs lands, and keep every line here runnable.
+Swift only. `samples/nitro-sample` is a React Native app and keeps its own Bun files; never npm/npx there.
+Add a command here when the code it runs lands, and keep every line here runnable.
 
 ## Skills (`.claude/skills/`)
 

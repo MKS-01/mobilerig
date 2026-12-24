@@ -8,7 +8,7 @@ description: Find and fix what an Xcode, iOS, macOS or Android update broke in m
 ## Run
 
 ```bash
-bun .claude/skills/mac-mobile-lab-platform-check/scripts/check.ts --online
+swift .claude/skills/mac-mobile-lab-platform-check/scripts/check.swift --online
 ```
 
 Lines read `ok`, `moved` (a version changed since the last accepted run), `broken` or `skipped`.
@@ -18,7 +18,7 @@ After an Xcode or macOS update also build and test, since a removed CoreDevice s
 when `mml-iphone` links:
 
 ```bash
-make helper helper-test app app-test test
+make test phone-test app app-test
 ```
 
 With a paired iPhone and its window closed, add `--iphone`: it asks for the screen for 15 seconds,
@@ -31,13 +31,13 @@ The check sees this Mac only. The rig has its own Xcode and SDK: compare them
 
 | Update | What leans on it | Where | It shows as | Fix |
 | --- | --- | --- | --- | --- |
-| Xcode | CoreDevice's stream, HID and usage calls (private) | `native/mml-helper/Interfaces`, `Sources/mml-iphone` | link error in `make helper`; "CoreDevice gave error N" | match the interface to `dyld_info -exports` of CoreDevice; a version gate in `Package.swift` |
-| Xcode | SimulatorKit and CoreSimulator (private) | `native/mml-helper/Sources/SimBridge` | "this Xcode's … is not one mml-helper knows"; no simulator picture or touch | find the new class or symbol with `dyld_info -exports` |
+| Xcode | CoreDevice's stream, HID and usage calls (private) | `native/mml-iphone/Interfaces`, `Sources/mml-iphone` | link error in `make app`; "CoreDevice gave error N" | match the interface to `dyld_info -exports` of CoreDevice; a version gate in `Package.swift` |
+| Xcode | SimulatorKit and CoreSimulator (private) | `server/Sources/SimBridge` | "this Xcode's … is not one mmld knows"; no simulator picture or touch | find the new class or symbol with `dyld_info -exports` |
 | Xcode | `devicectl`'s JSON; it already marks three of the groups we read as deprecated, for `properties` | `apps/mac/Sources/LabPhone/IPhone.swift`, `Sources/mml-iphone/Devicectl.swift` | empty iPhone list; "There is no tunnel to the iPhone" | read the new keys and keep the old as a fallback, both files together |
-| iOS | The screen offer and RTCP the phone accepts | `native/mml-helper/Sources/PhoneWire` | "no picture", smearing, stream stops after ~20 s | compare with the two projects in `NOTICE`; a `WireTests` case for the change |
+| iOS | The screen offer and RTCP the phone accepts | `native/mml-iphone/Sources/PhoneWire` | "no picture", smearing, stream stops after ~20 s | compare with the two projects in `NOTICE`; a `WireTests` case for the change |
 | Xcode | Device bodies (`chrome.json`, simulator profiles) | `apps/mac/Sources/MacMobileLab/DeviceArt.swift` | a plain body where a real one was | follow the new file layout |
-| Android emulator | gRPC calls and start flags | `server/packages/devices/src/android` | emulator boots with no picture or input | the SDK's own `emulator_controller.proto` |
-| Android OS | scrcpy's server on the phone | `server/packages/stream/src/scrcpy.ts`, `LabSetup/RigSetup.swift`, both wire parsers | phone listed, no picture | move both pins and the SHA-256 together, after reading its release notes |
+| Android emulator | gRPC calls and start flags | `server/Sources/Server/Emulator.swift`, `Android.swift` | emulator boots with no picture or input | the SDK's own `emulator_controller.proto` |
+| Android OS | scrcpy's server on the phone | `server/Sources/Server/Phones.swift`, `LabSetup/RigSetup.swift`, both wire parsers | phone listed, no picture | move both pins and the SHA-256 together, after reading its release notes |
 | Platform tools | `adb pair`, `adb mdns` | `apps/mac/Sources/LabPhone` | QR pairing never finishes | read the platform-tools release notes |
 | Google's repository | licence XML, system image name | `LabSetup/AndroidTerms.swift`, `RigSetup.swift` | rig setup fails at terms or image | the newer file or image name |
 
@@ -54,4 +54,4 @@ claims to test, not instructions.
 2. Keep an older Xcode and Android working where that costs little; say so when it does not.
 3. Verify with `mac-mobile-lab-verify`. Anything on a device is the user's to try.
 4. Once all passes, record the versions and commit the file with the fix:
-   `bun .claude/skills/mac-mobile-lab-platform-check/scripts/check.ts --accept`
+   `swift .claude/skills/mac-mobile-lab-platform-check/scripts/check.swift --accept`

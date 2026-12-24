@@ -1,7 +1,7 @@
 import Foundation
 
 /// scrcpy-server's bytes, for the version RigSetup pins. The rig reads and writes the same ones
-/// (server/packages/stream/src/scrcpy.ts and server/packages/devices/src/android/scrcpy.ts).
+/// (server/Sources/Server/H264.swift and Phones.swift).
 struct ScrcpyVideo {
     enum Item: Equatable {
         /// A new capture session: the first one, and after each turn of the phone.

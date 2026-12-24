@@ -26,10 +26,10 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 - Once, as root, `apps/mac/Rig/system.sh`: the `_mml` user, `/etc/sudoers.d/mml` (the owner may run
   things as `_mml`, nothing as root), no sleep on power, the cable's address, the launchd service,
   the command line tools and Homebrew.
-- Then, run by the app on the rig: Bun, JDK 17 and 21, Homebrew rsync, macmon, ffmpeg,
+- Then, run by the app on the rig: Bun (for builds that use it), JDK 17 and 21, Homebrew rsync, macmon,
   scrcpy-server (pinned), the Android tools, emulator and system image, one AVD, and the server.
-- Service `io.github.mks-01.mac-mobile-lab.mmld` under launchd, as `_mml`. The server is `mmld.js` and
-  `mml-helper` in `/Library/Application Support/mac-mobile-lab/server`; `mac-mobile-lab-app-update` replaces them.
+- Service `io.github.mks-01.mac-mobile-lab.mmld` under launchd, as `_mml`. The server is one program,
+  `mmld`, in `/Library/Application Support/mac-mobile-lab/server`; `mac-mobile-lab-app-update` replaces it.
 - Home `/var/mml`. Logs: `ssh rig-alpha 'cd /tmp && sudo -n -u _mml tail /var/mml/mmld.log'`; the audit log is
   `/var/mml/.mml/audit.log`, read the same way.
 - With no Mac paired the server exits with "no pinned peers" and launchd retries every 10 s. That is expected.

@@ -1,7 +1,7 @@
 # mac-mobile-lab wire protocol
 
 The contract between a Mac (the mac-mobile-lab app) and `mmld` (the rig). Source of truth:
-`server/packages/protocol/src/index.ts`, and `apps/mac/Sources/LabSetup/PairMessages.swift` for
+`server/Sources/Server/Wire.swift`, and `apps/mac/Sources/LabSetup/PairMessages.swift` for
 [pairing](#pairing). Within a protocol version every change is additive-only.
 
 **Version 1.**
@@ -13,7 +13,7 @@ Two hops carry a device's screen to a window on the Mac. Only the first is this 
 | Hop | Carries | Protection |
 |---|---|---|
 | **App ↔ `mmld`, this document** | HTTPS requests and one WebSocket per window, `/v1/*` | Mutual TLS 1.3, both keys pinned, every message schema-checked with a size limit |
-| `mmld` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `mml-helper` as a subprocess to encode the emulator's screen, and with `simctl` for iOS | Never leaves the rig; runs as `_mml` |
+| `mmld` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `simctl` for iOS, with `mmld sim`, a child process, for each simulator's screen and input | Never leaves the rig; runs as `_mml` |
 
 Two kinds of traffic share the link. **Request and answer** (HTTP) lists devices, boots and stops
 them, installs a build, runs builds and reads the rig's state. **The stream** (one WebSocket per viewer)
@@ -81,8 +81,7 @@ What crosses the link when a Mac opens a device. The app pinned the rig's certif
    `{ "type": "device", "avd": "Pixel_8" }`, and sends a key frame, then video.
 6. **Watch and drive.** Video frames arrive as binary messages. The app sends
    `{ "type": "touch", "id": 0, "x": 0.42, "y": 0.77, "down": true }`, `key`, `rotate`,
-   `openUrl` and `app`. If a Mac on Thunderbolt is on the same device, one on a network is told
-   `{ "type": "drive", "allowed": false }` and its input is dropped.
+   `openUrl` and `app`.
 7. **Answers.** An action's result comes back to the viewer that asked, as
    `{ "type": "notice", "level": "info", "text": "..." }`, and is written to the audit log.
 8. **Leave.** Closing the WebSocket takes the viewer off its device. When no viewer is left on
@@ -93,19 +92,12 @@ reports the rig as not linked.
 
 ## Who may do what
 
-Every pinned Mac is equal, except for one rule on a shared device.
+Every pinned Mac is equal: each may watch and drive any device, boot, stop, install and build. A boot
+is refused at the memory limit, whoever asks. An unpinned peer cannot connect at all: the TLS
+handshake fails.
 
-| Action | Any pinned Mac | Only a Mac that may drive |
-|---|---|---|
-| `hello`, `devices`, `rig`, `activity`, watching a device | yes | |
-| Boot, stop, install, `select` | yes (a boot is refused at the memory limit) | |
-| List, start, cancel and install [builds](#builds) | yes | |
-| `touch`, `key`, `rotate`, `posture`, `openUrl`, `app` | | yes |
-
-A Mac may drive unless a Mac on Thunderbolt is on the same device and it is not. `mmld` now
-listens on Thunderbolt and loopback only, so every Mac may drive and `drive` is not sent as
-`false`. Where it applies, the rig decides this per connection and says so with `drive`; the viewer's VIEW ONLY tag only
-reflects it. An unpinned peer cannot connect at all: the TLS handshake fails.
+`mmld` speaks as much HTTP/1.1 and WebSocket as the app uses: a request body needs a `Content-Length`
+(no chunked bodies), and a WebSocket message is one unfragmented frame, with no extensions.
 
 ## Pause
 
@@ -126,13 +118,13 @@ Two files in `~/.mml` on the rig pass between `mmld` and that app, which holds n
   connection with `1008`. So a Mac and a rig on the same version always agree on every
   message either of them can send.
 - A new message type is sent only to a peer that can have asked for it, or is safe to ignore.
-  `drive` goes only to a connection on a shared device; `select` is sent only by the viewer.
+  `select` is sent only by the viewer.
 - A change that cannot be additive makes version 2, and `hello.protocol` says which. The app
   checks it, and asks for both Macs to be updated.
 - One exception, before any release: on 2026-12-20 the project's rename changed `hello.daemon`,
   the `x-mml-from` header, the Bonjour services (since removed) and the pairing labels, all from `lsim`. Nothing
   bridges the two: each side refuses the other at `hello`, so update both Macs together.
-- `docs/PROTOCOL.md` changes in the same commit as `server/packages/protocol`, or as the pairing
+- `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Wire.swift`, or as the pairing
   messages in `apps/mac/Sources/LabSetup/PairMessages.swift`.
 
 ## Limits
@@ -323,7 +315,7 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 | `notice` | rig → Mac | `level`: `info` or `error`; `text`: ≤ 500 characters. The answer to one `rotate`, `posture`, `openUrl` or `app`, sent to the viewer that asked; also sent to every viewer when the video source stops, and to a device's viewers before the rig shuts it down for being idle |
 | `select` | Mac → rig | `avd`: a running device to show on this connection only, or `null` for none. Others are unaffected. The answer is a `device` message; if the device is not running or can't open, a `notice` with the reason, and the viewer stays where it was |
 | `device` | rig → Mac | `avd`: the device this connection now shows, or `null`. Sent on connect (when the rig serves devices) and on every change |
-| `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Sent only when it changes (a connection may drive until told otherwise). A Mac on Thunderbolt drives a device before a Mac on the network does: while one is watching it, the others get `false`, and their `touch`, `key`, `rotate`, `posture`, `openUrl` and `app` are dropped (the actions answer with an error `notice`). With no network listener left, no connection gets `false` |
+| `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Not sent since 2026-12-24: it told a Mac on a network to watch only, and `mmld` listens on Thunderbolt and loopback alone. The app treats a connection as allowed until told otherwise, so the type stays reserved |
 | `log` | rig → Mac | `lines`: up to 200 of `{ t, level, tag, pid, msg }`: `t` ms since the epoch (device clock), `level` one of `V D I W E F`, `tag` ≤ 64 chars, `msg` ≤ 1000 chars (the rig cuts longer ones) |
 
 Touch coordinates are fractions so the viewer needs no device size; `mmld` scales them
@@ -340,8 +332,12 @@ connects. When the device rotates or folds, the picture changes shape and the st
 the new size with a key frame. A viewer that sends `log`, `notice`, `device` or `drive` is
 closed with `1008`.
 
-An unknown `type`, an extra key, non-JSON or an oversized message closes the socket with
-code `1008` (policy violation).
+An unknown `type`, an extra key, non-JSON, an oversized message or a binary one from the Mac closes
+the socket with code `1008` (policy violation). A control frame over 125 bytes closes it with `1002`.
+
+A peer can't make `mmld` hold work or bytes without end. Of the `select`s sent while a device opens,
+only the newest is acted on. A device takes 8 actions at once, running and waiting; further ones are
+answered with an error `notice` and audited as failed. A connection with over 16 MiB unsent is closed.
 
 ## Refusals
 

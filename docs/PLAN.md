@@ -51,6 +51,18 @@ The network round trip is 0.5 ms. **The emulator's GPU, not the server, was the 
 the second row. At 60 frames a second with one device, `mmld` peaked near 30% of one core and `mml-helper` near
 23%. The emulator warns that hardware OpenGL is deprecated on macOS; one screen checked looked right.
 
+**Built the same day.** The TypeScript server is gone; `server/` is one Swift package.
+- HTTP/1.1 and WebSocket are our own, over Network.framework, which takes `requiredLocalEndpoint` and
+  listens on that address only. TLS verifies the peer's certificate byte for byte against the pinned one.
+- The emulator's gRPC goes over macOS's libcurl through a small C target, its few protobuf messages
+  written by hand. No frame is piped between processes any more.
+- The `drive` message is no longer sent: it only ever told a Mac on a network to watch, and there is no
+  network listener. It stays reserved in the protocol.
+- USB phones plugged into the rig are kept. Bun stays on the rig only as a tool for builds that need it.
+- A rig set up before this needs **Check every step again** and the password once: its service still
+  starts the old server, which only root can change.
+
+
 ## 2026-12-24 · The app icon: MacBook, Mac mini and phone
 
 The user wanted all three in it. Picked canvas board **A4f**: a MacBook with its notch, a Mac mini under it and a phone

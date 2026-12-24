@@ -1,12 +1,12 @@
 ---
 name: mac-mobile-lab-app-update
-description: Put a new build of the Mac app on both Macs and the matching server on the rig, after a fix. Use after any change to apps/mac, mmld, the protocol or native/mml-helper that should reach the installed copies, or when asked to update, replace or reinstall the app on this Mac or the rig.
+description: Put a new build of the Mac app on both Macs and the matching server on the rig, after a fix. Use after any change to apps/mac, mmld, the protocol or server/ that should reach the installed copies, or when asked to update, replace or reinstall the app on this Mac or the rig.
 ---
 
 # Update the installed app on both Macs
 
-One build serves both: the app on each Mac, and the rig's server copy inside it (`mmld.js`,
-`mml-helper`). A change to `mmld` needs this too, not only a change to the app.
+One build serves both: the app on each Mac, and the rig's server inside it (`mmld`). A change to
+`server/` needs this too, not only a change to the app.
 
 1. **Checks first.** `make check`, `make test`, `make app-test`, then `make app`. A multi-file change
    has passed review (`change-evaluator`).

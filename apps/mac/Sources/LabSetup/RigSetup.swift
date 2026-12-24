@@ -7,7 +7,7 @@ public struct RigSetup: Sendable {
     /// Only root can write here, which is why the server is not somewhere any account can create first.
     private static let support = "/Library/Application Support/mac-mobile-lab"
     static let shared = "\(support)/server"
-    static let server = "\(shared)/mmld.js"
+    static let server = "\(shared)/mmld"
     static let sdk = "/opt/homebrew/share/android-commandlinetools"
     private static let java = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
     private static let java17 = "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
@@ -15,13 +15,13 @@ public struct RigSetup: Sendable {
     private static let toolsStatus = "\(support)/tools.status"
     /// The installer as the process list shows it.
     static let toolsCommand = "/bin/bash \(support)/tools.sh"
-    /// The version and bytes that server/packages/stream/src/scrcpy.ts pins.
+    /// The version and bytes that server/Sources/Server/Phones.swift pins.
     package static let scrcpy = "5.1"
     package static let scrcpySum = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
     package static let scrcpyURL = "https://github.com/Genymobile/scrcpy/releases/download/v\(scrcpy)/scrcpy-server-v\(scrcpy)"
     static let port: UInt16 = 7412
 
-    /// Where the app keeps system.sh, mmld.js and mml-helper.
+    /// Where the app keeps system.sh and mmld.
     let parts: URL
     let rig: String
     public init(parts: URL, rig: String) { (self.parts, self.rig) = (parts, rig) }
@@ -39,8 +39,13 @@ public struct RigSetup: Sendable {
         case .done, .going: break
         }
         let folder = Shell.quoted(Self.shared)
-        let line = "sudo -n -u _mml /usr/bin/true && test -f /Library/LaunchDaemons/\(Self.service).plist && test -d \(folder) && test -O \(folder)"
+        let line = "sudo -n -u _mml /usr/bin/true && \(Self.serviceStartsServer) && test -d \(folder) && test -O \(folder)"
         return (try? await Shell.script(line).ok) ?? false
+    }
+
+    /// An earlier version's service started another program: only the root script can change that.
+    private static var serviceStartsServer: String {
+        "grep -qF \(Shell.quoted("<string>\(server)</string>")) /Library/LaunchDaemons/\(service).plist"
     }
 
     // MARK: The big downloads
@@ -184,7 +189,7 @@ public struct RigSetup: Sendable {
             try await Task.sleep(for: .seconds(2))
         }
         let wanted = [("bun", "oven-sh/bun/bun"), ("rsync", "rsync"), ("openjdk@17", "openjdk@17"), ("openjdk@21", "openjdk@21"),
-            ("macmon", "macmon"), ("ffmpeg", "ffmpeg")]
+            ("macmon", "macmon")]
         let have = Set(try await Shell.script("brew list --versions").out.split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) })
         // Only what is missing: brew would upgrade whatever else is named.
         let missing = wanted.filter { !have.contains($0.0) }
@@ -245,23 +250,26 @@ public struct RigSetup: Sendable {
                 + "test \"$(shasum -a 256 \"$t\" | cut -d' ' -f1)\" = \(Self.scrcpySum) && mv \"$t\" \(file) && chmod 644 \(file)")
     }
 
-    /// Next to the server, so one never runs with the other's older copy.
     private func installServer() async throws {
-        for name in ["mmld.js", "mml-helper"] where !FileManager.default.fileExists(atPath: parts.appending(path: name).path) {
-            throw Shell.Failure("This copy of the app has no \(name). Build it again with make app.")
+        guard FileManager.default.fileExists(atPath: parts.appending(path: "mmld").path) else {
+            throw Shell.Failure("This copy of the app has no mmld. Build it again with make app.")
+        }
+        guard await holds(Self.serviceStartsServer) else {
+            throw Shell.Failure("The rig still starts its old server. Allow the setup step again, with the password.")
         }
         let (from, to) = (Shell.quoted(parts.path), Shell.quoted(Self.shared))
         // The same copy again, as when a second Mac pairs, must not cut off the first one's stream.
-        guard !(await holds("cmp -s \(from)/mmld.js \(to)/mmld.js && cmp -s \(from)/mml-helper \(to)/mml-helper")) else { return }
+        guard !(await holds("cmp -s \(from)/mmld \(to)/mmld")) else { return }
         try await must(Self.copyLine(from: parts.path, to: Self.shared))
         // launchd starts it again with the new copy. It may not be running yet.
         _ = try? await Shell.script("\(RigTrust.asMml) pkill -f \(Shell.quoted(Self.server))")
     }
 
-    /// Each file is written beside its place and moved in, so the server never starts from half of one.
+    /// Written beside its place and moved in, so the rig never starts half a server. An earlier
+    /// version's two files go with it.
     static func copyLine(from: String, to: String) -> String {
         let (from, to) = (Shell.quoted(from), Shell.quoted(to))
-        return "for f in mmld.js mml-helper; do cp \(from)/$f \(to)/.$f && chmod 755 \(to)/.$f && mv \(to)/.$f \(to)/$f || exit 1; done"
+        return "cp \(from)/mmld \(to)/.mmld && chmod 755 \(to)/.mmld && mv \(to)/.mmld \(to)/mmld && rm -f \(to)/mmld.js \(to)/mml-helper"
     }
 
     /// The server starts once a Mac's certificate is there, which that Mac brings when it hears this far.

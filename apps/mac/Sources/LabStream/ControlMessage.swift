@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the app sends on `/v1/stream`. The rig checks each one against the schema in
-/// server/packages/protocol and closes the socket on a bad one, so the names must match it exactly.
+/// server/Sources/Server/Wire.swift and closes the socket on a bad one, so the names must match it exactly.
 public enum ControlMessage: Sendable, Equatable {
     public enum Orientation: String, Sendable { case portrait, landscape }
 
@@ -33,7 +33,7 @@ public enum ControlMessage: Sendable, Equatable {
 
 /// What the rig sends back as text. Types this app has no use for yet (logs) read as nil.
 enum RigMessage: Equatable {
-    /// The largest text message the wire allows (LIMITS.controlMessageBytes in server/packages/protocol).
+    /// The largest text message the wire allows (Limits.controlMessageBytes in server/Sources/Server/Wire.swift).
     static let maxBytes = 64 * 1024
 
     case pong(id: Int)

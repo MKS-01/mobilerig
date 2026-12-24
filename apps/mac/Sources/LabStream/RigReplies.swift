@@ -118,7 +118,7 @@ public struct RigStatus: Decodable, Sendable, Equatable {
         public let avd: String
         let configuredBytes, expectedBytes: Int?
 
-        /// The same sum as the rig's own (server/packages/devices/src/capacity.ts): an emulator takes more than its RAM.
+        /// The same sum as the rig's own (server/Sources/Server/Host.swift): an emulator takes more than its RAM.
         public var expected: Int? { expectedBytes ?? configuredBytes.map { $0 + 1_395_864_371 } }
     }
 

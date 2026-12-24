@@ -15,7 +15,7 @@ public struct HostStats: Sendable, Equatable {
     public let load: Double
     public let devices: [Device]
 
-    /// As server/packages/devices/src/host.ts splits it, so the rig and the Mac show the same number.
+    /// As server/Sources/Server/Host.swift splits it, so the rig and the Mac show the same number.
     static func memory(vmStat: String, pressure: String, total: Int) -> RigActivity.Memory? {
         guard let size = vmStat.firstMatch(of: /page size of (\d+) bytes/).flatMap({ Int($0.1) }) else { return nil }
         var pages: [String: Int] = [:]

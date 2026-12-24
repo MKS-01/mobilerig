@@ -11,8 +11,6 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
   <img src="https://img.shields.io/badge/Swift-0a0a0a?style=flat-square&logo=swift&logoColor=white" alt="Swift">
-  <img src="https://img.shields.io/badge/TypeScript-0a0a0a?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
-  <img src="https://img.shields.io/badge/Bun-0a0a0a?style=flat-square&logo=bun&logoColor=white" alt="Bun">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0a0a0a?style=flat-square" alt="Apache-2.0 License"></a>
 </p>
 
@@ -74,11 +72,11 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
 | Emulators, simulators and builds | A second Apple silicon Mac on macOS 26 or later and a Thunderbolt 4 (or newer) cable. For iOS simulators, Xcode on it |
 
 **1. Build the app** on the Mac you work on, then move it to Applications. This needs Xcode 26 or
-later and [Bun](https://bun.sh).
+later, and nothing else.
 
 ```bash
 git clone https://github.com/MKS-01/mac-mobile-lab && cd mac-mobile-lab
-make setup && make app              # builds apps/mac/dist/mac-mobile-lab.app
+make app                            # builds apps/mac/dist/mac-mobile-lab.app
 ```
 
 **2. Pair your phone.** Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
@@ -100,9 +98,8 @@ The app on your Mac reaches an Android phone with `adb`, an iPhone with Apple's 
 CoreDevice, and a spare Mac, called **the rig**, through its
 server there. Screens come back as video, and your taps and keys go the other way.
 
-The app is Swift (SwiftUI). The rig's server, `mmld`, is TypeScript on Bun, with a small Swift helper
-that encodes the screens and drives the simulators. For a phone, the app downloads
-[scrcpy](https://github.com/Genymobile/scrcpy)'s server once and checks it before using it.
+All of it is Swift: the SwiftUI app and the rig's server, `mmld`, with no outside packages. For a phone,
+the app downloads [scrcpy](https://github.com/Genymobile/scrcpy)'s server once and checks it before using it.
 
 <p align="center">
   <img src="docs/media/how-it-works.svg" alt="Your Mac runs the mac-mobile-lab app, where every device opens in its own window. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi, with no spare Mac needed. Over one Thunderbolt cable your Mac also reaches the rig, your spare Mac, which runs Android emulators, phones on USB, iOS simulators and builds of your project as a separate user.">

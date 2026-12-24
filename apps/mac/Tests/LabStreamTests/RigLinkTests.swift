@@ -36,9 +36,10 @@ final class RigLinkTests {
         try Data(#"{"id":1,"project":"sample","status":"passed","queuedAt":1,"artifact":{"name":"app.apk","bytes":2}}"#.utf8)
             .write(to: stored.appending(path: "build.json"))
         try Data("PK".utf8).write(to: stored.appending(path: "app.apk"))
-        let daemon = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../server/daemon/src/index.ts").standardizedFileURL.path
-        try start("/usr/bin/env", "bun", daemon, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--ffmpeg", "/usr/bin/true")
+        // `make app-test` builds it first.
+        let server = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../server/.build/debug/mmld").standardizedFileURL.path
+        try start(server, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--no-devices")
 
         let paired = try link(as: "alpha", pinning: "rig-alpha", port: port)
         try await untilUp { _ = try await paired.devices() }

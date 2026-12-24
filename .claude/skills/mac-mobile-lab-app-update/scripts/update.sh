@@ -52,18 +52,21 @@ echo "replaced, the old one is in $tmp"
 # The server is a separate copy: the app only refreshes it while running its setup steps.
 parts="$dest/Contents/Resources/Rig"
 if [ ! -d "$shared" ]; then echo "No server yet: finish setup in the rig's app."; exit 0; fi
-if cmp -s "$parts/mmld.js" "$shared/mmld.js" && cmp -s "$parts/mml-helper" "$shared/mml-helper"; then
+# A server from before the Swift one: the service still starts the old program, and only root can change it.
+if ! grep -qF "<string>$shared/mmld</string>" /Library/LaunchDaemons/io.github.mks-01.mac-mobile-lab.mmld.plist; then
+  echo "server: not updated. Open the app on the rig, press Check every step again and type the password."
+  exit 0
+fi
+if cmp -s "$parts/mmld" "$shared/mmld"; then
   echo "server: already current"
   exit 0
 fi
-# Each file is written beside its place and moved in, so the server never starts from half of one.
-for f in mmld.js mml-helper; do
-  cp "$parts/$f" "$shared/.$f"
-  chmod 755 "$shared/.$f"
-  mv "$shared/.$f" "$shared/$f"
-done
+# Written beside its place and moved in, so the rig never starts half a server.
+cp "$parts/mmld" "$shared/.mmld"
+chmod 755 "$shared/.mmld"
+mv "$shared/.mmld" "$shared/mmld"
 # launchd starts it again. Devices keep running.
-sudo -n -u _mml pkill -f "$shared/mmld.js" || true
+sudo -n -u _mml pkill -f "$shared/mmld" || true
 for _ in $(seq 40); do
   sleep 0.5
   if netstat -an -p tcp | grep -q '\.7412 .*LISTEN'; then echo "server: updated and listening"; exit 0; fi

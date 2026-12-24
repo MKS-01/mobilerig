@@ -6,9 +6,6 @@ xcuserdata/
 *.xcuserstate
 dist/
 
-# The rig server
-node_modules/
-
 # This machine only
 .DS_Store
 *.log

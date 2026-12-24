@@ -1,22 +1,16 @@
-.PHONY: setup check format test helper helper-test app app-test latency
+.PHONY: check test app app-test phone-test latency
 
-setup:
-	cd server && bun install
-
+# The rig server builds with its tests, then the repo is scanned for personal details.
 check:
-	cd server && bun run check
-
-format:
-	cd server && bun run format
+	cd server && swift build --build-tests
+	scripts/check-private.sh
 
 test:
-	cd server && bun test
+	cd server && swift test
 
-helper:
-	cd native/mml-helper && swift build -c release
-
-helper-test:
-	cd native/mml-helper && swift test
+# The tests of the real iPhone's stream, in the helper only your Mac runs.
+phone-test:
+	cd native/mml-iphone && swift test
 
 # How long the rig takes to show a touch; boots an emulator there if none runs.
 RIG ?= rig-alpha
@@ -27,6 +21,7 @@ latency:
 app:
 	apps/mac/build-app.sh
 
-# Runs mmld on loopback for the link tests, so it needs `make setup` first.
+# The link tests run the real server on loopback, so it is built first.
 app-test:
+	cd server && swift build --product mmld
 	cd apps/mac && swift test

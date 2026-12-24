@@ -26,7 +26,7 @@ A missing `Host rig-alpha` or a refused key means this Mac is not paired.
 ## 2. What they need
 
 Two Apple silicon Macs on macOS 26 or later, a Thunderbolt 4 (or newer) cable, and on this Mac
-Xcode 26 or later and [Bun](https://bun.sh). iOS simulators also need Xcode on the rig. The rig
+Xcode 26 or later. iOS simulators also need Xcode on the rig. The rig
 needs nothing installed first: the app installs Homebrew and the rest.
 
 ## 3. Build the app (you)
@@ -34,7 +34,7 @@ needs nothing installed first: the app installs Homebrew and the rest.
 From the clone:
 
 ```bash
-make setup && make app      # apps/mac/dist/mac-mobile-lab.app
+make app                    # apps/mac/dist/mac-mobile-lab.app
 ```
 
 **Person:** move it to Applications, and put a copy on the rig (AirDrop). It is not notarised, so

@@ -1,6 +1,6 @@
 mac-mobile-lab
 
-The real iPhone support (native/mml-helper/Sources/PhoneWire, Sources/mml-iphone and Interfaces) builds on
+The real iPhone support (native/mml-iphone/Sources/PhoneWire, Sources/mml-iphone and Interfaces) builds on
 the work of two projects.
 
 tddworks/baguette, https://github.com/tddworks/baguette, Copyright 2026 tddworks, Apache License 2.0 (see

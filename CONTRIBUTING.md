@@ -6,17 +6,15 @@ instead. For a large change, open an issue first: some ideas are already recorde
 
 ## Set up
 
-You need an Apple silicon Mac and [Bun](https://bun.sh). Use Bun, never npm. A second Mac is only
-needed to try changes on real devices ([Get started](README.md#get-started)).
+You need an Apple silicon Mac and Xcode 26 or later (27 for the real iPhone's screen). A second Mac is
+only needed to try changes on real devices ([Get started](README.md#get-started)).
 
 ```bash
-make setup                          # install dependencies
-make check                          # type check, lint and the personal-details scan
-make test                           # tests
-make helper                         # the video encoder and iOS helper, needs Xcode (iPhone: 27)
-make helper-test                    # the iPhone stream's tests
-make app                            # the Mac app, needs Xcode
-make app-test                       # its tests
+make check                          # builds the rig server with its tests, and the personal-details scan
+make test                           # the server's tests
+make app                            # the Mac app, with the server inside it
+make app-test                       # the app's tests
+make phone-test                     # the iPhone stream's tests
 ```
 
 ## Rules
@@ -24,7 +22,7 @@ make app-test                       # its tests
 - **Framework-blind.** No code path may depend on React Native, Flutter or another app framework.
 - **Security.** Don't weaken any promise in [SECURITY.md](SECURITY.md), even behind a debug flag. A
   new security control comes with a test that shows the refusal.
-- **The wire contract only grows** within a protocol version. A change to `server/packages/protocol`
+- **The wire contract only grows** within a protocol version. A change to `server/Sources/Server/Wire.swift`
   updates [PROTOCOL.md](docs/PROTOCOL.md) in the same commit.
 - **No personal details** in code, tests, logs or screenshots. Name sample machines `rig-alpha`,
   `mac-bravo` and so on.
