@@ -17,7 +17,7 @@ on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the
 | Mac  | The Mac you work on       | The Mac app, the user's dev server (Metro etc.)                  |
 | Rig  | A spare Apple silicon Mac | `mobilerigd`, emulators, simulators, builds, and the app's panel |
 
-- Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet. **Wireless** (branch `wireless`, the user's call 2026-12-25) is a fallback
+- Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet. **Wireless** (the user's call 2026-12-25) is a fallback
   for when the cable is out: off until switched on at the rig, never for pairing. The app pairs over Thunderbolt only (pairing over the local network was dropped on
   2026-12-23, and `mobilerigd --lan` and Bonjour are gone with it).
 - One rig serves two Macs by default (`--max-macs`; one constant, `DEFAULT_MAX_MACS`). Each is pinned
