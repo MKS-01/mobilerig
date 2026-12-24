@@ -61,6 +61,14 @@ board and move the round's boards to **Archive**, titled built or turned down. D
   `sidebarRowSize`. A nil selection is a press on empty space: make the lists again, keep the page. Arrow keys don't
   cross between the two; Tab does.
 
+**Adding and deleting**
+
+- What adds something is in the toolbar's `+`, by which Mac it lands on. A new device is one sheet (`NewDeviceSheet`), the same on both Macs.
+- Delete is in a row's own menu, never a button beside Boot. The rig's Devices page is the exception: making room is what it is for.
+- A delete always asks, in the words of `DeleteWords`: what goes, how much it frees, and that it can't be undone. Never call a device empty
+  unless its size was measured.
+- What is on its way, or failed, is a row in the list (`AdditionRow`), not an alert.
+
 **Empty and trouble states**
 
 - Every empty page in a window is an `EmptyState` (not the menu bar panel or the pairing window): a symbol, what is missing, one line on what to do, at most one grey button.

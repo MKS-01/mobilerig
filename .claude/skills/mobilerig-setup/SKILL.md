@@ -66,7 +66,7 @@ ssh rig-alpha 'launchctl print system/io.github.mks-01.mobilerig.mobilerigd | gr
 **Person:** pick a device in the menu bar, press Boot, wait for it to open, and tap the screen. Say
 it works only once they tell you it does.
 
-For builds, see "Build on the spare Mac" in `docs/GUIDE.md`.
+For more devices, see "Add and delete devices" in `docs/GUIDE.md`; for builds, "Build on the spare Mac".
 
 ## When something fails
 

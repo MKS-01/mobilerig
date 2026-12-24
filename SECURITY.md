@@ -29,9 +29,11 @@ shell on that Mac**. These are the promises to break:
 - adb and emulator ports stay on the rig's loopback.
 - AI agents reach the app only through a Unix socket that only your user account can open, never a network
   port, and only while you have switched it on. A real phone gets no logs, rotation, start or stop through
-  it, and no tool runs a build or a command.
+  it, and no tool makes or deletes a device, or runs a build or a command.
 - Devices and builds run as a separate user, never as the owner or root.
 - Messages over the wire are checked for shape and size.
+- An Android version is downloaded from Google only, over HTTPS, checked against the checksum in Google's list, and only
+  under terms accepted at the rig.
 - Logs and error messages don't carry personal details.
 
 ## Known limits
@@ -43,6 +45,10 @@ These are known, so no need to report them. A way to get further than described 
 - Every paired Mac can do everything: there are no per-Mac permissions yet.
 - Something on the Thunderbolt link, or a program on the rig, that opens thousands of connections a
   second can keep a paired Mac out while it does.
+- That checksum is SHA-1, the only one Google's list has, and the list comes from the same server. HTTPS to Google is
+  what protects a download.
+- Any paired Mac can delete any emulator or simulator on the rig, with its data. The app asks first; the rig only checks that
+  it is the same device.
 - The app copies a project's source to the rig over SSH, which `mobilerigd` does not check or audit.
 - **Pause** on the rig is for freeing its memory, not for shutting a Mac out: a paired Mac has an SSH
   login to the rig and can lift it. To shut one out, use **Reset…** on the rig.

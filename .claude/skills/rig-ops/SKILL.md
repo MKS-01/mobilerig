@@ -27,7 +27,7 @@ This session runs on the **Mac**. A command run here did not run on the rig.
   things as `_mobilerig`, nothing as root), no sleep on power, the cable's address, the launchd service,
   the command line tools and Homebrew.
 - Then, run by the app on the rig: Bun (for builds that use it), JDK 17 and 21, Homebrew rsync, macmon,
-  the Android tools, emulator and system image, one AVD, and the server.
+  the Android tools, emulator and system image, a first AVD, and the server. More devices are made in the app (`docs/GUIDE.md`).
 - Service `io.github.mks-01.mobilerig.mobilerigd` under launchd, as `_mobilerig`. The server is
   `mobilerigd`, in `/Library/Application Support/MobileRig/server`, with `mobilerig-android.jar` beside it, which it
   puts on a phone; `mobilerig-app-update` replaces both.
@@ -39,6 +39,15 @@ This session runs on the **Mac**. A command run here did not run on the rig.
   also after a restart. `state.json` beside it says which Macs are connected and whether a build runs.
 - `mobilerigd` shuts down a device left idle for 30 minutes (`--idle-minutes`). The time picked in the rig's app
   is kept in `/var/mobilerig/.mobilerig/idle-minutes` and wins; 0 is never.
+- Android versions downloaded for new devices are in `/var/mobilerig/android-images`, not in the owner's SDK; an AVD's `config.ini` names its
+  image by full path. `mobilerigd` deletes one with its last device, and what a stopped download left when it starts. Don't tidy it by hand.
+- What each emulator and simulator last took is in `emulators.json` and `simulators.json` beside the audit log. The keys are hashes and
+  simulator ids, not names.
+- What is there and how big, without a paired Mac (it changes nothing; `catalog` says what can be made):
+  ```bash
+  ssh rig-alpha 'cd /tmp && sudo -n -H -u _mobilerig "/Library/Application Support/MobileRig/server/mobilerigd" devices list'
+  ```
+  `add` and `delete` exist for the rig's own window. A delete takes a person's data for good: that is theirs to press.
 - **Reset…** in the app makes the two Macs forget each other. The tools, the devices and `_mobilerig` stay.
 
 Never script around a macOS privacy prompt (TCC); tell the user which switch to flip.
@@ -120,5 +129,7 @@ rig, and `~/.lsim` on each Mac. Never remove `/var/root/adbkey-backup`.
 - A real phone's trust is `_mobilerig`'s adb key (`~_mobilerig/.android/adbkey`). A phone whose
   screen can't be used can't accept a new prompt, so never delete that folder or run adb as a
   different user against it.
+- **An emulator ignores a small `hw.ramSize`:** it takes at least 2.5 GB, or 4 GB for a screen from about 1280x2856, whatever its Android version.
+- `avdmanager` makes an AVD only from an image inside the SDK it belongs to, and needs Java (`JAVA_HOME`).
 - Emulator adb has no authentication: never expose its port on a network interface.
 - Keep emulator boots and cold Gradle builds to the minimum; they are slow on the rig too.

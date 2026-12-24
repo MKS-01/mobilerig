@@ -3,7 +3,7 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
-## 2026-12-24 · Create and delete devices from the app (built)
+## 2026-12-24 · Create and delete devices from the app (built, installed on both Macs)
 
 **Decided by the user:** variant A, everything about a new device on one sheet, opened from the toolbar's `+`. Turned down: B, a page of drawings, and
 C, making one from Search.
@@ -25,7 +25,11 @@ released Play Store images from Android 13 on, one per version.
 version (12 models tried, on Android 16 and 17). Counted that way until it is measured.
 
 **Tried on this Mac:** Android 13 downloaded, made and deleted with its image; a foldable on Android 16 booted in 19 s; a simulator made and
-deleted. **Not tried:** any of it on the rig.
+deleted. On the rig: one simulator deleted from the Mac. **Not tried there:** making a
+device, a download, and the rig window's own actions.
+
+**Reviewed** before it was relied on. The review found that a pause did not end a device being made from the rig's window, and five smaller faults; all are
+fixed, with tests for most. The fixes themselves were not reviewed again.
 
 **Done when**
 1. `+` opens the sheet with models, name, system, memory and disk.
@@ -65,7 +69,7 @@ deleted. **Not tried:** any of it on the rig.
 
 **Next:** try the next emulator beside the present one, with an Android 17 device. The user has to accept its preview licence first.
 
-## 2026-12-24 · Emulators counted right, not made lighter (built, not yet on the installed app)
+## 2026-12-24 · Emulators counted right, not made lighter (built, installed on both Macs)
 
 **Decided by the user:** leave Android as it is, and count each emulator by what it really holds. The light simulator's idea does not carry over.
 
@@ -105,7 +109,7 @@ window asks the same tool, as `_mobilerig`.
 **Graded:** nothing on the rig yet. On this Mac, with a real emulator and the server's own code, 1 was met
 (2,402 MiB against `footprint`'s 2,403) and so was 2. The last figure can be an idle one, below what the same emulator takes in use.
 
-## 2026-12-24 · Light simulators (built, not yet on the installed app)
+## 2026-12-24 · Light simulators (built, installed on both Macs)
 
 **Decided by the user:** a simulator starts light by default, with all of iOS as a choice in the device's menu ("Boot with all of iOS"). The
 device list shows each simulator's last measured memory in place of the same "~10 GB" for all. Boot has to be fast too.

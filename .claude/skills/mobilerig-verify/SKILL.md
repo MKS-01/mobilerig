@@ -21,6 +21,9 @@ reason). Never imply a skipped tier passed.
 4. **Run it (manual handoff):** anything touching a device, the link or the stream runs
    on the rig. Update both Macs (`mobilerig-app-update`), then stop and tell the user exactly what to
    open and what they should see. Never drive the rig's devices blind.
+   Never make or delete a device on the rig to test: use an empty home on this Mac, where simulators are still your own real ones, so
+   delete only what the test made: `HOME=<empty folder> server/.build/debug/mobilerigd devices list --home <folder>/.mobilerig --sdk <sdk>`.
+   An emulator started with another `HOME` refuses this Mac's `adb`: look for "Boot completed" in its output.
    Two Macs on one rig is the same kind of handoff. Never claim it works without the second Mac.
 5. **Latency:** for any change on the stream path, `make latency` (touch to changed frame) before and
    after, and the user measures glass-to-glass (stopwatch overlay + slow-motion phone video). Report both numbers;
@@ -35,6 +38,8 @@ Building is not enough: colour, icon and selection faults have passed every test
 - **Use made-up data** from a fake rig on 127.0.0.1: a throwaway program that imports the `Server` library and
   starts `Daemon` with a `DeviceManager` of invented devices and throwaway keys (`Tests/ServerTests/Support.swift`
   has both), so the app's real requests meet the real server code.
+- **A drawing program with the app's own name reads the user's settings**, and so asks the real rig and lists real phones. Empty `RigModel.poll()` in
+  the copy, or its made-up list is replaced within a second.
 - Draw dark, light, the smallest window size and the first launch.
 - **Draw it as the active window too**, with `.environment(\.controlActiveState, .key)` and
   `.environment(\.appearsActive, true)`. Without them a tinted button draws grey here and blue for the user, which

@@ -58,6 +58,8 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
 - **Emulators and simulators** open on your Mac, in the real device's body where Xcode or the Android
   SDK has it, and Android foldables fold. Each has a log window you can search. Early: a simulator boots
   from the app, but its picture is not confirmed on the current setup.
+- **Make and delete devices** from either Mac: pick a model and an Android or iOS version. An Android version that is
+  missing is downloaded for you. Early: making one is not tried on a real rig yet. [How](docs/GUIDE.md#add-and-delete-devices)
 - **Builds** run there too, as a separate user ([below](#builds-and-ai-agents)).
 - **It looks after itself.** The menu bar shows memory and how many devices fit. Early, not tried on a
   real rig: it warns when memory gets tight and refuses a device that won't fit, idle devices shut down after
