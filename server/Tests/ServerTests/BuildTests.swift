@@ -60,6 +60,18 @@ struct BuildTests {
         #expect(eventually { kill(pid, 0) != 0 })
     }
 
+    @Test func `only a half-installed SDK package is cleared`() throws {
+        let sdk = temporaryFolder()
+        write("note", to: "\(sdk)/ndk/29/.installer/.installData")
+        write("part", to: "\(sdk)/.temp/PackageOperation01/ndk.zip")
+        write("note", to: "\(sdk)/ndk/28/.installer/.installData")
+        write("Pkg.Revision = 28", to: "\(sdk)/ndk/28/source.properties")
+        #expect(clearHalfInstalled(sdk: sdk) == ["ndk/29"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: "\(sdk)/ndk") == ["28"])
+        #expect(!FileManager.default.fileExists(atPath: "\(sdk)/.temp"))
+        #expect(clearHalfInstalled(sdk: sdk).isEmpty)
+    }
+
     @Test func `a recipe that names a path, climbs out or has an unknown key is refused`() {
         let good = "[project]\nname = \"a\"\n[android]\ndebug = \"x\"\nartifact = \"*.apk\"\n"
         #expect(try! parseRecipe(good).dir == ".")

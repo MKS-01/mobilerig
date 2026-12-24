@@ -152,7 +152,10 @@ private var buildOptions = BuildOptions(
     rig: rig, audit: audit)
 buildOptions.appId = aapt2AppId(sdk: buildSDK)
 // Only as the build user: run by hand as yourself, this would end your own Gradle daemons.
-if NSUserName() == "_mobilerig" { buildOptions.stopLeftovers = { endGradleDaemons() } }
+if NSUserName() == "_mobilerig" {
+    buildOptions.stopLeftovers = { endGradleDaemons() }
+    buildOptions.tidy = { clearHalfInstalled(sdk: buildSDK) }
+}
 private let builds = BuildQueue(buildOptions)
 
 private var daemonOptions = DaemonOptions(

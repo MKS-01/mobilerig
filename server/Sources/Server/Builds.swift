@@ -148,6 +148,24 @@ func glob(_ pattern: String, in root: String) -> [String] {
     return found
 }
 
+/// Removes Android SDK packages a stopped download left with only the installer's note:
+/// Gradle takes such a folder for an installed package, and every later build fails.
+@Sendable public func clearHalfInstalled(sdk: String) -> [String] {
+    let files = FileManager.default
+    func folders(in path: String) -> [String] {
+        ((try? files.contentsOfDirectory(atPath: "\(sdk)/\(path)")) ?? []).filter { !$0.hasPrefix(".") }.map { path.isEmpty ? $0 : "\(path)/\($0)" }
+            .filter { (try? files.attributesOfItem(atPath: "\(sdk)/\($0)"))?[.type] as? FileAttributeType == .typeDirectory }
+    }
+    let kinds = folders(in: "")
+    let half = (kinds + kinds.flatMap { folders(in: $0) }).sorted().filter {
+        (try? files.contentsOfDirectory(atPath: "\(sdk)/\($0)")) == [".installer"]
+    }
+    let cleared = half.filter { (try? files.removeItem(atPath: "\(sdk)/\($0)")) != nil }
+    // The cut-off download, which only the note pointed to.
+    if !cleared.isEmpty { try? files.removeItem(atPath: "\(sdk)/.temp") }
+    return cleared
+}
+
 public struct BuildOptions: Sendable {
     /// Where the app puts each project's source.
     public var projects: String
@@ -165,6 +183,8 @@ public struct BuildOptions: Sendable {
     public var appId: @Sendable (String) -> String? = { _ in nil }
     /// Ends what a stopped build left outside its process group, such as Gradle's daemon.
     public var stopLeftovers: @Sendable () -> Void = {}
+    /// Clears what a stopped build left half done, before the next one; returns what it cleared.
+    public var tidy: @Sendable () -> [String] = { [] }
     /// How long a build may print nothing before the log says it is still running.
     public var quiet: TimeInterval = 60
     public var timeout: TimeInterval = 60 * 60
@@ -281,6 +301,7 @@ public final class BuildQueue: @unchecked Sendable {
                     }))
         }
 
+        for package in o.tidy() { write(id, "Cleared \(package), which a stopped build left half installed.") }
         if let prepare = recipe.prepare {
             let code = step(prepare, at: root)
             if code != 0 { return "prepare exited with \(code)." }
