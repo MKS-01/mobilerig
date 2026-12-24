@@ -49,7 +49,7 @@ one-screen README cut too much). Long steps go in `docs/GUIDE.md`, linked from t
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroC` board at twice its size, with sample data: your Mac
 (menu bar with the app's panel open, main window, one real iPhone) joined to the spare Mac (its menu bar and panel). The
 user wants those parts always there, nothing overlapping and no emulator or simulator windows (2026-12-24). When a
-part changes, redraw the board and the picture together.
+part changes, redraw the board and the picture together. It still shows the main window, which went on 2026-12-25: redraw it.
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number

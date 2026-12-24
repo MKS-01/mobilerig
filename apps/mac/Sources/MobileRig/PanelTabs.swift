@@ -10,70 +10,59 @@ struct TabHeading: View {
     }
 }
 
-/// The build that is going with its last lines, and the ones before it.
+/// The projects on the rig, each with its last build.
 struct BuildsTab: View {
     let rig: RigModel
-    @State private var note: String?
+    @Environment(Panel.self) private var panel
 
     var body: some View {
-        let going = rig.builds.filter(\.isGoing)
-        let earlier = rig.builds.filter { !$0.isGoing }.prefix(4)
-        VStack(alignment: .leading, spacing: 14) {
+        Group {
             if rig.isPaused { PausedNote(rig: rig) }
-            if rig.builds.isEmpty, !rig.isPaused {
-                Text("No builds yet. Add a project with the Build menu in All devices.").foregroundStyle(.secondary)
-            }
-            ForEach(going) { build in
-                VStack(spacing: 8) {
-                    BuildRow(build: build) {
-                        Button("Stop") { Task { await rig.cancel(build) } }
-                            .buttonBorderShape(.capsule)
-                            .accessibilityLabel("Stop building \(build.project)")
-                    }
-                    if build.status == .running { WaitingBar() }
+            if let problem = rig.buildProblem { PanelCard(text: problem) { Button("OK") { rig.buildProblem = nil } } }
+            if let sending = rig.sending {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Sending \(sending)").foregroundStyle(.secondary)
                 }
             }
-            if let note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
-            if !rig.log.isEmpty {
-                Text(rig.log.joined(separator: "\n"))
-                    .font(.caption.monospaced())
-                    .lineLimit(4)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(.quaternary, in: .rect(cornerRadius: 12))
+            if rig.hasProjectList, rig.projects.isEmpty {
+                PanelSign(title: "No projects yet", line: "Add a folder with a mobilerig.toml. The spare Mac builds it.", symbol: "shippingbox", colour: .secondary)
             }
-            if !earlier.isEmpty {
-                if !going.isEmpty { Divider() }
-                VStack(alignment: .leading, spacing: 4) {
-                    TabHeading("Earlier")
-                    ForEach(earlier) { build in
-                        BuildRow(build: build) {
-                            BuildResult(build: build).font(.subheadline)
-                            if build.status == .passed, build.artifact != nil {
-                                InstallBuildMenu(rig: rig, build: build, note: $note, isCompact: true).buttonBorderShape(.capsule)
-                            }
+            ForEach(rig.projects, id: \.self) { project in
+                let last = rig.builds.first { $0.project == project }
+                Button { panel.page = .project(project) } label: {
+                    VStack(spacing: 6) {
+                        BuildRow(title: project, build: last) {
+                            if let last { BuildResult(build: last).font(.subheadline) }
+                            Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
                         }
+                        if last?.status == .running { WaitingBar() }
                     }
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                Divider()
             }
+            Button("Add a project…") { Task { await rig.addProject(in: panel) } }
+                .buttonBorderShape(.capsule)
+                .disabled(rig.sending != nil || rig.isPaused)
         }
         .task { await rig.watchBuilds() }
     }
 }
 
-/// One build: when, how long and how it ended, with what can be done to it at the right.
+/// One build: when and how long, with how it ended and what can be done to it at the right.
 struct BuildRow<Trailing: View>: View {
-    let build: RigBuilds.Build
-    /// The project, unless the page already says it.
-    var title: String?
+    let title: String
+    /// Nil for a project that was never built.
+    let build: RigBuilds.Build?
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "shippingbox").font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title ?? build.project).fontWeight(.semibold)
+                Text(title).fontWeight(.semibold)
                 detail.font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             }
             .lineLimit(1)
@@ -81,17 +70,18 @@ struct BuildRow<Trailing: View>: View {
             trailing
         }
         .frame(minHeight: 44)
-        .help(build.error ?? "")
+        .help(build?.error ?? "")
     }
 
     private var detail: Text {
+        guard let build else { return Text("Not built yet") }
         switch build.status {
         case .queued: return Text("Waiting")
         case .running: return Text("Building · \(Text(build.began, style: .timer))")
         case .passed, .failed, .canceled:
             let day = Calendar.current.isDateInToday(build.began)
             let parts = [
-                build.began.formatted(date: day ? .omitted : .abbreviated, time: .shortened),
+                day ? build.began.formatted(date: .omitted, time: .shortened) : build.began.formatted(.dateTime.day().month(.abbreviated)),
                 build.took?.formatted(.units(allowed: [.minutes, .seconds], width: .narrow)),
                 build.artifact.map { Int64($0.bytes).formatted(.byteCount(style: .file)) },
             ]
@@ -117,8 +107,6 @@ struct BuildResult: View {
 /// The rig's memory, how busy and warm it is, and which Macs are paired with it.
 struct RigTab: View {
     let rig: RigModel
-    /// The window has a page of its own for them.
-    var showsMacs = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -136,13 +124,14 @@ struct RigTab: View {
                 }
             }
             .monospacedDigit()
-            if showsMacs, let peers = rig.status?.peers, !peers.isEmpty {
+            if let peers = rig.status?.peers, !peers.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     TabHeading("Macs on this rig")
                     ForEach(peers, id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) }
                 }
             }
+            Text("Pause, Kill and idle time are set on the rig.").font(.subheadline).foregroundStyle(.secondary)
         }
         .task { await rig.watchStatus() }
     }
@@ -185,6 +174,9 @@ struct MacRow: View {
 struct MemoryBar: View {
     let memory: RigActivity.Memory
     let devices: Int
+    var capacity: RigActivity.Capacity?
+    /// The bar alone, at the foot of the devices.
+    var isShort = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -194,26 +186,34 @@ struct MemoryBar: View {
             HStack {
                 Text("Memory").fontWeight(.semibold)
                 Spacer()
-                Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB").foregroundStyle(.secondary)
+                Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB\(room)").foregroundStyle(.secondary)
             }
             PartsBar(parts: [
                 .init(id: "Devices", amount: Double(ours), fill: devicesFill),
                 .init(id: "System", amount: Double(system), fill: systemFill),
                 .init(id: "Free", amount: Double(max(0, memory.totalBytes - memory.usedBytes)), fill: AnyShapeStyle(.quaternary)),
             ])
-            HStack(spacing: 14) {
-                key("Devices", devicesFill)
-                key("System", systemFill)
-                key("Free", .quaternary)
-                Spacer(minLength: 0)
-                Verdict(word: "\(word) pressure", symbol: symbol, colour: colour)
+            if !isShort {
+                HStack(spacing: 14) {
+                    key("Devices", devicesFill)
+                    key("System", systemFill)
+                    key("Free", .quaternary)
+                    Spacer(minLength: 0)
+                    Verdict(word: "\(word) pressure", symbol: symbol, colour: colour)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices, \(word) pressure")
+        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices, \(word) pressure\(room)")
         .animation(.easeOut(duration: 0.2), value: memory.pressure)
+    }
+
+    /// How many more devices fit.
+    private var room: String {
+        guard let capacity else { return "" }
+        return capacity.running >= capacity.max ? " · full" : " · room for \(capacity.max - capacity.running)"
     }
 
     /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.

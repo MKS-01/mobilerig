@@ -231,7 +231,7 @@ Emulators and simulators only: a real phone is neither. Both are refused with `4
 most 64 KiB (`413`) and takes no other key (`400`). A name in use, a model or system not in the catalog and too little disk space end as
 `failed` in `adding`.
 
-The rig's own window holds no key, so it does the same with `mobilerigd devices`, run as `_mobilerig`: `list`, `catalog`, `add <model> <system>
+The rig's own panel holds no key, so it does the same with `mobilerigd devices`, run as `_mobilerig`: `list`, `catalog`, `add <model> <system>
 <name>`, `delete <id> <key>`. JSON lines out, the last one the answer; exit `0` done, `1` refused or failed, `2` not a command. It obeys the pause, also
 one that begins while a device is made, and writes the same audit entries, without `by`.
 

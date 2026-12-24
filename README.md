@@ -29,8 +29,8 @@ Testing a mobile app usually means a phone on a cable, emulators eating your Mac
 simulator can hold 8 to 12 GB), and a paid cloud when that is not enough. MobileRig puts the
 devices you already own in one app.
 
-- **One place for every device.** Your real phones, emulators and simulators in one list, each in
-  its own window.
+- **One place for every device.** Your real phones, emulators and simulators in one list in the menu bar, each
+  opening in its own window.
 - **No USB cable for your phones.** Scan a QR code for Android. Pair an iPhone once in Apple's Device Hub.
 - **Your Mac keeps its memory.** Emulators, simulators and builds run on a second Mac, over one Thunderbolt cable.
 - **Your own hardware.** A spare Mac instead of a rented device cloud, with nothing to sign up for.
@@ -45,8 +45,8 @@ No spare Mac needed. The phone connects straight to the Mac you work on.
 - **Use the real device.** Each phone opens in its own window. Tap, swipe and type from your Mac, and
   drop an app on the window to install it.
 - **Its buttons are at the top of the window**, when you point there: Home, Recent apps and Screenshot,
-  and on Android also Back and Rotate. Screenshots go to your Downloads folder, and an Android phone's logs
-  are in the Device menu.
+  and on Android also Back and Rotate. Screenshots go to your Downloads folder. **More** (…) has the rest, such as
+  installing an app and an Android phone's logs.
 
 Early: works on the two phones tried, a Galaxy S22 and an iPhone 13 mini. The [guide](docs/GUIDE.md#what-is-checked-so-far) says what is not
 checked yet.
@@ -81,7 +81,7 @@ git clone https://github.com/MKS-01/mobilerig && cd mobilerig
 make app                            # builds apps/mac/dist/MobileRig.app
 ```
 
-**2. Pair your phone.** Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
+**2. Pair your phone.** The app lives in the menu bar, with no Dock icon. Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
 **Pair iPhone** and pair once in Device Hub. [Every step](docs/GUIDE.md#pair-your-phone)
 
 **3. Add a spare Mac**, now or later. Open the app on both Macs, type the 6 digits yours shows on the spare one, and

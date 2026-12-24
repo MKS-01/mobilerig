@@ -52,7 +52,6 @@ public protocol DeviceStream: Actor {
     func run() async
     nonisolated func send(_ message: ControlMessage)
     func screenshot() -> CGImage?
-    func thumbnail(height: Int) async -> CGImage?
 }
 
 /// The stream path, off the main thread: socket, VideoToolbox, display layer. It starts at a key frame,
@@ -382,30 +381,6 @@ public actor StreamEngine: DeviceStream {
         var image: CGImage?
         VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
         return image
-    }
-
-    /// The picture made small, for a list of devices. The work is not done on this queue.
-    public func thumbnail(height: Int) async -> CGImage? {
-        guard let shown else { return nil }
-        // Only read from here on, also by the decoder.
-        nonisolated(unsafe) let picture = shown
-        return await Self.shrink(picture, to: height)
-    }
-
-    /// `showing` is the part from the top left that is the screen, for a picture that is padded.
-    @concurrent package static func shrink(_ picture: sending CVPixelBuffer, to height: Int, showing size: CGSize? = nil) async -> CGImage? {
-        var whole: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(picture, options: nil, imageOut: &whole)
-        if let size { whole = whole?.cropping(to: CGRect(origin: .zero, size: size)) }
-        guard let whole, whole.height > 0 else { return nil }
-        let size = CGSize(width: whole.width * height / whole.height, height: height)
-        guard let context = CGContext(
-            data: nil, width: Int(size.width), height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        else { return nil }
-        context.interpolationQuality = .medium
-        context.draw(whole, in: CGRect(origin: .zero, size: size))
-        return context.makeImage()
     }
 
     package static func sample(showing picture: CVPixelBuffer) -> CMSampleBuffer? {

@@ -30,6 +30,14 @@ final class MacSetup {
     private(set) var isWorking = false
     var turnedAway: String? { if case .turnedAway(let why) = page { why } else { nil } }
 
+    /// Past the code: closing the panel must not lead back to the first page.
+    var isUnderWay: Bool {
+        switch page {
+        case .confirm, .finishing, .ready, .turnedAway: true
+        case .noCable, .noAddress, .looking, .code, .stopped: false
+        }
+    }
+
     @ObservationIgnored private let trust = RigTrust()
     @ObservationIgnored private var session: MacPairing?
     @ObservationIgnored private var key: RigTrust.Key?
@@ -47,7 +55,7 @@ final class MacSetup {
         }
     }
 
-    /// When the window opens: goes on where it was, or looks for a rig.
+    /// When the panel opens: goes on where it was, or looks for a rig.
     func begin(for rig: RigModel) async {
         guard looks else { return }
         switch page {
@@ -124,7 +132,7 @@ final class MacSetup {
         page = .stopped("Nothing was saved on this Mac. If the rig refused the code, something between the two Macs may be interfering.")
     }
 
-    /// Not tied to the window, which may close: the rig needs this Mac's certificate before its server starts.
+    /// Not tied to the panel, which may close: the rig needs this Mac's certificate before its server starts.
     private func follow(for rig: RigModel) {
         guard following == nil else { return }
         following = Task {
@@ -142,7 +150,7 @@ final class MacSetup {
         }
     }
 
-    /// Setup takes a while and its window may be closed, so its end is said aloud.
+    /// Setup takes a while and the panel may be closed, so its end is said aloud.
     private func sayReady() async {
         let note = UNMutableNotificationContent()
         note.title = "\(RigModel.shownName(of: rigName)) is ready"
@@ -189,24 +197,32 @@ struct MacSetupPages: View {
     let rig: RigModel
     let model: MacSetup
     let back: () -> Void
+    let done: () -> Void
     @State private var attempt = 0
-    @Environment(\.dismissWindow) private var dismissWindow
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        page.task(id: attempt) { await model.begin(for: rig) }
+        Group {
+            switch model.page {
+            case .finishing: finishing
+            // Straight on to a device: that is what the setup was for.
+            case .ready: Color.clear.frame(width: 344, height: 1).onAppear(perform: done)
+            case .turnedAway: page
+            default: page.holdsPanel()
+            }
+        }
+        .task(id: attempt) { await model.begin(for: rig) }
     }
 
     @ViewBuilder private var page: some View {
         switch model.page {
         case .noCable:
-            message("Can't see the rig", "Plug a Thunderbolt 4 cable into both Macs, then open the app on the rig.", "cable.connector", .orange) {
+            sign("Can’t see the rig", "Plug a Thunderbolt 4 cable into both Macs, then open the app on the rig.", "cable.connector") {
                 Button("Back", action: back)
                 Spacer()
                 Text("Still looking").foregroundStyle(.secondary)
             }
         case .noAddress:
-            message(
+            sign(
                 model.problem == nil ? "Set up the cable" : "The address was not set",
                 model.problem ?? "This Mac needs an address on the Thunderbolt cable. macOS asks for your password.",
                 "cable.connector", model.problem == nil ? .blue : .orange
@@ -217,177 +233,79 @@ struct MacSetupPages: View {
                 Button("Set address…") { Task { await model.setAddress() } }.disabled(model.isWorking)
             }
         case .looking:
-            message("Now the other Mac", "Open the app on it, pick “The spare one”, and go on until it asks for a code.", "macmini", .blue) {
+            sign("Now the other Mac", "Open the app on it, pick “The spare one”, and go on until it asks for a code.", "macmini", .blue) {
                 Button("Back", action: back)
                 Spacer()
                 ProgressView().controlSize(.small)
-                Text("Looking for the rig").foregroundStyle(.secondary)
+                Text("Looking").foregroundStyle(.secondary)
             }
         case .code(let code, let until):
-            SetupPage(title: "Type this on the rig", words: "It proves that both Macs are yours.") {
-                VStack(spacing: 18) {
+            PanelPage(title: "Type this on the rig", detail: "Stays open while you walk over", symbol: "laptopcomputer") {
+                VStack(spacing: 12) {
                     CodeBoxes(code: code)
                     TimeLeft(until: until)
+                    Text("It proves that both Macs are yours.").foregroundStyle(.secondary)
                 }
-            } buttons: {
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            } foot: {
                 Button("Cancel", action: back)
                 Spacer()
                 Text("Waiting for the rig").foregroundStyle(.secondary)
             }
         case .confirm:
-            message("Does the rig say Paired?", "Look at its screen. If it says anything else, stop here and nothing is saved.", "macmini", .blue) {
+            sign("Does the rig say Paired?", "Look at its screen. If it says anything else, stop here and nothing is saved.", "macmini", .blue) {
                 Button("No, stop") { model.refuse() }
                 Spacer()
                 Button("Yes, it does") { Task { await model.confirm(for: rig) } }.disabled(model.isWorking)
             }
-        case .finishing: finishing
-        case .ready: ready
         case .turnedAway(let why):
-            message("\(RigModel.shownName(of: model.rigName)) has no room", why, "exclamationmark.triangle", .orange) {
+            sign("\(RigModel.shownName(of: model.rigName)) has no room", why, "exclamationmark.triangle") {
                 Button("Back") {
                     model.page = .looking
                     back()
                 }
-                Spacer()
             }
         case .stopped(let why):
-            message("Not paired", why, "exclamationmark.triangle", .orange) {
+            sign("Not paired", why, "exclamationmark.triangle") {
                 Button("Back", action: back)
                 Spacer()
                 Button("Try again") { attempt += 1 }
             }
+        case .finishing, .ready: EmptyView()
         }
+    }
+
+    private func sign(
+        _ title: String, _ words: String, _ symbol: String, _ colour: Color = .orange, @ViewBuilder buttons: () -> some View
+    ) -> some View {
+        PanelPage(title: "Set up", detail: "This Mac", symbol: "laptopcomputer") {
+            PanelSign(title: title, line: words, symbol: symbol, colour: colour)
+        } foot: { buttons() }
     }
 
     private var finishing: some View {
         let hasFailed = model.steps.contains { $0.state == .failed }
-        return SetupPage(
-            title: hasFailed ? "One step did not work" : "Setting up \(RigModel.shownName(of: model.rigName))",
-            words: hasFailed ? "Go to the rig and press Try again there." : "Nothing here needs you. You can close this window and keep working.",
-            isCentred: false
-        ) {
-            VStack(spacing: 0) {
-                if model.steps.isEmpty {
-                    VStack(spacing: 14) {
-                        ProgressView()
-                        Text(model.problem ?? "Waiting for the rig to start").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    .frame(maxHeight: .infinity)
-                } else {
-                    SetupSteps(steps: model.steps)
-                    if let problem = model.problem {
-                        Text(problem).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    }
-                    Spacer(minLength: 0)
+        let name = RigModel.shownName(of: model.rigName)
+        return PanelPage(title: hasFailed ? "One step did not work" : "Setting up \(name)", detail: hasFailed ? "Setting up \(name)" : model.steps.place) {
+            if model.steps.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text(model.problem ?? "Waiting for the rig to start").foregroundStyle(.secondary)
                 }
+            } else {
+                SetupSteps(steps: model.steps)
+                if let problem = model.problem { Text(problem).foregroundStyle(.secondary) }
             }
-            .padding(.top, 18)
-        } buttons: {
-            VStack(spacing: 8) { StayToggles() }.fixedSize()
-            Spacer()
+            Text(hasFailed ? "Go to the rig and press Try again there. What is done stays done."
+                : "Close it and keep working. A notification says when the rig is ready.")
+                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } foot: {
             // Always there: a rig that was quit or never started says nothing at all.
             Button("Start over") {
                 model.abandon()
                 back()
             }
         }
-    }
-
-    /// Straight on to a device: that is what the setup was for.
-    private var ready: some View {
-        let first = rig.off.first
-        return message(
-            first == nil ? "\(rig.title) is ready" : "Boot your first device",
-            first.map { "\(rig.title) is ready. \($0.name) opens in its own window." } ?? "Its devices are in the menu bar and in the All devices window.",
-            "checkmark", .green
-        ) {
-            if first == nil { Spacer() }
-            Button("Show all devices") { leave(for: "all") }
-            if let first {
-                Spacer()
-                Button("Boot \(first.name)") {
-                    leave(for: "all")
-                    openWindow(id: "device", value: first.avd)
-                    Task { await rig.start(first.avd) }
-                }
-            }
-        }
-        .task { await rig.watch() }
-    }
-
-    private func leave(for window: String) {
-        openWindow(id: window)
-        dismissWindow(id: "setup")
-    }
-
-    private func message(
-        _ title: String, _ words: String, _ symbol: String, _ colour: Color, @ViewBuilder buttons: () -> some View
-    ) -> some View {
-        MessagePage(title: title, words: words, symbol: symbol, colour: colour, buttons: buttons)
-    }
-}
-
-/// A page that says one thing.
-struct MessagePage<Buttons: View>: View {
-    let title: String
-    let words: String
-    let symbol: String
-    let colour: Color
-    @ViewBuilder let buttons: Buttons
-
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 18) {
-                SetupSign(symbol: symbol, colour: colour)
-                VStack(spacing: 6) {
-                    Text(title).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
-                    Text(words).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
-                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                }
-            }
-            .frame(maxHeight: .infinity)
-            HStack(spacing: 10) { buttons }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .frame(minHeight: 30)
-        }
-        .padding(.init(top: 44, leading: 36, bottom: 28, trailing: 36))
-    }
-}
-
-/// What the menu bar icon opens until the rig is ready.
-struct SettingUpPanel: View {
-    let model: MacSetup
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Image(systemName: "macmini").font(.title3).frame(width: 24).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(RigModel.shownName(of: model.rigName)).font(.headline)
-                    Text(model.turnedAway == nil ? "Setting up · \(model.steps.place)" : "Has no room for this Mac")
-                        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                }
-            }
-            if let why = model.turnedAway {
-                Text(why).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else {
-                DoneBar(done: model.steps.done)
-                Text("You can close this and keep working. A notification says when the rig is ready.")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Divider()
-            StayToggles()
-            Divider()
-            Button(model.turnedAway == nil ? "Show steps" : "Show why") {
-                openWindow(id: "setup")
-                NSApp.activate()
-            }
-            .buttonBorderShape(.capsule)
-        }
-        .padding(16)
-        .frame(width: 344)
     }
 }

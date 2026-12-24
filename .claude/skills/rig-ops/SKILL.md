@@ -47,7 +47,7 @@ This session runs on the **Mac**. A command run here did not run on the rig.
   ```bash
   ssh rig-alpha 'cd /tmp && sudo -n -H -u _mobilerig "/Library/Application Support/MobileRig/server/mobilerigd" devices list'
   ```
-  `add` and `delete` exist for the rig's own window. A delete takes a person's data for good: that is theirs to press.
+  `add` and `delete` exist for the rig's own panel. A delete takes a person's data for good: that is theirs to press.
 - **Reset…** in the app makes the two Macs forget each other. The tools, the devices and `_mobilerig` stay.
 
 Never script around a macOS privacy prompt (TCC); tell the user which switch to flip.

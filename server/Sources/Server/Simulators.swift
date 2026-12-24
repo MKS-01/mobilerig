@@ -543,7 +543,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
                 [mirror, "sim", s.udid, "--box", String(box), "--developer-dir", developerDir], env: environment,
                 input: .pipe, output: .pipe, errors: .pipe)
         } catch {
-            throw OpenError("The rig could not start the simulator's screen. Press Check every step again on the rig.")
+            throw OpenError("The rig could not start the simulator's screen. Press Check again on the rig.")
         }
         let link = MirrorLink(child)
         let logs = Held<Child>()
