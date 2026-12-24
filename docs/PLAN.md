@@ -71,6 +71,7 @@ The start request's shape was read from Apple's framework. RTP, RTCP and H.264 u
 - A review compared old and new. It found the touch and key file still close to `ios-remote-screen`'s, so that is
   replaced too, by another design (`Steps.swift`, `Hands.swift`), though its author had seen the old file. A few lines about
   the tunnel and the sequence wrap match our own earlier code, not either project's. `NOTICE` drops both projects.
+- `NOTICE` itself was removed later (2026-12-24): only Kotlin's library was left in it, which `LICENSE` covers.
 
 **Android, as built** (`native/mobilerig-android`). `adb` starts it on the phone; nothing is installed or downloaded. It uses
 one connection, and `PROTOCOL.md` has the bytes. The iPhone helper and `mobilerigd sim` speak the same video framing.

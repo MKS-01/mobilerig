@@ -49,7 +49,7 @@ if [ -x "$IPHONE" ]; then
   cp "$IPHONE" "$APP/Contents/MacOS/"
   codesign --force --sign - "$APP/Contents/MacOS/mobilerig-iphone"
 fi
-cp ../../LICENSE ../../NOTICE "$APP/Contents/Resources/"
+cp ../../LICENSE "$APP/Contents/Resources/"
 cp Info.plist "$APP/Contents/"
 plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD 2>/dev/null || echo 1)" "$APP/Contents/Info.plist"
 plutil -replace MobileRigCommit -string "$COMMIT" "$APP/Contents/Info.plist"
