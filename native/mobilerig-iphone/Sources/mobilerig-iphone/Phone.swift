@@ -32,7 +32,7 @@ struct Phone {
             throw Failure(what: "This version of macOS writes a screen offer MobileRig does not know.")
         }
         // As Device Hub asks. The iPhone refuses a session ID sent as text (error 9005), and one not told which display
-        // often goes silent within seconds.
+        // often went silent when another program asked for its screen too.
         let options: [String: Any] = [
             DeviceMediaStream.kAVCMediaStreamOptionClientSessionID: UUID(),
             DeviceMediaStream.kVideoStreamDisplayMode: DeviceMediaStream.kVideoStreamDisplayModeByDisplayID,

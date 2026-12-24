@@ -6,8 +6,7 @@ and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobil
 ## 2026-12-24 · Our own iPhone stream code and Android phone program
 
 **Status:** both stages are written, on branch `own-phone-code`. Installed on both Macs on 2026-12-24, the first
-install under the new name, and the rig is set up. An Android phone works over Wi-Fi. A real iPhone's
-picture works from the helper; its input and delay are still to be tried, and nothing is merged.
+install under the new name, and the rig is set up. An Android phone works over Wi-Fi. So does a real iPhone, and nothing is merged.
 
 The user wants our own code in place of other people's for the two real-phone paths.
 
@@ -74,17 +73,23 @@ The rig's emulator over the cable: 76 ms median (p90 101, 30 touches, `make late
 from Device Hub's own requests in the Mac's log and from the packets:
 - The session ID must be a UUID, not text: error 9005, whose message blames a missing name.
 - The picture's format comes once, in an H.264 unit of type 18 that no standard defines: four bytes, then MP4's `avc1` box.
-- The request must name the display. Without it the phone went silent within seconds in 8 of 10 runs; with it, in none of 7.
+- The request now names the display, as Device Hub's does. Without it the phone went silent within seconds in 8 of 10 runs; with it, in
+  none of 7. The app was asking for the screen too during most of them, so this may matter only then.
 - Our interface for `CodableValue` listed no cases, so release builds crashed on a second option.
 
-Now: first picture after 0.7 s, about 20 a second on a still screen, 600 of 600 decoded in 30 s.
+Now: first picture after 0.7 s, about 20 a second on a still screen and 45 in motion, 600 of 600 decoded in 30 s. The user tried
+touch, fast scrolling, typing, Home and locking in the app: all work.
+
+**Delay, swipe to changed picture:** old code 120 ms median (p90 129, 12 swipes), ours 107 (p90 128, 19 swipes). Few swipes, so no worse
+rather than faster. The iPhone 17e simulator on the rig, over the cable: 64 ms (p90 76, 24 swipes), 81 pictures a second.
+
+**One program at a time gets an iPhone's screen, the newest.** The other's picture stops, and the app asks again after 8 s, so two
+of them take it from each other about every 12 s.
 
 **Checked on emulators:** picture, turning, two fingers, typing, Backspace on Android 15; two viewers, a dropped link, a killed
 viewer and bad messages on Android 17, which stayed at its lock screen, so turning and typing are not tried there; the Mac's and the rig server's own code against the Android 15 one.
 
 **Not checked on a real phone:**
-- **iPhone:** input, fast scrolling (the earlier code acknowledged each picture and sent a rate report many times a second; ours
-  does not, so look for smearing) and the delay. None from before exists to compare with: measure it from `main`.
 - **Android:** a phone on the rig's USB, and its delay. Android 11 to 13 use an older
   call that no emulator image here covers.
 
