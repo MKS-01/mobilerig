@@ -194,7 +194,7 @@ final class Panel: NSObject {
         hook = (screen, x)
         let area = screen.visibleFrame
         room = Self.room(in: area.height)
-        let glass = CGRect(x: Self.x(x, PanelPage.wide, in: area), y: area.maxY - 6 - room, width: PanelPage.wide, height: room)
+        let glass = CGRect(x: Self.x(x, PanelPage.width, in: area), y: area.maxY - 6 - room, width: PanelPage.width, height: room)
         // Not above: that is the menu bar.
         window?.setFrame(
             CGRect(x: glass.minX - Self.shadow, y: glass.minY - Self.shadow, width: glass.width + 2 * Self.shadow, height: glass.height + Self.shadow),

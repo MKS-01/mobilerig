@@ -412,6 +412,28 @@ final class RigModel {
     /// A build's lines from one on. A long log takes a few of these.
     func log(of build: Int, from line: Int) async -> RigBuildLog? { try? await paired().log(ofBuild: build, from: line) }
 
+    /// All of a build's output so far, then the new lines while it goes on.
+    func followLog(of id: Int, show: ([String]) -> Void) async {
+        var lines: [String] = [], next = 0
+        while !Task.isCancelled {
+            guard let more = await log(of: id, from: next) else {
+                try? await Task.sleep(for: .seconds(2))
+                continue
+            }
+            guard !Task.isCancelled else { return }
+            if !more.lines.isEmpty {
+                lines = (lines + more.lines).suffix(4000)
+                show(lines)
+            }
+            let isAtEnd = more.next == next || more.lines.isEmpty
+            next = more.next
+            if isAtEnd {
+                guard more.build.isGoing else { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
     /// The end of a finished build's output, for a build that is not on screen.
     func output(of build: Int) async -> [String] {
         var lines: [String] = [], next = 0

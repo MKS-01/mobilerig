@@ -61,7 +61,7 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
 - **Make and delete devices** from either Mac: pick a model and an Android or iOS version. An Android version that is
   missing is downloaded for you. Early: making one is not tried on a real rig yet. [How](docs/GUIDE.md#add-and-delete-devices)
 - **Builds** run there too, as a separate user ([below](#builds-and-ai-agents)).
-- **It looks after itself.** The menu bar shows memory and how many devices fit. Early, not tried on a
+- **It looks after itself.** The panel under its menu bar icon shows memory and what is running. Early, not tried on a
   real rig: it warns when memory gets tight and refuses a device that won't fit, idle devices shut down after
   30 minutes (you choose), and you can pause it or stop every device at once.
 
@@ -81,7 +81,7 @@ git clone https://github.com/MKS-01/mobilerig && cd mobilerig
 make app                            # builds apps/mac/dist/MobileRig.app
 ```
 
-**2. Pair your phone.** The app lives in the menu bar, with no Dock icon. Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
+**2. Pair your phone.** The app is a panel under its menu bar icon, with no Dock icon and no main window. Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
 **Pair iPhone** and pair once in Device Hub. [Every step](docs/GUIDE.md#pair-your-phone)
 
 **3. Add a spare Mac**, now or later. Open the app on both Macs, type the 6 digits yours shows on the spare one, and
@@ -89,8 +89,9 @@ confirm. The rest installs by itself. [Every step](docs/GUIDE.md#add-a-spare-mac
 
 ## Builds and AI agents
 
-- **Build on the spare Mac** (early). Add a `mobilerig.toml` to your project, press Build, and install the APK on a
-  device. Android debug builds only so far. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
+- **Build on the spare Mac** (early). Choose your project's folder. If it has no `mobilerig.toml`, one click hands the job of
+  writing it to Claude Code, or you copy the prompt for another agent. You read the commands, then press **Build** and watch
+  the output. Android debug builds only, and installing one on a device is not tried yet. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
 - **Let an AI agent use your devices** (early). Switch it on in Settings and add the app to Claude Code. It connects and
   lists devices; no action on a device has been tried yet. [How to set it up](docs/GUIDE.md#let-an-ai-agent-use-your-devices)
 

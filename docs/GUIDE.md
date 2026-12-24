@@ -93,7 +93,7 @@ opens Claude Code there with the prompt typed in, or copies the prompt for anoth
 commands, then press **Add project**.
 
 **3. Press Build** on the project's page. The app sends your latest changes, builds them on the spare Mac and shows the
-output. Press **Install** on a passed build to put it on a running Android device, or on your own
+output; **Open output** gives it a window of its own. Press **Install** on a passed build to put it on a running Android device, or on your own
 phone. Files git ignores stay on your Mac, and so do signing keys; Android's throwaway
 `debug.keystore` does go.
 

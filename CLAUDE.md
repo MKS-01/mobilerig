@@ -56,7 +56,7 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
                             the Android program to the .app
   Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel.swift; every page is a PanelPage), and
-                            windows only for devices and logs. No Dock icon. build-app.sh makes the .app, signed ad hoc. Device bodies are read
+                            windows only for devices, logs and a build's output. No Dock icon. build-app.sh makes the .app, signed ad hoc. Device bodies are read
                             from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
 native/mobilerig-iphone/    Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
                             with our interfaces for it in Interfaces/, Apple's own offer maker in Negotiator and the

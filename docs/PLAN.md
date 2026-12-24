@@ -251,7 +251,7 @@ Don't propose one of these again unless the user asks.
 A stage is graded against exactly its list. The checks are under [Next](#to-try-on-the-rig).
 
 **The menu bar only app**
-1. No main, Set up or Settings window and no Dock icon: the panel, device windows and log windows only.
+1. No main, Set up or Settings window and no Dock icon: the panel, device windows, log windows and a build's output (the user, 2026-12-25) only.
 2. The panel does the first run on both Macs, devices, adding, pairing a phone, builds, the rig's numbers and settings.
 3. The pin keeps it open. Setup, pairing and file picking hold it open without the pin.
 4. It opens by itself on first launch, and when the app is opened again from Finder.

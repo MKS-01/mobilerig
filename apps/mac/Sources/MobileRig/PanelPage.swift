@@ -7,7 +7,6 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
     /// Beside the heading of a page with no way back.
     var symbol = "macmini"
     /// Build output and long texts need more width.
-    var isWide = false
     var back: (() -> Void)?
     @ViewBuilder var actions: Actions
     /// Tabs and cards: they stay in sight over a long list.
@@ -34,7 +33,7 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
             HStack(spacing: 8) { foot.padding(.top, 12) }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
         }
         .padding(16)
-        .frame(width: isWide ? PanelPage<EmptyView, EmptyView, EmptyView, EmptyView>.wide : PanelPage<EmptyView, EmptyView, EmptyView, EmptyView>.width)
+        .frame(width: PanelPage<EmptyView, EmptyView, EmptyView, EmptyView>.width)
     }
 
     private var header: some View {
@@ -62,15 +61,14 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
 
 extension PanelPage where Actions == EmptyView, Fixed == EmptyView, Content == EmptyView, Foot == EmptyView {
     static var width: CGFloat { 344 }
-    static var wide: CGFloat { 560 }
 }
 
 extension PanelPage where Actions == EmptyView, Fixed == EmptyView {
     init(
-        title: String, detail: String? = nil, symbol: String = "macmini", isWide: Bool = false, back: (() -> Void)? = nil,
+        title: String, detail: String? = nil, symbol: String = "macmini", back: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content, @ViewBuilder foot: () -> Foot
     ) {
-        self.init(title: title, detail: detail, symbol: symbol, isWide: isWide, back: back, actions: {}, fixed: {}, content: content, foot: foot)
+        self.init(title: title, detail: detail, symbol: symbol, back: back, actions: {}, fixed: {}, content: content, foot: foot)
     }
 }
 

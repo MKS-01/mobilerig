@@ -2,7 +2,7 @@ import MobileRigPhone
 import MobileRigSetup
 import SwiftUI
 
-/// The panel is the app; only devices and their logs have windows.
+/// The panel is the app; only devices, their logs and a build's output have windows.
 @main
 struct MobileRigApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
@@ -27,6 +27,13 @@ struct MobileRigApp: App {
 
         WindowGroup("Logs", id: "logs", for: String.self) { $avd in
             if let avd { LogWindow(avd: avd, rig: delegate.rig) }
+        }
+        .defaultSize(width: 860, height: 520)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
+        WindowGroup("Build output", id: "output", for: Int.self) { $id in
+            if let id { OutputWindow(id: id, rig: delegate.rig) }
         }
         .defaultSize(width: 860, height: 520)
         .defaultLaunchBehavior(.suppressed)

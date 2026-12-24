@@ -422,7 +422,7 @@ private struct ReadPage<Agree: View>: View {
     @ViewBuilder let agree: Agree
 
     var body: some View {
-        PanelPage(title: title, isWide: true, back: back) {
+        PanelPage(title: title, back: back) {
             if isLoading { ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 200) }
             Text(text).font(isCode ? .system(size: 11, design: .monospaced) : .body).textSelection(.enabled)
         } foot: {

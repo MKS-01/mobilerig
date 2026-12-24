@@ -11,13 +11,13 @@ struct ProjectPage: View {
     @State private var lines: [String] = []
     @State private var isAskingToClear = false
     @Environment(Panel.self) private var panel
+    @Environment(\.openWindow) private var openWindow
 
     private var builds: [RigBuilds.Build] { rig.builds.filter { $0.project == project } }
     private var shown: RigBuilds.Build? { builds.first { $0.id == chosen } ?? builds.first }
 
     var body: some View {
-        PanelPage(title: project, detail: "Project on \(rig.title)", isWide: true, back: { (panel.page, panel.tab) = (.home, .builds) }) {
-            askAI
+        PanelPage(title: project, detail: "On \(rig.title)", back: { (panel.page, panel.tab) = (.home, .builds) }) {
             Button("Build") {
                 chosen = nil
                 Task { rig.buildProblem = await rig.build(project) }
@@ -28,34 +28,39 @@ struct ProjectPage: View {
         } fixed: {
             cards
         } content: {
-            if builds.isEmpty {
+            if let shown {
+                current(shown)
+            } else {
                 PanelSign(title: "Not built yet", line: "Its source is on \(rig.title). Build is above.", symbol: "shippingbox", colour: .secondary)
             }
-            ForEach(builds) { build in
-                row(build)
-                if build.id != builds.last?.id { Divider() }
+            let others = builds.filter { $0.id != shown?.id }
+            if !others.isEmpty {
+                Divider()
+                TabHeading("Other builds")
+                VStack(spacing: 0) { ForEach(others) { row($0) } }
             }
         } foot: {
-            VStack(alignment: .leading, spacing: 10) {
-                if let shown { BuildOutput(title: "Output of build \(shown.id)", lines: lines) }
-                HStack {
-                    if !rig.hasFolder(project) {
-                        Button("Choose Folder…") {
-                            guard let folder = AppPicker.projectFolder() else { return }
-                            Task { rig.buildProblem = await rig.add(folder, as: project) }
-                        }
-                        .disabled(rig.isPaused)
-                        .help("With the folder on this Mac, Build sends your latest changes first")
-                    }
-                    Spacer()
-                    Button("Clear…") { isAskingToClear = true }
-                        .disabled(!builds.contains { !$0.isGoing })
-                        .help("Delete the finished builds from \(rig.title)")
+            if !rig.hasFolder(project) {
+                Button("Link Folder…") {
+                    guard let folder = AppPicker.projectFolder() else { return }
+                    Task { rig.buildProblem = await rig.add(folder, as: project) }
                 }
+                .fixedSize()
+                .disabled(rig.isPaused)
+                .help("With the folder on this Mac, Build sends your latest changes first")
             }
+            askAI
+            Spacer(minLength: 0)
+            Button("Clear…") { isAskingToClear = true }
+                .fixedSize()
+                .disabled(!builds.contains { !$0.isGoing })
+                .help("Delete the finished builds from \(rig.title)")
         }
         .task { await rig.watchBuilds() }
-        .task(id: shown?.id) { await readLog() }
+        .task(id: shown?.id) {
+            lines = []
+            if let id = shown?.id { await rig.followLog(of: id) { lines = $0 } }
+        }
     }
 
     @ViewBuilder private var cards: some View {
@@ -92,55 +97,53 @@ struct ProjectPage: View {
             Section("Run on your phone") { AskAI(prompt: rig.phones.runPrompt, folder: folder) }
             Section("Set up mobilerig.toml") { AskAI(prompt: AIPrompt.writeRecipe, folder: folder) }
         }
-        .fixedSize().buttonBorderShape(.capsule).controlSize(.large)
+        .fixedSize()
         .help("Hand this project to your own AI agent")
     }
 
-    @ViewBuilder private func row(_ build: RigBuilds.Build) -> some View {
-        BuildRow(title: "Build \(build.id)", build: build) {
-            HStack(spacing: 10) {
-                BuildResult(build: build).font(.subheadline)
-                if build.isGoing {
-                    Button("Stop") { Task { await rig.cancel(build) } }.accessibilityLabel("Stop build \(build.id)")
-                } else if build.status == .passed, build.artifact != nil {
-                    InstallBuildMenu(rig: rig, build: build)
-                } else if build.status == .failed {
-                    Menu("Ask AI to fix") {
-                        AskAI(folder: rig.folders[project].map { URL(filePath: $0) }) {
-                            AIPrompt.fixBuild(build.id, error: build.error, output: await rig.output(of: build.id))
-                        }
-                    }
-                    .fixedSize()
-                    .accessibilityLabel("Ask AI to fix build \(build.id)")
-                }
-                Button("Output") { chosen = build.id }
-                    .disabled(shown?.id == build.id)
-                    .accessibilityLabel("Output of build \(build.id)")
-            }
-            .buttonBorderShape(.capsule)
-        }
+    /// The build whose output is shown, with what can be done with it.
+    @ViewBuilder private func current(_ build: RigBuilds.Build) -> some View {
+        BuildRow(title: "Build \(build.id)", build: build) { BuildResult(build: build).font(.subheadline) }
         if build.status == .running { WaitingBar() }
+        HStack(spacing: 8) {
+            if build.isGoing {
+                Button("Stop") { Task { await rig.cancel(build) } }.accessibilityLabel("Stop build \(build.id)")
+            } else if build.status == .passed, build.artifact != nil {
+                InstallBuildMenu(rig: rig, build: build)
+            } else if build.status == .failed {
+                Menu("Ask AI to fix") {
+                    AskAI(folder: rig.folders[project].map { URL(filePath: $0) }) {
+                        AIPrompt.fixBuild(build.id, error: build.error, output: await rig.output(of: build.id))
+                    }
+                }
+                .fixedSize()
+                .accessibilityLabel("Ask AI to fix build \(build.id)")
+            }
+            Spacer(minLength: 0)
+            Button("Open output") {
+                openWindow(id: "output", value: build.id)
+                // From the menu bar another app is in front.
+                NSApp.activate()
+            }
+                .fixedSize()
+                .help("Show all of it in a window of its own")
+        }
+        .buttonBorderShape(.capsule)
+        BuildOutput(lines: lines)
+            .frame(height: 200)
+            .background(.black.opacity(0.25), in: .rect(cornerRadius: 10))
     }
 
-    /// All of it so far, then the new lines while the build goes on.
-    private func readLog() async {
-        lines = []
-        guard let id = shown?.id else { return }
-        var next = 0
-        while !Task.isCancelled {
-            guard let more = await rig.log(of: id, from: next) else {
-                try? await Task.sleep(for: .seconds(2))
-                continue
+    private func row(_ build: RigBuilds.Build) -> some View {
+        Button { chosen = build.id } label: {
+            BuildRow(title: "Build \(build.id)", build: build) {
+                BuildResult(build: build).font(.subheadline)
+                Image(systemName: "chevron.up").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
             }
-            guard !Task.isCancelled else { return }
-            if !more.lines.isEmpty { lines = (lines + more.lines).suffix(4000) }
-            let isAtEnd = more.next == next || more.lines.isEmpty
-            next = more.next
-            if isAtEnd {
-                guard more.build.isGoing else { return }
-                try? await Task.sleep(for: .seconds(1))
-            }
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows its output")
     }
 }
 
@@ -170,33 +173,6 @@ struct InstallBuildMenu: View {
             .accessibilityLabel("Install build \(build.id)")
             .disabled(devices.isEmpty || rig.installingBuild != nil)
             .help(devices.isEmpty ? "Boot an Android device or pair an Android phone first" : "Install on a running device and open it")
-        }
-    }
-}
-
-private struct BuildOutput: View {
-    let title: String
-    let lines: [String]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).fontWeight(.semibold).padding(.bottom, 8)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    ForEach(lines.indices, id: \.self) { Text(lines[$0].isEmpty ? " " : lines[$0]) }
-                }
-                .font(.system(size: 11, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-            }
-            .frame(height: 230)
-            .background(.black.opacity(0.25), in: .rect(cornerRadius: 10))
-            // Follows the end once there is more than fits.
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .defaultScrollAnchor(.top, for: .alignment)
-            .overlay { if lines.isEmpty { Text("No output yet").foregroundStyle(.secondary) } }
         }
     }
 }
