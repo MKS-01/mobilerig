@@ -56,8 +56,7 @@ All of it is built and installed on both Macs. None of it has been seen working 
    dev-server tunnel; the rig's adb for Studio and Maestro; a separate build user, so that a recipe can't read the rig's key; permissions per Mac.
 
 **Small, any time:** the rig's idle picker is blank for a value its list lacks; ending the build daemons after idle has no test; the landing page is
-renamed in mksbrew but not deployed. **Parked:** folding the iPhone Duo. `simctl` has no command for it, and the event Xcode sends
-(HID page 0xff61, usage 0x5b) is taken but does nothing; next would be how iOS gets the angle (`kIOHIDEventTypeHingeAngle`).
+renamed in mksbrew but not deployed.
 
 ### Dropping today's Android emulator
 
@@ -129,6 +128,9 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
 - **Simulators boot light** (the user, 2026-12-24), with all of iOS as a choice. After `bootstatus` one `launchctl bootout` stops up to 70 services; the list is in
   `LightSimulator.swift`. It has to be done at every boot. Not testable on a light one: Siri, widgets, Reminders, HomeKit, Game Center, Screen Time, Apple Watch.
   Kept: push, StoreKit, HealthKit, calendar, contacts, location, Apple Pay.
+- **The iPhone Duo folds** (2026-12-24), by the event Xcode's own fold slider sends. Touches on its inner screen go by CoreDevice's service in the simulator,
+  which names the screen. The lit screen is the one that isn't black. Delay with this change: not measured.
+- **Rotate turns a simulator's picture even when the app stays upright** (the user, 2026-12-24), as Apple's Simulator does.
 - **Android itself is not made lighter** (the user, 2026-12-24): it saved little and made apps slower.
 - **Making and deleting** (the user, 2026-12-24): one sheet from the toolbar's `+`. Delete always asks, and carries a key of the very device, because a simulator's id
   passes to its namesake. Making is never refused for memory; booting is.
@@ -192,6 +194,7 @@ Don't propose one of these again unless the user asks.
 - **Phone video:** 120 pictures a second, a message every 50 ms to keep Wi-Fi awake, slowing down after a single late answer.
 
 **The app's design** (the boards are in the canvas's Archive)
+- Hinge shading of our own on a half open iPhone Duo (the user, 2026-12-24): Apple's body as it is.
 - Layout: one window with everything; a main window with pop-outs; soft graphite with a type-to-act panel; an instrument look.
 - Colour and buttons: teal, a green of our own, violet or magenta; blue words or filled blue buttons, word capsules, buttons only on hover, clear glass.
 - Side list: by where a thing runs; a rail of icons. Empty states: a column for each Mac; a drawing of the broken link.

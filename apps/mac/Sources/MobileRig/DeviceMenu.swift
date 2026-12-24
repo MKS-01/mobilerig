@@ -25,7 +25,7 @@ struct DeviceMenu: View {
                 .keyboardShortcut("h", modifiers: [.command, .shift])
             Button("Recent Apps", systemImage: "square") { model?.send(.key("AppSwitch")) }
             Button("Rotate", systemImage: model?.rotateSymbol ?? "rotate.left") { model?.rotate() }
-                .keyboardShortcut(model?.isLandscape == true ? .rightArrow : .leftArrow)
+                .keyboardShortcut(model?.isOnItsSide == true ? .rightArrow : .leftArrow)
                 .disabled(model?.isIPhone == true)
             if let model, !model.postures.isEmpty {
                 Menu("Fold", systemImage: model.posture.symbol) { PosturePicker(model: model) }

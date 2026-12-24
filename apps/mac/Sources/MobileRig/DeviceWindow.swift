@@ -50,7 +50,8 @@ struct DeviceWindow: View {
             .animation(.easeOut(duration: 0.15), value: isTargeted)
             .frame(width: screen.width, height: screen.height)
             .position(x: screen.midX, y: screen.midY)
-            let isHalfOpen = model.isLive && model.posture == .half
+            // The iPhone Duo keeps Apple's body as it is: no hinge shading of ours on it.
+            let isHalfOpen = model.isLive && model.posture == .half && !model.isIOS
             Canvas { context, size in
                 // Each on its own copy: drawing the body leaves the context turned with the device.
                 var upright = context
@@ -114,7 +115,7 @@ struct DeviceWindow: View {
                 Group {
                     if !model.isIPhone {
                         Button("Rotate", systemImage: model.rotateSymbol) { model.rotate() }
-                            .help(model.isLandscape ? "Turn to portrait" : "Turn to landscape")
+                            .help(model.isOnItsSide ? "Turn to portrait" : "Turn to landscape")
                     }
                     if !model.postures.isEmpty {
                         Menu("Fold", systemImage: model.posture.symbol) { PosturePicker(model: model) }

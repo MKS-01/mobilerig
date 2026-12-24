@@ -87,10 +87,13 @@ final class DeviceModel {
 
     var isLandscape: Bool { stream.pictureSize.width > stream.pictureSize.height }
 
-    func rotate() { if !isIPhone { send(.rotate(isLandscape ? .portrait : .landscape)) } }
+    /// Not the same as a wide picture: the open iPhone Duo is wide while upright.
+    var isOnItsSide: Bool { isLandscape != (isIOS && !postures.isEmpty && posture != .closed) }
+
+    func rotate() { if !isIPhone { send(.rotate(isOnItsSide ? .portrait : .landscape)) } }
 
     /// The way the body turns next: its top goes to the left, then back up.
-    var rotateSymbol: String { isLandscape ? "rotate.right" : "rotate.left" }
+    var rotateSymbol: String { isOnItsSide ? "rotate.right" : "rotate.left" }
 
     /// The ways it folds, or none.
     var postures: [Posture] { device?.postures ?? [] }
@@ -99,7 +102,8 @@ final class DeviceModel {
     var posture: Posture {
         let picture = stream.pictureSize
         guard picture != .zero else { return .open }
-        if min(picture.width, picture.height) / max(picture.width, picture.height) < 0.6 { return .closed }
+        // The iPhone Duo's two screens are nearly one shape: 0.687 closed, 0.703 open.
+        if min(picture.width, picture.height) / max(picture.width, picture.height) < (isIOS ? 0.695 : 0.6) { return .closed }
         return rig.postures[avd] == .half ? .half : .open
     }
 

@@ -198,7 +198,7 @@ final class ChromeView: NSView {
         let scale = body.width / device.layout(in: CGRect(x: 0, y: 0, width: side, height: side)).body.width
         let clockwise = window.contentView?.isFlipped == true ? 1.0 : -1.0
         // Its top goes to the left on the way to landscape, and back up on the way to portrait.
-        let start = (device.isLandscape ? 1 : -1) * clockwise * Double.pi / 2
+        let start = (device.isOnItsSide ? 1 : -1) * clockwise * Double.pi / 2
         let steps = 20
         let turning = CAKeyframeAnimation(keyPath: "transform")
         turning.values = (0...steps).map { step in

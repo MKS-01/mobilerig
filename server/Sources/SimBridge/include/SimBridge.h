@@ -15,10 +15,15 @@ typedef NS_ENUM(NSInteger, LSTouchPhase) { LSTouchDown, LSTouchMove, LSTouchUp }
                      developerDir:(NSString *)developerDir
                             error:(NSError **)error;
 
-/// Calls back on `queue` when the screen changes, and with each new surface it draws into.
+/// The built-in screens: two on a foldable, the cover first. Only one is lit at a time.
+@property(readonly) NSInteger screens;
+/// The screen that touches go to and `uiOrientation` is read from.
+@property(atomic) NSInteger shown;
+
+/// Calls back on `queue` when a screen changes, and with each new surface it draws into.
 - (void)startOnQueue:(dispatch_queue_t)queue
-           onSurface:(void (^)(IOSurface *surface))onSurface
-            onDamage:(void (^)(void))onDamage;
+           onSurface:(void (^)(NSInteger screen, IOSurface *surface))onSurface
+            onDamage:(void (^)(NSInteger screen))onDamage;
 
 /// UIInterfaceOrientation of what is on screen (1 portrait … 4), or 0 when unknown.
 @property(readonly) NSInteger uiOrientation;
@@ -30,6 +35,8 @@ typedef NS_ENUM(NSInteger, LSTouchPhase) { LSTouchDown, LSTouchMove, LSTouchUp }
 - (void)homeDown:(BOOL)down;
 /// UIDeviceOrientation: 1 portrait, 3 landscape left, 4 landscape right.
 - (BOOL)setDeviceOrientation:(uint32_t)orientation;
+/// A foldable's hinge: 0 closed, 180 open.
+- (BOOL)setHinge:(double)degrees;
 
 @end
 

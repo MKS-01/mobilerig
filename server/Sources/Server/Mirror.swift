@@ -48,11 +48,17 @@ private final class Mirror {
     private let work = DispatchQueue(label: "mobilerig.screen", qos: .userInteractive)
     private let out = DispatchQueue(label: "mobilerig.out", qos: .userInteractive)
     private var encoder: Encoder!
-    private var picture: CVPixelBuffer?
+    /// The last picture of each built-in screen; a foldable has two, and the one that is off is black.
+    private var pictures: [Int: CVPixelBuffer] = [:]
+    private var shown = 0
     private var dirty = false
     private var lastEncode = DispatchTime(uptimeNanoseconds: 0)
     private var repeats = 0
     private var turns = 0
+    /// What iOS last reported: followed when it changes, so it doesn't undo a turn that an app ignored.
+    private var reported = 0
+    /// iOS turns before it lights the other screen, so a turn waits this out: the old screen would show sideways.
+    private var foldEnds = DispatchTime(uptimeNanoseconds: 0)
     private let input = DispatchQueue(label: "mobilerig.input", qos: .userInteractive)
 
     init(sim: LSSimulator, box: Int, bitrate: Int) {
@@ -67,24 +73,25 @@ private final class Mirror {
     func run() -> Never {
         sim.start(
             on: work,
-            onSurface: { [weak self] surface in
+            onSurface: { [weak self] screen, surface in
                 guard let self else { return }
                 var made: Unmanaged<CVPixelBuffer>?
                 CVPixelBufferCreateWithIOSurface(
                     nil, unsafeBitCast(surface, to: IOSurfaceRef.self), nil, &made)
-                self.picture = made?.takeRetainedValue()
-                self.mark()
+                self.pictures[screen] = made?.takeRetainedValue()
+                self.changed(screen)
             },
-            onDamage: { [weak self] in self?.mark() })
+            onDamage: { [weak self] screen in self?.changed(screen) })
 
         // A still screen repeats: five times fast, then at 2 fps to spare the rig.
         let idle = DispatchSource.makeTimerSource(queue: work)
         idle.schedule(deadline: .now() + 0.1, repeating: 0.05)
         idle.setEventHandler { [weak self] in
             guard let self else { return }
+            self.followFold()
             let turned = Mirror.turns(for: self.sim.uiOrientation)
-            if turned != self.turns {
-                self.turns = turned
+            if turned != self.reported, .now() > self.foldEnds {
+                (self.reported, self.turns) = (turned, turned)
                 self.mark()
             } else if DispatchTime.now().uptimeNanoseconds - self.lastEncode.uptimeNanoseconds
                 > (self.repeats < 5 ? 95_000_000 : 495_000_000)
@@ -102,6 +109,23 @@ private final class Mirror {
         withExtendedLifetime(idle) { dispatchMain() }
     }
 
+    private func changed(_ screen: Int) {
+        if screen != shown { followFold() }
+        if screen == shown { mark() }
+    }
+
+    /// iOS lights the other screen when the hinge moves; nothing in the framework says which one is lit.
+    private func followFold() {
+        guard sim.screens > 1, let now = pictures[shown], isBlack(now),
+            let lit = pictures.first(where: { $0.key != shown && !isBlack($0.value) })?.key
+        else { return }
+        shown = lit
+        sim.shown = lit
+        reported = Mirror.turns(for: sim.uiOrientation)
+        turns = reported
+        mark()
+    }
+
     /// Several changes waiting together become one picture.
     private func mark(still: Bool = false) {
         if !still { repeats = 0 }
@@ -110,7 +134,7 @@ private final class Mirror {
         work.async { [weak self] in
             guard let self else { return }
             self.dirty = false
-            guard let picture = self.picture else { return }
+            guard let picture = self.pictures[self.shown] else { return }
             self.lastEncode = .now()
             autoreleasepool { self.encoder.encode(picture, quarterTurns: self.turns) }
         }
@@ -127,7 +151,7 @@ private final class Mirror {
     }
 
     // One checked command a line: `t d|m|u x y` (fractions), `k usage shift`, `h` Home, `s` app
-    // switcher, `r portrait|landscape`.
+    // switcher, `r portrait|landscape`, `f closed|half|open`.
     private func command(_ line: String) {
         let w = line.split(separator: " ")
         switch w.first {
@@ -150,9 +174,18 @@ private final class Mirror {
             usleep(120_000)
             home()
         case "r" where w.count == 2:
-            if !sim.setDeviceOrientation(w[1] == "landscape" ? 3 : 1) {
-                note("the simulator did not take the rotation")
+            let orientation = w[1] == "landscape" ? 3 : 1
+            guard sim.setDeviceOrientation(UInt32(orientation)) else { return note("the simulator did not take the rotation") }
+            // The picture turns even when the app doesn't, as in Apple's Simulator. Late enough for one
+            // that does to have turned first.
+            work.asyncAfter(deadline: .now() + 0.5) {
+                self.turns = Mirror.turns(for: orientation)
+                self.mark()
             }
+        case "f" where w.count == 2:
+            guard let degrees = ["closed": 0.0, "half": 90, "open": 180][w[1]] else { return }
+            work.async { self.foldEnds = .now() + 0.8 }
+            if !sim.setHinge(degrees) { note("the simulator did not take the fold") }
         default: return
         }
     }
@@ -172,4 +205,19 @@ private final class Mirror {
         default: return (x, y)
         }
     }
+}
+
+/// Every eighth row is enough: no text or icon is thinner. Stops at the first pixel with any colour.
+func isBlack(_ picture: CVPixelBuffer) -> Bool {
+    guard CVPixelBufferGetPixelFormatType(picture) == kCVPixelFormatType_32BGRA,
+        CVPixelBufferLockBaseAddress(picture, .readOnly) == kCVReturnSuccess
+    else { return false }
+    defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+    guard let base = CVPixelBufferGetBaseAddress(picture) else { return false }
+    let (width, row) = (CVPixelBufferGetWidth(picture), CVPixelBufferGetBytesPerRow(picture))
+    for y in stride(from: 0, to: CVPixelBufferGetHeight(picture), by: 8) {
+        let pixels = (base + y * row).assumingMemoryBound(to: UInt32.self)
+        for x in 0..<width where pixels[x] & 0x00ff_ffff != 0 { return false }
+    }
+    return true
 }
