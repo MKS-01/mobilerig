@@ -19,7 +19,10 @@ shell on that Mac**. These are the promises to break:
 - Only paired Macs connect. Every connection is mutual TLS 1.3 with pinned keys.
 - The one exception is pairing, which opens only when started at the rig, for 2 minutes, and needs
   the code typed there.
-- `mobilerigd` listens on a bridge interface (the Thunderbolt link) or loopback only, and refuses Wi-Fi and
+- Wireless is off until someone switches it on at the rig. While it is on, `mobilerigd` also listens on the rig's own private
+  Wi-Fi address, so others on that network can reach the port, but only a paired Mac's pinned certificate gets past the
+  TLS 1.3 handshake. Pairing itself is never offered there.
+- Otherwise `mobilerigd` listens on a bridge interface (the Thunderbolt link) or loopback only, and refuses Wi-Fi and
   Ethernet addresses.
 - The Mac app connects to the rig it was paired with and, if you pair one, to your phone. For an
   Android phone it runs your Mac's `adb`, which takes commands on loopback only but listens for mDNS

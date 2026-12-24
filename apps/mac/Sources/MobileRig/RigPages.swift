@@ -217,7 +217,9 @@ private struct RigHome: View {
             }
         } content: {
             if !model.isCabled {
-                PanelRow(symbol: "cable.connector", colour: .orange, title: "The Thunderbolt cable is not connected.") {}
+                PanelRow(
+                    symbol: "cable.connector", colour: model.isWireless ? .secondary : .orange, title: "The Thunderbolt cable is not connected",
+                    detail: model.isWireless ? "Your Macs use Wi-Fi until it is back" : nil) {}
                 Divider()
             }
             macs
@@ -289,6 +291,14 @@ private struct RigHome: View {
         }
         Divider()
         if model.isServerUp {
+            PanelRow(
+                symbol: "wifi", title: "Wireless",
+                detail: model.isWireless ? "Paired Macs reach this one over Wi-Fi when the cable is out" : "Off: only the cable reaches this Mac"
+            ) {
+                Toggle("Wireless", isOn: Binding(get: { model.isWireless }, set: { on in Task { await model.setWireless(on) } }))
+                    .toggleStyle(.switch).labelsHidden()
+            }
+            Divider()
             PanelRow(
                 symbol: "pause.circle", title: model.isPaused ? "Paused" : "Pause the rig",
                 detail: model.isPaused ? "Your Macs can’t boot, build or install until you resume" : "Ends devices and builds"

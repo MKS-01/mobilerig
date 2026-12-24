@@ -8,7 +8,8 @@ import VideoToolbox
 /// encoded as they come and never queued: a busy encoder skips to the newest picture.
 final class Encoder {
     private let box: Int
-    private let bitrate: Int
+    private var bitrate: Int
+    private var wantsKey = false
     private let emit: (Packet) -> Void
 
     private var session: VTCompressionSession?
@@ -39,6 +40,14 @@ final class Encoder {
         self.emit = emit
     }
 
+    /// For the pictures from here on. Called where `encode` is.
+    func tune(bitrate: Int, key: Bool) {
+        if key { wantsKey = true }
+        guard bitrate != self.bitrate else { return }
+        self.bitrate = bitrate
+        if let session { VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber) }
+    }
+
     /// `quarterTurns` clockwise, applied so the picture is upright.
     func encode(_ source: CVPixelBuffer, quarterTurns: Int) {
         let w = CVPixelBufferGetWidth(source)
@@ -60,11 +69,12 @@ final class Encoder {
         let now = CMClockGetTime(CMClockGetHostTimeClock())
         VTCompressionSessionEncodeFrame(
             session, imageBuffer: picture, presentationTimeStamp: now, duration: .invalid,
-            frameProperties: nil, infoFlagsOut: nil
+            frameProperties: wantsKey ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil, infoFlagsOut: nil
         ) { [weak self] status, _, sample in
             guard status == noErr, let sample else { return }
             self?.output(sample)
         }
+        wantsKey = false
     }
 
     /// Waits until every picture given so far has come out.

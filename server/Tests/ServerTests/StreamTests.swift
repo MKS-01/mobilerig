@@ -37,6 +37,27 @@ struct StreamTests {
         #expect(nalUnits(start + Data([1, 2]) + Data([0, 0, 1, 3])) == [Data([1, 2]), Data([3])])
     }
 
+    @Test func `a late link gets fewer bits, then skips, and one late answer changes nothing`() {
+        nonisolated(unsafe) var now = 0.0
+        let pace = Pace { now }
+        func picture(answeredAfter late: Double) {
+            pace.sent()
+            now += late
+            pace.answered()
+        }
+        for _ in 0..<40 { picture(answeredAfter: 0.01) }
+        picture(answeredAfter: 0.09)
+        picture(answeredAfter: 0.01)
+        #expect(pace.rate == Pace.most && !pace.isLate)
+        for _ in 0..<8 { picture(answeredAfter: 0.08) }
+        #expect(pace.rate < Pace.most)
+        for _ in 0..<3 { pace.sent() }
+        now += 0.2
+        #expect(pace.isLate)
+        for _ in 0..<3 { pace.answered() }
+        #expect(!pace.isLate)
+    }
+
     @Test func `messages keep to the wire's shapes and limits`() {
         let message = videoMessage(key: true, captureUs: 0x0102, data: Data([7]))
         #expect([UInt8](message) == [1, 1, 0, 0, 0, 0, 0, 0, 1, 2, 7])

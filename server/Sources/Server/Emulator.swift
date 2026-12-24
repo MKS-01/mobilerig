@@ -227,6 +227,14 @@ final class Latest<Value>: @unchecked Sendable {
         changed.unlock()
     }
 
+    /// Hands the last one out again now.
+    func again() {
+        changed.lock()
+        if newest == nil { newest = last }
+        changed.signal()
+        changed.unlock()
+    }
+
     func end() {
         changed.lock()
         ended = true
@@ -260,6 +268,7 @@ final class EmulatorScreen: @unchecked Sendable {
     private let lock = NSLock()
     private var shape: FrameShape
     private var stopped = false
+    private var tuning = (bitrate: 8_000_000, key: false)
 
     init(port: Int, token: String, box: Int, panel: FrameShape) {
         rpc = EmulatorRPC(port: port, token: token)
@@ -273,6 +282,11 @@ final class EmulatorScreen: @unchecked Sendable {
     func stop() {
         lock.withLock { stopped = true }
         pictures.end()
+    }
+
+    func tune(bitrate: Int, key: Bool) {
+        lock.withLock { tuning = (bitrate, tuning.key || key) }
+        if key { pictures.again() }
     }
 
     func start(frame: @escaping @Sendable (EncodedFrame) -> Void, failed: @escaping @Sendable (String) -> Void) {
@@ -311,6 +325,11 @@ final class EmulatorScreen: @unchecked Sendable {
                 autoreleasepool {
                     buffer = Self.fill(buffer, with: picture)
                     guard let buffer else { return }
+                    let tuning = self.lock.withLock {
+                        defer { self.tuning.key = false }
+                        return self.tuning
+                    }
+                    encoder.tune(bitrate: tuning.bitrate, key: tuning.key)
                     encoder.encode(buffer, quarterTurns: 0)
                     encoder.drain()
                 }

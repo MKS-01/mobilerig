@@ -42,6 +42,12 @@ Security. Open it on both Macs, and pick **The spare one** there and **The one I
 [setup skill](../.claude/skills/mobilerig-setup/SKILL.md) has it run what it can and tell you the
 steps that need a person.
 
+## Use it without the cable
+
+Thunderbolt is the way to work. For when it is out, open the app **on the spare Mac** and turn on **Wireless**. Your Mac learns the way the next
+time it answers over the cable. After that, with both on the same Wi-Fi, it moves to Wi-Fi when you unplug and back when you plug in; the panel's
+header says which one it uses. Live screens stutter now and then over Wi-Fi. Pairing needs the cable.
+
 ## Add and delete devices
 
 Early: tried on one Mac by itself. On a real rig only deleting a simulator has been.

@@ -60,6 +60,8 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
   of the simulators, only the iPhone 17e, iPhone Air and iPhone Duo have been tried.
 - **Make and delete devices** from either Mac: pick a model and an Android or iOS version. An Android version that is
   missing is downloaded for you. Early: making one is not tried on a real rig yet. [How](docs/GUIDE.md#add-and-delete-devices)
+- **Without the cable** (early): turn on **Wireless** on the spare Mac, and your Mac moves to Wi-Fi when you unplug and back when you
+  plug in. Off until you turn it on, and only your paired Macs get in. Screens can stutter; the cable stays the fast way. [How](docs/GUIDE.md#use-it-without-the-cable)
 - **Builds** run there too, as a separate user ([below](#builds-and-ai-agents)).
 - **It looks after itself.** The panel under its menu bar icon shows memory and what is running. Early, not tried on a
   real rig: it warns when memory gets tight and refuses a device that won't fit, idle devices shut down after
@@ -99,7 +101,7 @@ confirm. The rest installs by itself. [Every step](docs/GUIDE.md#add-a-spare-mac
 
 The app on your Mac reaches an Android phone with `adb`, an iPhone with Apple's own `devicectl` and
 CoreDevice, and a spare Mac, called **the rig**, through its
-server there. Screens come back as video, and your taps and keys go the other way.
+server there, over Thunderbolt, or Wi-Fi if you allow it. Screens come back as video, and your taps and keys go the other way.
 
 All of it is Swift: the SwiftUI app and the rig's server, `mobilerigd`, with no outside packages. The one
 exception is a small Kotlin program of our own, with the parts of Kotlin's own library it needs, that `adb` starts on an Android phone, with nothing installed there.

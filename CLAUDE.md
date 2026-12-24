@@ -17,8 +17,8 @@ on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the
 | Mac  | The Mac you work on       | The Mac app, the user's dev server (Metro etc.)                  |
 | Rig  | A spare Apple silicon Mac | `mobilerigd`, emulators, simulators, builds, and the app's panel |
 
-- Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet, or
-  tune for Wi-Fi. The app pairs over Thunderbolt only (pairing over the local network was dropped on
+- Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet. **Wireless** (branch `wireless`, the user's call 2026-12-25) is a fallback
+  for when the cable is out: off until switched on at the rig, never for pairing. The app pairs over Thunderbolt only (pairing over the local network was dropped on
   2026-12-23, and `mobilerigd --lan` and Bonjour are gone with it).
 - One rig serves two Macs by default (`--max-macs`; one constant, `DEFAULT_MAX_MACS`). Each is pinned
   under its own name (`peers/<name>.crt` on the rig). Each window picks its own device, and every paired
@@ -94,8 +94,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - **Security is a hard invariant** (model in `docs/PLAN.md` and the canvas's Security
   board). Recipes are shell commands, so controlling `mobilerigd` means a shell on the rig.
   Never weaken any of these, even temporarily or behind a debug flag:
-  - `mobilerigd` binds to the bridge interface only (and loopback), never Wi-Fi, Ethernet or
-    `0.0.0.0`.
+  - `mobilerigd` binds to the bridge interface only (and loopback), never Ethernet or `0.0.0.0`. The one exception: while
+    Wireless is switched on at the rig, one private IPv4 address of its Wi-Fi card, under the same pinned TLS.
   - Every connection is mutual TLS 1.3 with keys pinned at pairing. No unauthenticated
     endpoint exists, health checks included. The one exception is the pairing listener below.
   - Pairing opens only at the rig (the app's pairing listener, its own port, never `mobilerigd`), for 2

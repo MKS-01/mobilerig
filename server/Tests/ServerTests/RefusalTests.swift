@@ -44,12 +44,34 @@ struct RefusalTests {
         #expect(throws: BindError.self) { try TestRig { options, _ in options.bind = ["127.0.0.1", "203.0.113.9"] } }
     }
 
+    @Test func `wireless is off until switched on, takes only a private Wi-Fi address, and refuses an unpaired Mac`() throws {
+        let made = [("en0", "fe80::1"), ("en0", "203.0.113.9"), ("en5", "192.168.1.7"), ("en0", "192.168.1.8")].map { (interface: $0.0, address: $0.1) }
+        #expect(wirelessAddress(in: made, wifi: ["en0"]) == "192.168.1.8")
+        #expect(wirelessAddress(in: made, wifi: []) == nil)
+
+        nonisolated(unsafe) var isOn = false
+        let rig = try TestRig { options, _ in
+            options.wireless = { isOn }
+            options.wirelessAddress = { "127.0.0.1" }
+        }
+        rig.daemon.followWireless()
+        #expect(rig.daemon.wirelessPort == nil)
+        isOn = true
+        rig.daemon.followWireless()
+        let port = try #require(rig.daemon.wirelessPort)
+        #expect(exchange(port: port, as: macIdentity, hello)?.contains("\"rig-alpha\"") == true)
+        #expect(exchange(port: port, as: strangerIdentity, hello) == nil)
+        isOn = false
+        rig.daemon.followWireless()
+        #expect(rig.daemon.wirelessPort == nil && exchange(port: port, as: macIdentity, hello) == nil)
+    }
+
     @Test func `a message that is unknown, padded, out of range or too long is refused`() {
         func refused(_ text: String) -> Bool { (try? ControlMessage.parse(Data(text.utf8))) == nil }
         for text in [
             "nonsense", "[]", #"{"type":"reboot"}"#, #"{"type":"ping","id":1,"x":1}"#, #"{"type":"ping","id":-1}"#,
             #"{"type":"ping","id":true}"#, #"{"type":"touch","id":0,"x":1.1,"y":0,"down":true}"#,
-            #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
+            #"{"type":"seen","id":1}"#, #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
             #"{"type":"key","key":"\n"}"#, #"{"type":"app","action":"format","package":"a.b"}"#,
             #"{"type":"app","action":"stop","package":"a.b;reboot"}"#, #"{"type":"select","avd":"../x"}"#,
             #"{"type":"ping","id":1,"pad":"\#(String(repeating: "x", count: 70_000))"}"#,

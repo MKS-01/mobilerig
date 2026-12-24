@@ -74,6 +74,8 @@ struct Hello: Encodable {
     let daemon = "mobilerigd"
     let version: String
     let rig: String
+    /// Where the rig can also be reached over Wi-Fi, while that is on.
+    var wireless: String?
 }
 
 public enum Posture: String, Encodable, Sendable { case closed, half, open }
@@ -338,6 +340,8 @@ func json(_ value: some Encodable) -> Data {
 /// Messages on `/v1/stream`, rig -> Mac.
 enum Outgoing {
     static func pong(_ id: Int) -> String { text(["type": "pong", "id": id]) }
+    /// Asks a Mac on Wi-Fi to answer each picture with `seen`.
+    static let pace = text(["type": "pace"])
     static func device(_ avd: String?) -> String { text(["type": "device", "avd": avd ?? NSNull()]) }
     static func notice(error: Bool, _ words: String) -> String {
         text(["type": "notice", "level": error ? "error" : "info", "text": words.cut(to: 500)])
@@ -389,6 +393,8 @@ enum ControlMessage: Equatable {
     case openUrl(String)
     case app(action: String, package: String)
     case select(String?)
+    /// A picture has arrived. Sent only after `pace`.
+    case seen
     /// Real, but only ever rig -> Mac.
     case rigOnly(String)
 
@@ -461,7 +467,10 @@ enum ControlMessage: Equatable {
             try only(["avd"])
             if object["avd"] is NSNull { return .select(nil) }
             return .select(try string("avd", Name.isDevice))
-        case "log", "notice", "device", "drive":
+        case "seen":
+            try only([])
+            return .seen
+        case "log", "notice", "device", "drive", "pace":
             return .rigOnly(type)
         default:
             throw .malformed

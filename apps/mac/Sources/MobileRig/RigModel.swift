@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import MobileRigSetup
 import MobileRigStream
+import Network
 import Observation
 
 /// The rig and its devices, as the panel and the windows show them.
@@ -62,7 +63,14 @@ final class RigModel {
     /// No Mac is at the other end of the Thunderbolt cable, so the rig itself may be fine.
     private(set) var isUnplugged = false
     /// Why something asked of the rig came to nothing.
-    var noAnswer: String { isUnplugged ? "The Thunderbolt cable is unplugged." : "\(title) is not answering." }
+    var noAnswer: String {
+        guard isUnplugged else { return "\(title) is not answering." }
+        return wireless == nil ? "The Thunderbolt cable is unplugged." : "The cable is unplugged, and \(title) does not answer over Wi-Fi."
+    }
+    /// The rig's name on Wi-Fi. It says so over the cable, once wireless is on there.
+    private(set) var wireless = UserDefaults.standard.string(forKey: "wireless.\(savedName)").flatMap { RigLink.isWirelessName($0) ? $0 : nil }
+    /// The rig is reached over Wi-Fi now.
+    var isOnWiFi: Bool { isAnswering == true && reach?.isThunderbolt == false }
     /// A build that went on when the rig was last heard. It needs no Mac connected.
     var buildLeftRunning: RigBuilds.Build? { isAnswering == false ? builds.first(where: \.isGoing) : nil }
     /// The problem is the rig's version, which setting up again would not mend.
@@ -114,6 +122,9 @@ final class RigModel {
     @ObservationIgnored var screens: [String: DeviceModel] = [:]
 
     @ObservationIgnored private var link: RigLink?
+    @ObservationIgnored private var usesWiFi = false
+    /// Says when the cable comes or goes, sooner than the next look.
+    @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var watchers = 0
     /// How to close each open device window.
     @ObservationIgnored private var close: [String: () -> Void] = [:]
@@ -126,6 +137,8 @@ final class RigModel {
         guard Role.saved != .rig else { return }
         poll()
         agent.start(with: self)
+        network.pathUpdateHandler = { [weak self] _ in Task { @MainActor in self?.poll() } }
+        network.start(queue: .global(qos: .utility))
     }
 
     /// After pairing: the rig this Mac now belongs to.
@@ -133,6 +146,9 @@ final class RigModel {
         UserDefaults.standard.set(rig, forKey: "rig")
         (name, link, problem, isAnswering, hasRig) = (rig, nil, nil, nil, true)
         needsUpdate = false
+        remember(wireless: nil)
+        (usesWiFi, isUnplugged) = (false, false)
+        Shell.reachRig(at: nil)
         (computer, hasAskedName) = (UserDefaults.standard.string(forKey: "computer.\(rig)"), false)
         poll()
     }
@@ -158,10 +174,35 @@ final class RigModel {
 
     func paired() async throws -> RigLink {
         if let link { return link }
-        let link = try await RigLink.paired(with: name)
+        let link = try await RigLink.paired(with: name, wireless: usesWiFi ? wireless : nil)
         self.link = link
         callsign = link.callsign
         return link
+    }
+
+    /// For a stream, which moves over when the link does.
+    var linkNow: RigLink? { link }
+
+    private func remember(wireless host: String?) {
+        guard wireless != host else { return }
+        wireless = host
+        UserDefaults.standard.set(host, forKey: "wireless.\(name)")
+    }
+
+    /// The rig by the cable, or by Wi-Fi while the cable is out. The cable always comes first.
+    private func reachRig() async throws -> (RigLink, RigReach) {
+        if wireless != nil {
+            let wantsWiFi = await !Bridge.state().isConnected
+            try Task.checkCancellation()
+            if wantsWiFi != usesWiFi { switchLink(toWiFi: wantsWiFi) }
+        }
+        let link = try await paired()
+        return (link, try await link.reach())
+    }
+
+    private func switchLink(toWiFi: Bool) {
+        (usesWiFi, link) = (toWiFi, nil)
+        Shell.reachRig(at: toWiFi ? wireless : nil)
     }
 
     /// Often while someone is looking, seldom otherwise: listing devices is real work for the rig.
@@ -187,9 +228,8 @@ final class RigModel {
 
     func refresh() async {
         do {
-            let link = try await paired()
             // First, so another version is said as such and not as a reply that can't be read.
-            let reach = try await link.reach()
+            let (link, reach) = try await reachRig()
             (problem, needsUpdate) = (nil, false)
             async let activity = try? link.activity()
             let list = try await link.devices(), devices = list.devices
@@ -199,6 +239,7 @@ final class RigModel {
             additions = list.additions
             self.activity = now
             self.reach = reach
+            remember(wireless: reach.wireless)
             (isAnswering, isUnplugged) = (true, false)
             // Also how one ended that ran on while the rig was away.
             if builds.contains(where: \.isGoing) { await loadProjects() }
@@ -547,7 +588,7 @@ final class RigModel {
 
     /// "Thunderbolt · 2 ms", once the rig has answered.
     var linkText: String? {
-        reach.map { "\($0.isThunderbolt ? "Thunderbolt" : "Network") · \(max(1, Int($0.ms.rounded()))) ms" }
+        reach.map { "\($0.isThunderbolt ? "Thunderbolt" : "Wi-Fi") · \(max(1, Int($0.ms.rounded()))) ms" }
     }
 
     func dismissMessage() { message = nil }

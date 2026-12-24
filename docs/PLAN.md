@@ -101,7 +101,7 @@ Dates say when. "The user" marks their own call.
 
 ### The link
 - **Thunderbolt 4 or newer only** (the user, 2026-12-19), at fixed addresses, `10.0.0.1` for the rig: automatic ones change on restart and can land on different subnets.
-  The local network was tried and removed (2026-12-23): too slow and laggy.
+  Wi-Fi only takes over while the cable is out, once switched on at the rig (2026-12-25, under Wireless).
 - **Video is H.264** over a WebSocket. Nothing is queued: a late viewer drops to the next key frame.
 - **One session and one encoder per device**, however many windows show it. No part of one device's video path is shared with another's.
 - **A simulator's screen runs in a child process**, so a change in Apple's private frameworks ends one stream and not the server.
@@ -180,6 +180,10 @@ The rules are in the `mobilerig-design-system` skill. Behind them, all the user'
 - **A device's window is only the device**, with the real body read from Xcode or the Android SDK at run time: that art is not ours to ship.
 - **iOS debug builds** (the user, 2026-12-25): an `[ios]` table beside `[android]`, with the same four keys, run by `xcodebuild` as `_mobilerig`. Simulators only, so nothing
   is signed. The `.app` is kept zipped, and an install checks it as it checks an uploaded one. Not for a real iPhone: that needs signing.
+- **Wireless is back, as a fallback** (the user, 2026-12-25; it was removed 2026-12-23 as too slow and laggy, on the old one-thread server). The cable
+  always comes first; Wi-Fi takes over when it is out, and is off until switched on at the rig. Measured between the two Macs, round trip: a tap 61 ms
+  on an idle link, 5 ms with a word every 50 ms; video-sized traffic 10 ms, but 77 ms at 95%. The stalls come from Wi-Fi itself. Datagrams were no quicker at
+  95% and lost 1 picture in 10, so no QUIC: the pinned connection stays, and the rig follows the Mac's answers as a phone does.
 - **A device window resizes from grips of our own** around the body (the user, 2026-12-25: "resize is hardly possible"). The window's edge is see-through, and macOS
   sends clicks there to the window behind. More > Size has Bigger, Smaller and Fit Screen too.
 - **A build clears half-installed SDK packages first** (2026-12-25). A stopped NDK download left a folder Gradle took for an installed NDK, so every later build failed.
@@ -200,7 +204,7 @@ Don't propose one of these again unless the user asks.
 - `apksim`: the same idea from someone else, and we don't build on similar tools.
 
 **The link and security**
-- Pairing or driving over the local network, Ethernet, a relay over Apple's peer-to-peer Wi-Fi (the same delay spikes), a protocol of our own on Thunderbolt. WebRTC only if Wi-Fi comes back.
+- Pairing over the local network, Ethernet, QUIC or datagrams for the picture (measured 2026-12-25: no quicker, and lossy), a relay over Apple's peer-to-peer Wi-Fi (the same delay spikes), a protocol of our own on Thunderbolt. WebRTC only if Wi-Fi comes back.
 - SPAKE2 (no well-tested library when chosen), a bearer token, listening on `0.0.0.0`, a second way to swap certificates.
 
 **Devices**

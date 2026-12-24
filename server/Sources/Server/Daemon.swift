@@ -41,6 +41,8 @@ func localAddresses() -> [(interface: String, address: String)] {
 
 public struct BindError: LocalizedError {
     let why: String
+    /// The address may still come: Thunderbolt has none while the cable is out.
+    var isMissing = false
     public var errorDescription: String? { why }
 }
 
@@ -55,7 +57,7 @@ func checkBind(_ bind: String, addresses: [(interface: String, address: String)]
         throw BindError(why: "bind must be an IP address")
     }
     guard let owner = addresses.first(where: { $0.address == bind })?.interface else {
-        throw BindError(why: "the bind address is not an address of this Mac")
+        throw BindError(why: "the bind address is not an address of this Mac", isMissing: true)
     }
     guard owner == "lo0" || owner.hasPrefix("bridge") else { throw BindError(why: "the bind address is on \(owner), not Thunderbolt") }
 }
@@ -73,6 +75,8 @@ public struct DaemonOptions {
     /// Concrete Thunderbolt or loopback addresses to listen on; never a wildcard.
     public var bind: [String]
     public var port: Int
+    /// Starts without an address that is not there yet, and listens once it is.
+    public var waitsForCable = false
     public var trust: Trust
     /// Names of the pinned peers, by index: also the names a Mac may sign its requests with.
     public var peerNames: [String]
@@ -89,6 +93,10 @@ public struct DaemonOptions {
     public var now: () -> Date = { Date() }
     /// Set at the rig: while true nothing runs and nothing new is taken.
     public var paused: () -> Bool = { false }
+    /// Set at the rig: while true it also listens on its Wi-Fi address.
+    public var wireless: () -> Bool = { false }
+    public var wirelessAddress: () -> String? = { nil }
+    public var wirelessName: () -> String? = { nil }
     /// Where the rig's own screen reads who is connected and whether a build runs.
     public var stateFile: String?
     /// Where the paired Macs' own names are kept, for the two Macs' screens.
@@ -121,16 +129,20 @@ final class Viewer: @unchecked Sendable {
     /// The device asked for last, so a slow open does not undo a later choice.
     var wanted: String?
 
-    init(_ sink: any FrameSink, by: String?) { (self.sink, self.by) = (sink, by) }
+    /// Only over Wi-Fi.
+    let pace: Pace?
+
+    init(_ sink: any FrameSink, by: String?, pace: Pace? = nil) { (self.sink, self.by, self.pace) = (sink, by, pace) }
 
     /// Sends one frame, or drops it. Returns whether it was sent.
     @discardableResult
     func sendFrame(key: Bool, _ bytes: Data) -> Bool {
         if needKey && !key { return false }
-        if sink.waiting > maxUnsentBytes {
+        if sink.waiting > maxUnsentBytes || pace?.isLate == true {
             needKey = true
             return false
         }
+        pace?.sent()
         sink.send(binary: bytes)
         needKey = false
         return true
@@ -150,6 +162,8 @@ final class Feed: @unchecked Sendable {
     /// Bytes and time of the frames of the last 2 s, for the Activity page's stream column.
     private var sent: [(at: Date, bytes: Int)] = []
     private var open = true
+    private var askedRate = Pace.most
+    private var askedKey = Date.distantPast
 
     init(avd: String, session: DeviceSession) { (self.avd, self.session) = (avd, session) }
 
@@ -172,7 +186,26 @@ final class Feed: @unchecked Sendable {
             while let first = sent.first, now.timeIntervalSince(first.at) > windowSeconds { sent.removeFirst() }
             if frame.key { gop = [bytes] } else if !gop.isEmpty { gop.append(bytes) }
             for viewer in viewers { viewer.sendFrame(key: frame.key, bytes) }
+            steer()
         }
+    }
+
+    /// A Mac on Wi-Fi has a picture: the next ones follow what its link takes.
+    func answered(_ viewer: Viewer) {
+        viewer.pace?.answered()
+        lock.withLock { steer() }
+    }
+
+    /// With the lock held. The picture is made smaller only when every viewer is on Wi-Fi: one on the cable keeps its own.
+    private func steer() {
+        guard open, let tune = session.tune, viewers.contains(where: { $0.pace != nil }) || askedRate != Pace.most else { return }
+        let paces = viewers.compactMap(\.pace)
+        let rate = paces.count == viewers.count ? paces.map(\.rate).min() ?? Pace.most : Pace.most
+        let key = viewers.contains { $0.needKey && $0.pace?.isLate == false } && Date().timeIntervalSince(askedKey) > 0.3
+        guard key || rate != askedRate else { return }
+        if key { askedKey = Date() }
+        askedRate = rate
+        tune(rate, key)
     }
 
     /// Say so on the page too: a stream that just goes quiet looks like a hang.
@@ -210,7 +243,10 @@ final class Feed: @unchecked Sendable {
             viewer.needKey = true
             viewers.append(viewer)
             viewer.sink.send(text: Outgoing.device(avd))
-            for (i, bytes) in gop.enumerated() { viewer.sendFrame(key: i == 0, bytes) }
+            // Over Wi-Fi a new key frame is quicker than everything since the last one.
+            if viewer.pace != nil, session.tune != nil { steer() } else {
+                for (i, bytes) in gop.enumerated() { viewer.sendFrame(key: i == 0, bytes) }
+            }
             for text in logBatches(history) { viewer.sink.send(text: text) }
         }
     }
@@ -269,6 +305,10 @@ public final class Daemon: @unchecked Sendable {
     private let lock = NSRecursiveLock()
     private let started = Date()
     private var listeners: [Listener] = []
+    /// Addresses that were not there at the start. Only their timer's queue uses it after that.
+    private var missing: [String] = []
+    /// The Wi-Fi listener, while it is on.
+    private var radio: (host: String, listener: Listener)?
     private var timers: [DispatchSourceTimer] = []
     private var viewers: [ObjectIdentifier: Viewer] = [:]
     private var feeds: [String: Feed] = [:]
@@ -293,7 +333,8 @@ public final class Daemon: @unchecked Sendable {
     private var lastState: State?
 
     private var pausedText: String { "\(o.rig) is paused. Resume it on the rig." }
-    public var ports: [Int] { listeners.map(\.port) }
+    public var ports: [Int] { lock.withLock { listeners }.map(\.port) }
+    var wirelessPort: Int? { lock.withLock { radio?.listener.port } }
 
     public init(_ options: DaemonOptions) throws {
         o = options
@@ -302,7 +343,9 @@ public final class Daemon: @unchecked Sendable {
         guard (1...maxListeners).contains(binds.count) else {
             throw BindError(why: "between 1 and \(maxListeners) bind addresses, got \(binds.count)")
         }
-        for bind in binds { try checkBind(bind) }
+        for bind in binds {
+            do { try checkBind(bind) } catch let error as BindError where error.isMissing && o.waitsForCable { missing.append(bind) }
+        }
         guard o.trust.peers.count <= o.maxMacs else {
             throw BindError(
                 why: "\(o.trust.peers.count) Macs are pinned but this rig serves \(o.maxMacs); raise it with --max-macs or unpin one")
@@ -313,7 +356,7 @@ public final class Daemon: @unchecked Sendable {
             for (peer, name) in names where o.peerNames.contains(peer) { macNames[peer] = String(name.prefix(64)) }
         }
         do {
-            for bind in binds {
+            for bind in binds where !missing.contains(bind) {
                 listeners.append(
                     try Listener(host: bind, port: o.port, trust: o.trust) { [weak self] connection in self?.serve(connection) })
             }
@@ -326,6 +369,8 @@ public final class Daemon: @unchecked Sendable {
         every(0.1) { $0.flush() }
         every(30) { $0.sweep() }
         every(2) { $0.settle() }
+        every(2) { $0.followWireless() }
+        if !missing.isEmpty { every(2) { $0.followCable() } }
         noteState()
     }
 
@@ -341,8 +386,35 @@ public final class Daemon: @unchecked Sendable {
 
     public func stop() {
         for timer in timers { timer.cancel() }
-        for listener in listeners { listener.stop() }
+        for listener in lock.withLock({ listeners }) { listener.stop() }
+        lock.withLock { radio }?.listener.stop()
         for feed in lock.withLock({ Array(feeds.values) }) { close(feed) }
+    }
+
+    /// The same check as at the start: an address that turns up on anything but Thunderbolt is not used.
+    private func followCable() {
+        for bind in missing where (try? checkBind(bind)) != nil {
+            guard let listener = try? Listener(host: bind, port: o.port, trust: o.trust, serve: { [weak self] in self?.serve($0) }) else { continue }
+            lock.withLock { listeners.append(listener) }
+            missing.removeAll { $0 == bind }
+        }
+    }
+
+    /// On, off, or on another address since the last look. Only this timer's queue calls it.
+    func followWireless() {
+        let host = o.wireless() ? o.wirelessAddress() : nil
+        let now = lock.withLock { radio }
+        guard host != now?.host || now?.listener.isBroken == true else { return }
+        lock.withLock { radio = nil }
+        now?.listener.stop()
+        guard let host else { return }
+        do {
+            let listener = try Listener(host: host, port: o.port, trust: o.trust, isWireless: true) { [weak self] in self?.serve($0) }
+            lock.withLock { radio = (host, listener) }
+        } catch {
+            // Tried again in 2 seconds. The address stays out of the log.
+            FileHandle.standardError.write(Data("mobilerigd: could not listen on Wi-Fi\n".utf8))
+        }
     }
 
     private func flush() {
@@ -501,8 +573,9 @@ public final class Daemon: @unchecked Sendable {
 
     // MARK: The stream
 
-    func join(_ sink: any FrameSink, by: String?) -> Viewer {
-        let viewer = Viewer(sink, by: by)
+    func join(_ sink: any FrameSink, by: String?, isWireless: Bool = false) -> Viewer {
+        let viewer = Viewer(sink, by: by, pace: isWireless ? Pace() : nil)
+        if isWireless { sink.send(text: Outgoing.pace) }
         var reopen: String?
         lock.withLock {
             viewers[ObjectIdentifier(viewer)] = viewer
@@ -541,6 +614,7 @@ public final class Daemon: @unchecked Sendable {
         switch message {
         case .ping(let id): viewer.sink.send(text: Outgoing.pong(id))
         case .select(let avd): select(viewer, avd)
+        case .seen: if let feed { feed.answered(viewer) } else { viewer.pace?.answered() }
         case .touch(let id, let x, let y, let down):
             used(feed?.avd)
             feed?.session.touch(id, x, y, down)
@@ -737,7 +811,7 @@ public final class Daemon: @unchecked Sendable {
                     .send(on: connection, keep: false)
                 return false
             }
-            let viewer = join(socket, by: by)
+            let viewer = join(socket, by: by, isWireless: connection.isWireless)
             socket.read(limit: Limits.controlMessageBytes) { data, isText in receive(data, from: viewer, isText: isText) }
             leave(viewer)
             return false
@@ -822,7 +896,7 @@ public final class Daemon: @unchecked Sendable {
         guard path.first == "v1", path.count >= 2 else { return .notFound }
         switch (request.method, path[1], path.count) {
         case ("GET", "hello", 2):
-            return .json(Hello(version: o.version, rig: o.rig))
+            return .json(Hello(version: o.version, rig: o.rig, wireless: lock.withLock { radio } != nil ? o.wirelessName() : nil))
         case ("GET", "rig", 2):
             noteName(request, by)
             hear(by)

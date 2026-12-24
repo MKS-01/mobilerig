@@ -45,6 +45,8 @@ final class RigFirstRun {
     var server: RigSetup.ServerState?
     var isPaused = false
     private(set) var isPausing = false
+    /// The server also listens on this Mac's Wi-Fi.
+    var isWireless = false
     private(set) var isKilling = false
     var killProblem: String?
     /// Nil before it has been looked at.
@@ -104,7 +106,15 @@ final class RigFirstRun {
             idleMinutes = await RigSetup.idleMinutes()
             server = await RigSetup.serverState()
             isPaused = await RigSetup.isPaused()
+            isWireless = await RigSetup.isWireless()
         }
+    }
+
+    func setWireless(_ on: Bool) async {
+        isWireless = on
+        killProblem = nil
+        do { try await RigSetup.setWireless(on) } catch { killProblem = error.localizedDescription }
+        isWireless = await RigSetup.isWireless()
     }
 
     func setPaused(_ paused: Bool) async {

@@ -151,7 +151,7 @@ private final class Mirror {
     }
 
     // One checked command a line: `t d|m|u x y` (fractions), `k usage shift`, `h` Home, `s` app
-    // switcher, `r portrait|landscape`, `f closed|half|open`.
+    // switcher, `r portrait|landscape`, `f closed|half|open`, `q bitrate key`.
     private func command(_ line: String) {
         let w = line.split(separator: " ")
         switch w.first {
@@ -185,6 +185,13 @@ private final class Mirror {
                     self.turns = (Mirror.turns(for: orientation) + (self.shown > 0 ? 1 : 0)) % 4
                     self.mark()
                 }
+            }
+        case "q" where w.count == 3:
+            guard let bitrate = Int(w[1]), (Pace.least...Pace.most).contains(bitrate) else { return }
+            let key = w[2] == "1"
+            work.async {
+                self.encoder.tune(bitrate: bitrate, key: key)
+                if key { self.mark(still: true) }
             }
         case "f" where w.count == 2:
             guard let degrees = ["closed": 0.0, "half": 90, "open": 180][w[1]] else { return }

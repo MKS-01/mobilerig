@@ -83,7 +83,11 @@ public actor StreamEngine: DeviceStream {
     public nonisolated let logs: AsyncStream<LogEvent>
     private let logsTo: AsyncStream<LogEvent>.Continuation
 
-    private let link: RigLink
+    private var link: RigLink
+    /// The way to the rig now: the cable may have come or gone since the last connection.
+    private let current: @Sendable () async -> RigLink?
+    /// On Wi-Fi each picture is answered, and a word every 50 ms keeps both radios awake.
+    private var isPaced = false
     /// The one device this window shows.
     private let avd: String
     private let renderer: AVSampleBufferVideoRenderer
@@ -127,8 +131,8 @@ public actor StreamEngine: DeviceStream {
     private var decodeTotal = Duration.zero
     private var countedFrom = ContinuousClock.now
 
-    public init(link: RigLink, avd: String, renderer: AVSampleBufferVideoRenderer) {
-        self.link = link
+    public init(link: RigLink, avd: String, renderer: AVSampleBufferVideoRenderer, current: @escaping @Sendable () async -> RigLink?) {
+        (self.link, self.current) = (link, current)
         self.avd = avd
         self.renderer = renderer
         (snapshots, publishTo) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -140,6 +144,7 @@ public actor StreamEngine: DeviceStream {
         let ticker = Task {
             while !Task.isCancelled {
                 tick()
+                await followLink()
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
@@ -174,12 +179,22 @@ public actor StreamEngine: DeviceStream {
 
     // MARK: Connection
 
+    /// Moves to the other link as soon as there is one.
+    private func followLink() async {
+        guard let now = await current(), !now.isSame(as: link) else { return }
+        link = now
+        guard let socket, !resyncing else { return }
+        resyncing = true
+        socket.cancel(with: .normalClosure, reason: nil)
+    }
+
     private func connection() async {
         let socket = link.streamSocket()
         self.socket = socket
         selectingSince = nil
         joined = false
         isOurs = false
+        isPaced = false
         dropDecoder()
         starvedSince = nil
         waitingSince = nil
@@ -191,7 +206,7 @@ public actor StreamEngine: DeviceStream {
         ping()
         let pinger = Task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: isPaced ? .milliseconds(50) : .seconds(1))
                 ping()
             }
         }
@@ -233,7 +248,7 @@ public actor StreamEngine: DeviceStream {
         guard !Task.isCancelled else { return }
         // A pulled cable closes nothing for minutes: silence is what says the rig is gone.
         if clock.now - lastHeard > Self.silence { snapshot.status = .lost(reason: nil) }
-        if pings.count > 30 { pings = [:] }
+        if pings.count > 100 { pings = [:] }
         pings[nextPing] = clock.now
         write(.ping(id: nextPing))
         nextPing += 1
@@ -248,6 +263,8 @@ public actor StreamEngine: DeviceStream {
         case .lost: snapshot.status = joined && snapshot.pictureSize != .zero ? .streaming : .waiting
         case .waiting, .streaming: break
         }
+        // Every one, also those not shown: the rig counts them.
+        if isPaced, case .data = message { write(.seen) }
         switch message {
         case .data(let data): if isOurs, let frame = VideoFrame(message: data) { show(frame) }
         case .string(let text) where text.hasPrefix(LogEvent.start): if isOurs { logsTo.yield(.batch(text)) }
@@ -259,7 +276,9 @@ public actor StreamEngine: DeviceStream {
     private func obey(_ message: RigMessage) {
         switch message {
         case .pong(let id):
-            if let sent = pings.removeValue(forKey: id) { snapshot.roundTripMs = (clock.now - sent).milliseconds }
+            // Twenty a second on Wi-Fi is more than a title needs.
+            if let sent = pings.removeValue(forKey: id), !isPaced || id % 20 == 0 { snapshot.roundTripMs = (clock.now - sent).milliseconds }
+        case .pace: isPaced = true
         case .drive(let allowed):
             snapshot.mayDrive = allowed
         case .notice(let isError, let text):

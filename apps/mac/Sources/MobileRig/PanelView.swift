@@ -144,6 +144,9 @@ private struct HomePage: View {
         if let problem = rig.problem {
             PanelSign(title: rig.needsUpdate ? "Update needed" : "Can’t connect", line: problem, symbol: "exclamationmark.triangle")
             if !rig.needsUpdate { Button("Set up…") { panel.page = .setup }.buttonBorderShape(.capsule).frame(maxWidth: .infinity) }
+        } else if rig.isUnplugged, rig.wireless != nil {
+            PanelSign(title: "No cable and no Wi-Fi", line: "Connect the Thunderbolt cable, or put both Macs on the same Wi-Fi. This page comes back by itself.", symbol: "wifi.slash", colour: .secondary)
+            leftRunning
         } else if rig.isUnplugged {
             PanelSign(title: "The cable is unplugged", line: "Connect the Thunderbolt cable to the spare Mac. This page comes back by itself.", symbol: "cable.connector", colour: .secondary)
             leftRunning

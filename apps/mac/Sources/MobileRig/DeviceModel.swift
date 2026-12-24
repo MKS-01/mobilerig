@@ -44,7 +44,7 @@ final class DeviceModel {
         } else {
             // The rig model says why when this Mac isn't paired.
             guard let link = try? await rig.paired() else { return }
-            engine = StreamEngine(link: link, avd: avd, renderer: renderer)
+            engine = StreamEngine(link: link, avd: avd, renderer: renderer) { [weak rig] in await rig?.linkNow }
         }
         self.engine = engine
         rig.screens[avd] = self

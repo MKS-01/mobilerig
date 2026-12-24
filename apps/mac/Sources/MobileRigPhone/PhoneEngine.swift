@@ -159,7 +159,7 @@ public actor PhoneEngine: DeviceStream {
             }
         case .rotate(let to):
             Task { await rotate(to) }
-        case .ping, .posture, .select:
+        case .ping, .posture, .select, .seen:
             break
         }
     }

@@ -15,31 +15,39 @@ final class Listener: @unchecked Sendable {
     private var open: [ObjectIdentifier: Connection] = [:]
     private var arriving: [Connection] = []
     var port: Int { Int(listener.port?.rawValue ?? 0) }
+    /// It stopped by itself: the address went, for one. Guarded by `lock`.
+    private var broken = false
+    var isBroken: Bool { lock.withLock { broken } }
 
     /// Listens on `host` and nowhere else; throws when that address can't be had.
-    init(host: String, port: Int, trust: Trust, serve: @escaping @Sendable (Connection) -> Void) throws {
+    init(host: String, port: Int, trust: Trust, isWireless: Bool = false, serve: @escaping @Sendable (Connection) -> Void) throws {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         let parameters = NWParameters(tls: trust.options(), tcp: tcp)
         parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(integerLiteral: UInt16(port)))
         parameters.allowLocalEndpointReuse = true
+        // Wi-Fi sends marked traffic ahead of the rest.
+        if isWireless { parameters.serviceClass = .interactiveVideo }
         listener = try NWListener(using: parameters)
 
         let ready = DispatchSemaphore(value: 0)
         let failed = NSLock()
         var error: NWError?
-        listener.stateUpdateHandler = { state in
+        listener.stateUpdateHandler = { [weak self] state in
             switch state {
-            case .ready: ready.signal()
+            case .ready:
+                self?.lock.withLock { self?.broken = false }
+                ready.signal()
             case .failed(let why), .waiting(let why):
                 failed.withLock { error = why }
+                self?.lock.withLock { self?.broken = true }
                 ready.signal()
             default: break
             }
         }
         listener.newConnectionHandler = { [weak self] incoming in
             guard let self else { return incoming.cancel() }
-            let connection = Connection(incoming)
+            let connection = Connection(incoming, isWireless: isWireless)
             let oldest = self.lock.withLock {
                 self.arriving.append(connection)
                 return self.arriving.count > Self.mostArriving ? self.arriving.removeFirst() : nil
@@ -90,7 +98,9 @@ final class Connection: @unchecked Sendable {
     /// A lagging viewer gets no new frames long before this. Past it, the peer is not reading at all.
     private static let mostUnsent = 16 * 1024 * 1024
 
-    init(_ nw: NWConnection) { self.nw = nw }
+    let isWireless: Bool
+
+    init(_ nw: NWConnection, isWireless: Bool = false) { (self.nw, self.isWireless) = (nw, isWireless) }
 
     var isClosed: Bool { lock.withLock { closed } }
 

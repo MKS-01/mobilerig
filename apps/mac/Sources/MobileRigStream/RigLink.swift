@@ -41,7 +41,8 @@ public struct RigLink: Sendable {
 
     /// Reads what pairing left on this Mac: the identity, the rig's certificate and its address.
     @concurrent
-    public static func paired(with rig: String) async throws -> RigLink {
+    /// `host`: the rig's name on Wi-Fi, in place of its address on the cable.
+    public static func paired(with rig: String, wireless host: String? = nil) async throws -> RigLink {
         // The name goes into a path and onto a command line.
         guard rig.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._\-]{0,63}/) != nil else { throw Problem.badName(rig) }
         let home = URL.homeDirectory.appending(path: ".mobilerig")
@@ -53,7 +54,7 @@ public struct RigLink: Sendable {
             throw Problem.badIdentity
         }
         return try RigLink(
-            rig: rig, host: address(of: rig), port: port,
+            rig: rig, host: host ?? address(of: rig), port: port,
             callsign: read("callsign")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
             key: key, certificate: certificate, pinned: pinned
         )
@@ -81,6 +82,12 @@ public struct RigLink: Sendable {
         tls = PinnedTLS(identity: identity, rig: theirs)
         session = URLSession(configuration: config, delegate: tls, delegateQueue: nil)
     }
+
+    /// The rig says this name itself, over the pinned link. It also goes onto ssh's command line.
+    public static func isWirelessName(_ host: String) -> Bool { host.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9\-]{0,62}\.local/) != nil }
+
+    /// The same way to the rig, not only the same rig.
+    func isSame(as other: RigLink) -> Bool { host == other.host && session === other.session }
 
     func streamSocket() -> URLSessionWebSocketTask {
         var request = request("wss", "/v1/stream")
@@ -177,11 +184,12 @@ public struct RigLink: Sendable {
         struct Hello: Decodable {
             let `protocol`: Int
             let version: String
+            let wireless: String?
         }
         let asked = ContinuousClock.now
         let hello = try await answer(to: request("https", "/v1/hello"), as: Hello.self)
         try Self.check(version: hello.protocol, of: rig)
-        return RigReach(isThunderbolt: tls.isOnBridge, ms: (ContinuousClock.now - asked) / .milliseconds(1), server: hello.version)
+        return RigReach(isThunderbolt: tls.isOnBridge, wireless: hello.wireless.flatMap { Self.isWirelessName($0) ? $0 : nil }, ms: (ContinuousClock.now - asked) / .milliseconds(1), server: hello.version)
     }
 
     /// `confirmed` answers the rig's question when it is past its comfortable number of devices. `whole` boots

@@ -89,11 +89,18 @@ public enum Shell {
 
     /// A line of shell on the rig, over the SSH link that pairing set up. Never asks for anything.
     public static func ssh(_ rig: String, _ line: String, input: String? = nil) async throws -> Result {
-        try await run("/usr/bin/ssh", ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"] + alive + [rig, "\(path) \(line)"], input: input)
+        try await run("/usr/bin/ssh", ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"] + alive + way + [rig, "\(path) \(line)"], input: input)
     }
 
     /// Gives up 15 seconds after the cable is pulled; ssh itself would wait for minutes.
     static let alive = ["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
+
+    private static let wireless = Mutex<String?>(nil)
+
+    /// The rig's name on Wi-Fi while the cable is out, or nil. ssh checks the same host key either way.
+    public static func reachRig(at host: String?) { wireless.withLock { $0 = host } }
+
+    static var way: [String] { wireless.withLock { $0 }.map { ["-o", "HostName=\($0)"] } ?? [] }
 
     private static let path = "export PATH=/opt/homebrew/bin:/opt/homebrew/sbin:$PATH;"
 

@@ -15,6 +15,8 @@ public enum ControlMessage: Sendable, Equatable {
     case posture(Posture)
     /// The device to show on this connection; nil for none.
     case select(avd: String?)
+    /// A picture has arrived. Only for a rig that sent `pace`.
+    case seen
 
     var json: String {
         let fields: [String: Any] = switch self {
@@ -23,6 +25,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .key(let key): ["type": "key", "key": key]
         case .rotate(let to): ["type": "rotate", "to": to.rawValue]
         case .posture(let to): ["type": "posture", "to": to.rawValue]
+        case .seen: ["type": "seen"]
         case .select(let avd): ["type": "select", "avd": avd ?? NSNull()]
         }
         // Strings, numbers and booleans always encode.
@@ -40,6 +43,8 @@ enum RigMessage: Equatable {
     case device(avd: String?)
     case drive(allowed: Bool)
     case notice(isError: Bool, text: String)
+    /// This stream is on Wi-Fi: the rig wants to hear of each picture.
+    case pace
 
     private struct Wire: Decodable {
         let type: String
@@ -58,6 +63,7 @@ enum RigMessage: Equatable {
         case "pong":
             guard let id = m.id else { return nil }
             self = .pong(id: id)
+        case "pace": self = .pace
         case "device": self = .device(avd: m.avd)
         case "drive":
             guard let allowed = m.allowed else { return nil }

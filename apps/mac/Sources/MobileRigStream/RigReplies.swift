@@ -254,6 +254,8 @@ public struct RigBuildLog: Decodable, Sendable, Equatable {
 /// How this Mac reaches the rig.
 public struct RigReach: Sendable, Equatable {
     public let isThunderbolt: Bool
+    /// Where the rig can also be reached over Wi-Fi, while that is on there.
+    public let wireless: String?
     /// One small question to the rig and its answer.
     public let ms: Double
     /// The version of the server that answered.

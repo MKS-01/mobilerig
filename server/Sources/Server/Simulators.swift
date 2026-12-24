@@ -559,7 +559,8 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             close: {
                 link.close()
                 logs.end()?.signalGroup(SIGKILL)
-            })
+            },
+            tune: { link.send("q \($0) \($1 ? 1 : 0)") })
     }
 
     private static func logs(_ simctl: String, _ environment: [String: String], _ udid: String, line: @escaping (LogLine) -> Void) -> Child? {

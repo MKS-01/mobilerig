@@ -46,6 +46,21 @@ extension RigSetup {
         guard result.ok else { throw Shell.Failure("The rig could not be \(paused ? "paused" : "resumed"). \(Shell.lastLine(result.err))") }
     }
 
+    /// `mobilerigd` looks for this file too: only while it is there does it listen on Wi-Fi.
+    static func wirelessScript(_ on: Bool, asMobileRig: String = RigTrust.asMobileRig, folder: String = RigTrust.rigHome) -> String {
+        "\(asMobileRig) \(on ? "touch" : "rm -f") \(Shell.quoted("\(folder)/wireless"))"
+    }
+
+    public static func isWireless() async -> Bool {
+        (try? await Shell.script("cd /tmp && \(RigTrust.asMobileRig) test -e \(RigTrust.rigHome)/wireless").ok) == true
+    }
+
+    public static func setWireless(_ on: Bool) async throws {
+        let result = try await Shell.script("cd /tmp && \(wirelessScript(on))")
+        try? await RigDoor().audit("all", ok: result.ok, action: on ? "wireless.on" : "wireless.off")
+        guard result.ok else { throw Shell.Failure("Wireless could not be turned \(on ? "on" : "off"). \(Shell.lastLine(result.err))") }
+    }
+
     public static func isFileVaultOn() async -> Bool {
         (try? await Shell.run("/usr/bin/fdesetup", ["status"]).out.contains("FileVault is On")) ?? false
     }

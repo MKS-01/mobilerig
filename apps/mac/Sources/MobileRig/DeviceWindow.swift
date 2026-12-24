@@ -354,6 +354,8 @@ private struct EmptyScreen: View {
                     ProgressView("Waiting for the first picture")
                 case .waiting:
                     notRunning
+                case .lost where model.rig.isOnWiFi:
+                    ProgressView("Moving to Wi-Fi")
                 case .lost where model.rig.isUnplugged:
                     EmptyState(title: "The cable is unplugged", symbol: "cable.connector", line: "Connect the Thunderbolt cable to the spare Mac. This window keeps trying.") {
                         Button("Try again", action: retry)

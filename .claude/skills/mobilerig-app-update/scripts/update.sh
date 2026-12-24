@@ -1,13 +1,16 @@
 #!/bin/bash
 # Puts apps/mac/dist's build on this Mac and on the rig, and its server copy on the rig.
 # Usage: update.sh [rig]    (an SSH alias; run `make app` first)
+# RIG_HOST=<name>.local goes over Wi-Fi while the cable is out; the pinned host key is still checked.
 set -euo pipefail
 
 RIG="${1:-rig-alpha}"
 NAME=MobileRig.app
 DEST="/Applications/$NAME"
 BUILD="$(cd "$(dirname "$0")/../../../.." && pwd)/apps/mac/dist/$NAME"
-SSH=(ssh -o BatchMode=yes -o ConnectTimeout=5)
+WAY=(-o BatchMode=yes -o ConnectTimeout=5)
+[ -z "${RIG_HOST:-}" ] || WAY+=(-o "HostName=$RIG_HOST")
+SSH=(ssh "${WAY[@]}")
 
 [ -d "$BUILD" ] || { echo "No build yet: run make app." >&2; exit 1; }
 codesign --verify --deep "$BUILD"
@@ -16,7 +19,7 @@ TMP="$("${SSH[@]}" "$RIG" 'mktemp -d /tmp/mobilerig-app.XXXXXX')"
 ZIP="$(mktemp -d)/app.zip"
 trap 'rm -rf "$(dirname "$ZIP")"' EXIT
 ditto -c -k --keepParent "$BUILD" "$ZIP"
-scp -q -o BatchMode=yes "$ZIP" "$RIG:$TMP/app.zip"
+scp -q "${WAY[@]}" "$ZIP" "$RIG:$TMP/app.zip"
 
 echo "== this Mac"
 pkill -f "$DEST/Contents/MacOS" || true

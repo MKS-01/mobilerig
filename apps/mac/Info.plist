@@ -34,6 +34,6 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>MobileRig shows and controls the devices on your rig over Thunderbolt, and your own Android phones over Wi-Fi.</string>
+	<string>MobileRig shows and controls the devices on your rig over Thunderbolt or Wi-Fi, and your own Android phones over Wi-Fi.</string>
 </dict>
 </plist>

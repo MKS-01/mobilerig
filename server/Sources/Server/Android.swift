@@ -639,7 +639,8 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             close: {
                 screen.stop()
                 logs.end()?.signalGroup(SIGKILL)
-            })
+            },
+            tune: { screen.tune(bitrate: $0, key: $1) })
     }
 
     public func install(_ avd: String, path: String) -> ActionResult {

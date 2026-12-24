@@ -162,6 +162,7 @@ private let builds = BuildQueue(buildOptions)
 
 private var daemonOptions = DaemonOptions(
     bind: binds, port: port, trust: trust, peerNames: peerFiles.map { String($0.dropLast(4)) }, rig: rig, version: version)
+daemonOptions.waitsForCable = true
 if let most = Int(value("max-primaries", value("max-macs", String(defaultMaxMacs)))) { daemonOptions.maxMacs = most }
 daemonOptions.audit = audit
 daemonOptions.builds = builds
@@ -173,6 +174,10 @@ daemonOptions.idleMinutes = {
 }
 // The rig's window writes it, and Resume removes it.
 daemonOptions.paused = { FileManager.default.fileExists(atPath: "\(home)/paused") }
+// The rig's window writes this one too. Nothing else turns wireless on.
+daemonOptions.wireless = { FileManager.default.fileExists(atPath: "\(home)/wireless") }
+daemonOptions.wirelessAddress = { wirelessAddress() }
+daemonOptions.wirelessName = { wirelessName() }
 daemonOptions.stateFile = "\(home)/state.json"
 daemonOptions.namesFile = "\(home)/names.json"
 daemonOptions.computer = computerName()
@@ -206,6 +211,6 @@ private let stops = [SIGTERM, SIGINT].map { number in
 }
 
 // Callsign and counts only: no usernames, hostnames or paths in logs.
-print("mobilerigd \(rig): \(daemon.ports.count) listener(s), port \(daemon.ports[0]), \(peerFiles.count) pinned peer(s)")
+print("mobilerigd \(rig): \(daemon.ports.count) listener(s), port \(daemon.ports.first ?? port), \(peerFiles.count) pinned peer(s)")
 fflush(stdout)
 dispatchMain()

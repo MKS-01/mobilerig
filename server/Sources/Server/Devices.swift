@@ -49,6 +49,8 @@ public struct DeviceSession: Sendable {
     public var key: @Sendable (String) -> Void
     public var actions: any DeviceActions
     public var close: @Sendable () -> Void
+    /// Sets the picture's bits a second, and asks for a key frame now. Nil where the picture is made elsewhere.
+    public var tune: (@Sendable (_ bitrate: Int, _ key: Bool) -> Void)?
 
     public init(
         start: @escaping @Sendable (
@@ -56,9 +58,10 @@ public struct DeviceSession: Sendable {
             _ log: @escaping @Sendable (LogLine) -> Void
         ) -> Void,
         touch: @escaping @Sendable (Int, Double, Double, Bool) -> Void, key: @escaping @Sendable (String) -> Void,
-        actions: any DeviceActions, close: @escaping @Sendable () -> Void
+        actions: any DeviceActions, close: @escaping @Sendable () -> Void,
+        tune: (@Sendable (Int, Bool) -> Void)? = nil
     ) {
-        (self.start, self.touch, self.key, self.actions, self.close) = (start, touch, key, actions, close)
+        (self.start, self.touch, self.key, self.actions, self.close, self.tune) = (start, touch, key, actions, close, tune)
     }
 }
 
