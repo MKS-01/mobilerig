@@ -3,6 +3,7 @@ import Foundation
 
 /// iOS services a light simulator goes without, about half its memory. Kept on purpose:
 /// push, StoreKit, HealthKit, calendar, contacts, location and Apple Pay. How it was measured is in docs/PLAN.md.
+/// sleepd stays too: without it Health looks for it hundreds of times a second, for as long as the simulator runs.
 let unneededServices = [
     // Siri and Apple Intelligence
     "intelligenceflowd", "intelligencecontextd", "assistantd", "suggestd", "siriinferenced", "generativeexperiencesd",
@@ -13,7 +14,7 @@ let unneededServices = [
     "remindd",
     // Home, fitness, watch, car
     "homed", "homeeventsd", "nanotimekitcompaniond", "activitysharingd", "fitcore", "fitnesscoachingd",
-    "activityawardsd", "fitnessintelligenced", "sleepd", "nanoregistryd", "carkitd",
+    "activityawardsd", "fitnessintelligenced", "nanoregistryd", "carkitd",
     // Screen Time and family
     "ScreenTimeAgent", "FamilyControlsAgent", "ScreenTimeSettingsAgent", "ManagedSettingsAgent", "UsageTrackingAgent",
     "familycircled",

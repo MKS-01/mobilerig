@@ -133,7 +133,8 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
 - **The emulator sets its own least RAM by screen**, whatever the Android version: 2.5 GB up to 1080x2424, 4 GB from 1280x2856 (12 models tried, 37.3.10).
 - **Simulators boot light** (the user, 2026-12-24), with all of iOS as a choice. After `bootstatus` one `launchctl bootout` stops up to 70 services; the list is in
   `LightSimulator.swift`. It has to be done at every boot. Not testable on a light one: Siri, widgets, Reminders, HomeKit, Game Center, Screen Time, Apple Watch.
-  Kept: push, StoreKit, HealthKit, calendar, contacts, location, Apple Pay.
+  Kept: push, StoreKit, HealthKit, calendar, contacts, location, Apple Pay. `sleepd` is kept since 2026-12-25: without it Health retried it some 600 times a
+  second and took over two cores of the rig, with the logging that caused.
 - **The iPhone Duo folds** (2026-12-24), by the event Xcode's own fold slider sends. Touches on its inner screen go by CoreDevice's service in the simulator,
   which names the screen. The lit screen is the one that isn't black. Delay with this change: not measured.
 - **The iPhone Duo turns by its motion sensors** and ignores the message other simulators take: it gets the event of Xcode's orientation picker

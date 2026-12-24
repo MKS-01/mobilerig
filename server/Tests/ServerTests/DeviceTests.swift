@@ -252,6 +252,8 @@ struct DeviceTests {
     }
 
     @Test func `a simulator boots light, all of iOS only when asked, and what it took is remembered`() throws {
+        // Health never stops looking for it.
+        #expect(!unneededServices.contains("sleepd"))
         let home = temporaryFolder()
         let services = "\(home)/ios/System/Library/LaunchDaemons"
         write("", to: "\(services)/com.apple.chronod.plist")
