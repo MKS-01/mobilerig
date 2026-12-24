@@ -91,7 +91,7 @@ confirm. The rest installs by itself. [Every step](docs/GUIDE.md#add-a-spare-mac
 
 - **Build on the spare Mac** (early). Choose your project's folder. If it has no `mobilerig.toml`, one click hands the job of
   writing it to Claude Code, or you copy the prompt for another agent. You read the commands, then press **Build** and watch
-  the output. Android debug builds only, and installing one on a device is not tried yet. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
+  the output. Android and iOS simulator debug builds only, and installing one on a device is not tried yet. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
 - **Let an AI agent use your devices** (early). Switch it on in Settings and add the app to Claude Code. It connects and
   lists devices; no action on a device has been tried yet. [How to set it up](docs/GUIDE.md#let-an-ai-agent-use-your-devices)
 

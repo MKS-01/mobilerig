@@ -42,6 +42,31 @@ struct BuildTests {
         #expect(eventually(20) { status(builds, 3) == .passed })
     }
 
+    @Test func `an iOS build is kept as a zipped app that a simulator takes, and one without the table says so`() throws {
+        let home = temporaryFolder()
+        let ios = """
+            [project]
+            name = "NAME"
+            [ios]
+            debug = \"\"\"
+            mkdir -p out/A.app
+            plutil -create xml1 out/A.app/Info.plist
+            plutil -insert CFBundleIdentifier -string com.example.alpha out/A.app/Info.plist
+            plutil -insert CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' out/A.app/Info.plist\"\"\"
+            artifact = "out/*.app"
+            """
+        let builds = queue(home, ios)
+        #expect(builds.list().platforms == ["alpha": [.ios], "bravo": [.ios]])
+        _ = builds.start("alpha")
+        _ = builds.start("bravo", for: .android)
+        #expect(eventually(20) { status(builds, 1) == .passed && status(builds, 2) == .failed })
+        let made = try #require(builds.artifact(1))
+        #expect(made.build.platform == .ios && made.build.artifact?.appId == "com.example.alpha")
+        guard case .app(_, let folder) = unpackApp(made.path) else { return #expect(Bool(false), "a simulator would refuse it") }
+        try FileManager.default.removeItem(atPath: folder)
+        #expect(builds.list().builds.first?.error == "mobilerig.toml has no [android]")
+    }
+
     @Test func `canceling stops the whole group, even one that ignores it`() throws {
         let home = temporaryFolder()
         let builds = queue(home, """
@@ -80,7 +105,7 @@ struct BuildTests {
         #expect(try! parseRecipe(joined).debug == "x y")
         for (from, to) in [
             ("\"a\"", "\"../a\""), ("*.apk", "/etc/x.apk"), ("*.apk", "../../x.apk"), ("debug = \"x\"", "debug = \"x\"\nrelease = \"y\""),
-            ("[android]", "[tunnels]\n[android]"), ("debug = \"x\"", "debug = 3"), ("debug = \"x\"\n", ""),
+            ("[android]", "[tunnels]\n[android]"), ("debug = \"x\"", "debug = 3"), ("debug = \"x\"\n", ""), ("[android]", "[ios]\ndir = \"../b\"\ndebug = \"x\"\nartifact = \"*.app\"\n[android]"),
         ] {
             #expect(throws: RecipeError.self) { try parseRecipe(good.replacingOccurrences(of: from, with: to)) }
         }

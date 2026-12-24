@@ -143,8 +143,8 @@ public struct RigLink: Sendable {
     public func cancel(build id: Int) async throws -> ActionReply { try await post("/v1/builds/\(id)/cancel") }
 
     /// Builds the copy of the project the rig has. What to run is the rig's to know, never sent.
-    public func build(_ project: String) async throws -> ActionReply {
-        try await post("/v1/builds", body: JSONEncoder().encode(["project": project]))
+    public func build(_ project: String, for platform: RigDevice.Platform) async throws -> ActionReply {
+        try await post("/v1/builds", body: JSONEncoder().encode(["project": project, "platform": platform.rawValue]))
     }
 
     /// Deletes a project's finished builds on the rig.
@@ -152,7 +152,7 @@ public struct RigLink: Sendable {
         try await post("/v1/builds/clear", body: JSONEncoder().encode(["project": project]))
     }
 
-    /// Installs a passed build on an Android device and opens it.
+    /// Installs a passed build on one of the rig's devices and opens it.
     public func install(build id: Int, on avd: String) async throws -> ActionReply {
         try await post("/v1/builds/\(id)/install/\(avd)", timeout: 240)
     }

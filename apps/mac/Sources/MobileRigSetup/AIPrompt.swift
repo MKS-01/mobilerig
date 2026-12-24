@@ -3,27 +3,34 @@ import Foundation
 /// The words that put the person's own AI agent to work on a project. The app runs no AI: a prompt is
 /// copied, or typed into a new Claude Code session and left for the person to send.
 public enum AIPrompt {
-    /// What the build on the rig is like. Must stay what `recipe.ts` accepts and the rig really does.
+    /// What the build on the rig is like. Must stay what `Recipe.swift` accepts and the rig really does.
     private static let howItBuilds = """
         - Only files git does not ignore are copied over, and no submodules, so prepare must fetch the rest.
         - It runs as a user with no access to this Mac's home folder, keychain or environment variables. \
-        JDK 17 and 21, Bun and the Android SDK are installed; Node is not.
-        - Signing keys are never copied, so it builds the debug variant.
+        JDK 17 and 21, Bun and the Android SDK are installed, and Xcode for iOS; Node and CocoaPods are not.
+        - Signing keys are never copied, so it builds the debug variant, and for iOS only for simulators.
         """
 
     public static let writeRecipe = """
-        Write or correct mobilerig.toml in this project's root. It tells MobileRig how to build the app's Android debug APK on a second Mac.
+        Write or correct mobilerig.toml in this project's root. It tells MobileRig how to build the app on a second Mac: \
+        an Android debug APK, a debug .app for iOS simulators, or both.
 
         The whole format, TOML. Any other key is refused:
 
         [project]
         name = "my-app"   # letters, digits, - and _, 48 at most
 
-        [android]
+        [android]         # leave out if there is no Android app
         dir = "android"   # the folder with the Gradle project, inside this one; leave out if it is the root
         prepare = "..."   # optional: one command run in the project root first, such as installing dependencies
         debug = "./gradlew :app:assembleDebug"   # run inside dir
         artifact = "app/build/outputs/apk/debug/*.apk"   # the APK, relative to dir
+
+        [ios]             # leave out if there is no iOS app; the same four keys
+        dir = "ios"
+        prepare = "..."
+        debug = "xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 build"
+        artifact = "build/Build/Products/Debug-iphonesimulator/*.app"   # the .app, relative to dir
 
         How the build runs there:
         \(howItBuilds)

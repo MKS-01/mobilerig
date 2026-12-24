@@ -54,9 +54,9 @@ All of it is built and installed on both Macs. None of it has been seen working 
 2. **Before a second rig or a second Mac on Thunderbolt:** a Mac has one name for all its rigs, and the app gives every Mac `10.0.0.2`.
 3. **For agents**, in order: logs and crash reports from phones; performance (slow frames, memory, traces); on emulators and simulators
    the element tree, wipe, permissions, location, dark mode and opening an app, which need wire messages.
-4. **iOS builds:** `[ios]` recipes that run `xcodebuild`, installed as a zipped `.app`. To work out: Xcode as `_mobilerig`. Simulator builds
-   need no signing.
-5. **Later, nothing agreed in detail:** a wireless protocol of our own (the user's call, once the phones are settled); release signing and `.aab`; a
+4. **iOS builds, what is left:** projects that need CocoaPods; the `[ios]` recipe itself is in (2026-12-25).
+5. **Smoother screens over Wi-Fi** (the user, 2026-12-25: better than before, more to gain): tune how the rig paces the picture. Glass-to-glass over Wi-Fi is not measured yet.
+6. **Later, nothing agreed in detail:** a wireless protocol of our own (the user's call, once the phones are settled); release signing and `.aab`; a
    dev-server tunnel; the rig's adb for Studio and Maestro; a separate build user, so that a recipe can't read the rig's key; permissions per Mac.
 
 **Broken:** Home does nothing on the iPhone Duo, on either screen (seen on the rig, 2026-12-24).
@@ -158,7 +158,7 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
   picture's format comes once, in an H.264 unit of type 18; a hand-written interface for an enum has to list its cases, or release builds crash.
 
 ### Builds
-- **Android debug builds only, for now** (the user, 2026-12-20), so no signing keys are held.
+- **Debug builds only, for now** (the user, 2026-12-20; iOS added 2026-12-25), so no signing keys are held.
 - **Source goes by rsync over pairing's SSH link**, by git's ignore rules, never signing keys or `.env`. `debug.keystore` is the one ignored file sent. Not a route on
   `mobilerigd`: an upload would widen what a paired Mac can write.
 - **Commands come from the synced `mobilerig.toml`**, never from a request. One build at a time.
@@ -178,6 +178,8 @@ The rules are in the `mobilerig-design-system` skill. Behind them, all the user'
 - **The panel** is in macOS 27 system glass by Apple's guidelines.
 - **Apple's system colours only, and no blue buttons.** Row buttons are symbols on grey rounded squares ("for now").
 - **A device's window is only the device**, with the real body read from Xcode or the Android SDK at run time: that art is not ours to ship.
+- **iOS debug builds** (the user, 2026-12-25): an `[ios]` table beside `[android]`, with the same four keys, run by `xcodebuild` as `_mobilerig`. Simulators only, so nothing
+  is signed. The `.app` is kept zipped, and an install checks it as it checks an uploaded one. Not for a real iPhone: that needs signing.
 - **A device window resizes from grips of our own** around the body (the user, 2026-12-25: "resize is hardly possible"). The window's edge is see-through, and macOS
   sends clicks there to the window behind. More > Size has Bigger, Smaller and Fit Screen too.
 - **A build clears half-installed SDK packages first** (2026-12-25). A stopped NDK download left a folder Gradle took for an installed NDK, so every later build failed.

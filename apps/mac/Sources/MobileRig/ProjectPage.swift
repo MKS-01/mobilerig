@@ -18,11 +18,20 @@ struct ProjectPage: View {
 
     private var isAway: Bool { rig.isAnswering == false }
 
+    private func build(for platform: RigDevice.Platform) {
+        chosen = nil
+        Task { rig.buildProblem = await rig.build(project, for: platform) }
+    }
+
     var body: some View {
         PanelPage(title: project, detail: "On \(rig.title)", back: { (panel.page, panel.tab) = (.home, .builds) }) {
-            Button("Build") {
-                chosen = nil
-                Task { rig.buildProblem = await rig.build(project) }
+            let platforms = rig.platforms(of: project)
+            Group {
+                if platforms.count > 1 {
+                    Menu("Build") { ForEach(platforms, id: \.self) { platform in Button(platform.word) { build(for: platform) } } }.fixedSize()
+                } else {
+                    Button("Build") { build(for: platforms[0]) }
+                }
             }
             .buttonBorderShape(.capsule).controlSize(.large)
             .disabled(builds.contains(where: \.isGoing) || rig.sending != nil || rig.isPaused || rig.isAnswering != true)
@@ -83,7 +92,7 @@ struct ProjectPage: View {
         if let problem = rig.buildProblem { PanelCard(text: problem) { Button("OK") { rig.buildProblem = nil } } }
         if isAskingToClear {
             PanelCard(
-                text: "Clear \(project)’s builds?\nThe finished builds, their output and their .apk files are deleted from \(rig.title). Waiting and running ones stay.",
+                text: "Clear \(project)’s builds?\nThe finished builds, their output and the apps they made are deleted from \(rig.title). Waiting and running ones stay.",
                 symbol: "trash"
             ) {
                 Button("Clear", role: .destructive) {
@@ -109,7 +118,7 @@ struct ProjectPage: View {
 
     /// The build whose output is shown, with what can be done with it.
     @ViewBuilder private func current(_ build: RigBuilds.Build) -> some View {
-        BuildRow(title: "Build \(build.id)", build: build, isAway: isAway) { BuildResult(build: build).font(.subheadline) }
+        BuildRow(title: "Build \(build.id) · \(build.target.word)", build: build, isAway: isAway) { BuildResult(build: build).font(.subheadline) }
         if build.status == .running, !isAway { WaitingBar() }
         HStack(spacing: 8) {
             if build.isGoing {
@@ -142,7 +151,7 @@ struct ProjectPage: View {
 
     private func row(_ build: RigBuilds.Build) -> some View {
         Button { chosen = build.id } label: {
-            BuildRow(title: "Build \(build.id)", build: build, isAway: isAway) {
+            BuildRow(title: "Build \(build.id) · \(build.target.word)", build: build, isAway: isAway) {
                 BuildResult(build: build).font(.subheadline)
                 Image(systemName: "chevron.up").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
             }
@@ -153,13 +162,14 @@ struct ProjectPage: View {
     }
 }
 
-/// Puts a passed build on a running Android device: the rig's own, or an Android phone on this Mac's Wi-Fi.
+/// Puts a passed build on a running device: the rig's own, or an Android phone on this Mac's Wi-Fi.
+/// Not a real iPhone, which takes only a signed app.
 struct InstallBuildMenu: View {
     let rig: RigModel
     let build: RigBuilds.Build
 
     var body: some View {
-        let devices = (rig.devices + rig.phones.devices).filter { $0.platform == .android && $0.state == .running }
+        let devices = (rig.devices + rig.phones.devices).filter { $0.platform == build.target && $0.state == .running && $0.kind != .iphone }
         if rig.installingBuild == build.id {
             ProgressView().controlSize(.small)
         } else {
@@ -178,7 +188,11 @@ struct InstallBuildMenu: View {
             .fixedSize()
             .accessibilityLabel("Install build \(build.id)")
             .disabled(devices.isEmpty || rig.installingBuild != nil)
-            .help(devices.isEmpty ? "Boot an Android device or pair an Android phone first" : "Install on a running device and open it")
+            .help(devices.isEmpty ? (build.target == .ios ? "Boot an iPhone or iPad simulator first" : "Boot an Android device or pair an Android phone first") : "Install on a running device and open it")
         }
     }
+}
+
+extension RigDevice.Platform {
+    var word: String { self == .ios ? "iOS" : "Android" }
 }

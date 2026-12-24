@@ -849,9 +849,10 @@ public final class Daemon: @unchecked Sendable {
         case ("GET", "builds", 2):
             return o.builds.map { .json($0.list()) } ?? noBuilds
         case ("POST", "builds", 2):
-            return projectRequest(request, &body) { project, builds in
-                if o.paused() { return refusePaused(by, "build.start", project) }
-                let r = builds.start(project, by: by)
+            guard let builds = o.builds else { return noBuilds }
+            return smallRequest(request, &body, "bad build request", BuildRequest.init(request:)) { asked in
+                if o.paused() { return refusePaused(by, "build.start", asked.project) }
+                let r = builds.start(asked.project, for: asked.platform, by: by)
                 return .json(r, status: r.ok ? 200 : 409)
             }
         case ("POST", "builds", 3) where path[2] == "clear":
@@ -1131,12 +1132,15 @@ public final class Daemon: @unchecked Sendable {
     private func installBuild(_ id: Int, on avd: String, _ by: String?) -> Response {
         guard let builds = o.builds, let manager = o.devices?.manager else { return noBuilds }
         guard Name.isDevice(avd) else { return .failure("bad device name", status: 400) }
-        guard let found = builds.artifact(id) else { return reply(.fail("Build #\(id) has no APK."), status: 404) }
+        guard let found = builds.artifact(id) else { return reply(.fail("Build #\(id) has no app."), status: 404) }
         if o.paused() { return refusePaused(by, "build.install", "#\(id) on \(avd)") }
         guard let device = manager.list().first(where: { $0.avd == avd }) else {
             return reply(.fail("No device named \(avd) on this rig."), status: 404)
         }
-        guard device.platform == .android else { return reply(.fail("\(device.name) is not an Android device.")) }
+        let platform = found.build.platform ?? .android
+        guard device.platform == platform else {
+            return reply(.fail("\(device.name) is not an \(platform == .ios ? "iOS simulator" : "Android device")."))
+        }
         guard device.state == .running else { return reply(.fail("\(device.name) is not running.")) }
         let result = inUse(avd) { manager.install(avd, path: found.path) }
         o.audit?.record("build.install", "\(found.build.project) #\(found.build.id) on \(avd)", ok: result.ok, by: by)
@@ -1157,7 +1161,7 @@ public final class Daemon: @unchecked Sendable {
     /// A passed build's APK, for a Mac to put on a phone of its own.
     private func sendBuild(_ id: Int, _ by: String?) -> Response {
         guard let builds = o.builds else { return noBuilds }
-        guard let found = builds.artifact(id) else { return reply(.fail("Build #\(id) has no APK."), status: 404) }
+        guard let found = builds.artifact(id), found.build.platform != .ios else { return reply(.fail("Build #\(id) has no APK."), status: 404) }
         o.audit?.record("build.download", "\(found.build.project) #\(found.build.id)", ok: true, by: by)
         return Response(status: 200, type: "application/vnd.android.package-archive", file: found.path)
     }

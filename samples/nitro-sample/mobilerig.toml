@@ -6,3 +6,8 @@ dir = "android"
 prepare = "bun install --frozen-lockfile"
 debug = "./gradlew :app:assembleDebug"
 artifact = "app/build/outputs/apk/debug/*.apk"
+
+[ios]
+prepare = "bun install --frozen-lockfile"
+debug = "xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .nitro/build ARCHS=arm64 build"
+artifact = ".nitro/build/Build/Products/Debug-iphonesimulator/*.app"

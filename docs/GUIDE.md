@@ -67,8 +67,8 @@ Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac
 
 ## Build on the spare Mac
 
-Early: it builds Android debug APKs, and so far only the [sample app](../samples/nitro-sample) has been
-built this way. iOS builds, release builds and `.aab` are not there yet.
+Early: it builds Android debug APKs and iOS debug apps for simulators, and so far only the [sample app](../samples/nitro-sample) has been
+built this way. Release builds, `.aab` and apps for a real iPhone are not there yet.
 
 **1. Add `mobilerig.toml`** to your project's root. The project must be a git repository.
 
@@ -81,9 +81,16 @@ dir = "android"                     # where the Gradle project is; leave out if 
 prepare = "bun install"             # optional, runs in the project root first
 debug = "./gradlew :app:assembleDebug"
 artifact = "app/build/outputs/apk/debug/*.apk"
+
+[ios]                               # the same four keys; needs Xcode on the spare Mac
+dir = "ios"
+debug = "xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 build"
+artifact = "build/Build/Products/Debug-iphonesimulator/*.app"
 ```
 
-The commands can be anything your project builds with. `artifact` is where the APK ends up, inside
+Leave out the one your project does not have. With both, **Build** asks which.
+
+The commands can be anything your project builds with. `artifact` is where the APK or `.app` ends up, inside
 `dir`. **Ask AI** hands the work to your own agent: it opens Claude Code in your project's folder with a
 prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
 `mobilerig.toml`, or fixes a failed build (early). The app itself runs no AI.
@@ -93,7 +100,7 @@ opens Claude Code there with the prompt typed in, or copies the prompt for anoth
 commands, then press **Add project**.
 
 **3. Press Build** on the project's page. The app sends your latest changes, builds them on the spare Mac and shows the
-output; **Open output** gives it a window of its own. Press **Install** on a passed build to put it on a running Android device, or on your own
+output; **Open output** gives it a window of its own. Press **Install** on a passed build to put it on a running device, or an Android one on your own
 phone. Files git ignores stay on your Mac, and so do signing keys; Android's throwaway
 `debug.keystore` does go.
 

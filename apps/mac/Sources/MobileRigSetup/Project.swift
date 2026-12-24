@@ -4,6 +4,8 @@ import Foundation
 public struct Project: Sendable {
     public let name: String
     public let folder: URL
+    /// The tables its recipe has, of `android` and `ios`.
+    public let platforms: [String]
 
     static let rigRoot = "/var/mobilerig/projects"
     /// Far past any real project's file list: a cut list would remove files on the rig.
@@ -20,12 +22,15 @@ public struct Project: Sendable {
         guard let name = Self.name(inRecipe: recipe) else {
             throw Shell.Failure("mobilerig.toml needs a [project] name of letters, digits, - and _.")
         }
-        (self.name, self.folder) = (name, folder)
+        (self.name, self.folder, self.platforms) = (name, folder, ["android", "ios"].filter(Self.scan(recipe).tables.contains))
     }
 
     /// The rig reads the file as TOML, so what is not really `[project] name` must not be taken for it.
-    static func name(inRecipe toml: String) -> String? {
-        var table = ""
+    static func name(inRecipe toml: String) -> String? { scan(toml).name }
+
+    static func scan(_ toml: String) -> (name: String?, tables: Set<String>) {
+        var table = "", tables: Set<String> = []
+        var name: String?
         var quote: String?
         for raw in toml.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -36,16 +41,17 @@ public struct Project: Sendable {
             }
             if let header = line.wholeMatch(of: /\[\s*([^\]]*?)\s*\]\s*(#.*)?/) {
                 table = String(header.1)
+                tables.insert(table)
                 continue
             }
             if let found = line.wholeMatch(of: /(project\s*\.\s*)?name\s*=\s*["']([A-Za-z0-9][A-Za-z0-9_\-]{0,47})["']\s*(#.*)?/),
                 found.1 == nil ? table == "project" : table.isEmpty
             {
-                return String(found.2)
+                name = name ?? String(found.2)
             }
             quote = ["\"\"\"", "'''"].first { line.components(separatedBy: $0).count % 2 == 0 }
         }
-        return nil
+        return (name, tables)
     }
 
     /// Signing keys never leave this Mac. Android's debug keystore is not a secret, and

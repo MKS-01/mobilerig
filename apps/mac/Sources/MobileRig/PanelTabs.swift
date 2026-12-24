@@ -26,7 +26,7 @@ struct BuildsTab: View {
                 }
             }
             if rig.hasProjectList, rig.projects.isEmpty {
-                PanelSign(title: "Build on the spare Mac", line: "Your Mac stays free while an Android app builds.", symbol: "shippingbox", colour: .secondary)
+                PanelSign(title: "Build on the spare Mac", line: "Your Mac stays free while an app builds.", symbol: "shippingbox", colour: .secondary)
                 step(1, "Choose your project’s folder", "It has to be a git repository")
                 step(2, "Let AI set it up", "One click: your agent writes mobilerig.toml")
                 step(3, "Check the commands, then build", "Nothing runs before you have seen them")

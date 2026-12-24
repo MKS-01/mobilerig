@@ -82,6 +82,7 @@ final class RigModel {
     private(set) var reach: RigReach?
     private(set) var status: RigStatus?
     private(set) var builds: [RigBuilds.Build] = []
+    private var platforms: [String: [RigDevice.Platform]] = [:]
     /// What the rig has the source of.
     private(set) var projects: [String] = []
     private(set) var hasProjectList = false
@@ -317,7 +318,7 @@ final class RigModel {
     func watchBuilds(every pause: Duration = .seconds(1.5)) async {
         await repeating(every: pause) { link in
             let now = try await link.builds()
-            (self.projects, self.builds, self.hasProjectList) = (now.projects, now.builds, true)
+            (self.projects, self.builds, self.platforms, self.hasProjectList) = (now.projects, now.builds, now.platforms ?? [:], true)
         }
     }
 
@@ -330,6 +331,13 @@ final class RigModel {
     }
 
     func cancel(_ build: RigBuilds.Build) async { _ = try? await paired().cancel(build: build.id) }
+
+    /// What its recipe builds for: the folder's here, since Build sends that one, else the rig's copy.
+    func platforms(of project: String) -> [RigDevice.Platform] {
+        let here = folders[project].flatMap { try? Project(folder: URL(filePath: $0)).platforms.compactMap(RigDevice.Platform.init) }
+        let known = here ?? platforms[project] ?? []
+        return known.isEmpty ? [.android] : known
+    }
 
     func hasFolder(_ project: String) -> Bool {
         folders[project].map { FileManager.default.fileExists(atPath: "\($0)/mobilerig.toml") } ?? false
@@ -376,18 +384,18 @@ final class RigModel {
         let submodules = try await project.send(to: name)
         sendFailed = false
         leftOut[project.name] = submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", "))."
-        if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
+        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
     }
 
     /// Nil when they are gone, else why not.
     func clearBuilds(of project: String) async -> String? {
         guard let reply = try? await paired().clearBuilds(of: project) else { return noAnswer }
-        if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
+        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
         return reply.ok ? nil : reply.text
     }
 
     /// Nil when it is queued, else why not. A project added here sends its latest changes first.
-    func build(_ project: String) async -> String? {
+    func build(_ project: String, for platform: RigDevice.Platform) async -> String? {
         if let folder = folders[project] {
             do {
                 let found = try Project(folder: URL(filePath: folder))
@@ -397,8 +405,8 @@ final class RigModel {
                 return await why(error)
             }
         }
-        guard let reply = try? await paired().build(project) else { return noAnswer }
-        if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
+        guard let reply = try? await paired().build(project, for: platform) else { return noAnswer }
+        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
         return reply.ok ? nil : reply.text
     }
 

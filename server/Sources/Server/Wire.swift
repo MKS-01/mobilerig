@@ -79,7 +79,7 @@ struct Hello: Encodable {
 public enum Posture: String, Encodable, Sendable { case closed, half, open }
 
 public struct Device: Encodable, Sendable {
-    public enum Platform: String, Encodable, Sendable { case android, ios }
+    public enum Platform: String, Codable, Sendable { case android, ios }
     public enum State: String, Encodable, Sendable { case off, booting, running, stopping }
     /// Absent means an emulator.
     public enum Kind: String, Encodable, Sendable { case emulator, usb, simulator }
@@ -280,6 +280,8 @@ public struct Build: Codable, Sendable {
     }
     public var id: Int
     public var project: String
+    /// Absent in a record from before iOS builds: Android.
+    public var platform: Device.Platform?
     public var status: Status
     /// Times are ms since the Unix epoch, on the rig's clock.
     public var queuedAt: Int
@@ -294,6 +296,8 @@ public struct Build: Codable, Sendable {
 
 public struct BuildList: Encodable, Sendable {
     public var projects: [String]
+    /// What each project's recipe builds for. One whose recipe can't be read is not in it.
+    public var platforms: [String: [Device.Platform]]
     public var builds: [Build]
 }
 
@@ -471,6 +475,22 @@ func projectName(inRequest body: Data) -> String? {
         let project = object["project"] as? String, Name.isProject(project)
     else { return nil }
     return project
+}
+
+/// The body of `POST /v1/builds`: a project the rig has, and which of its apps. Nothing else.
+struct BuildRequest {
+    let project: String
+    let platform: Device.Platform?
+
+    init?(request body: Data) {
+        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+            Set(object.keys).isSubset(of: ["project", "platform"]),
+            let project = object["project"] as? String, Name.isProject(project)
+        else { return nil }
+        let platform = (object["platform"] as? String).flatMap(Device.Platform.init)
+        guard platform != nil || object["platform"] == nil else { return nil }
+        (self.project, self.platform) = (project, platform)
+    }
 }
 
 /// The body of a delete: the key of the device the person was asked about.

@@ -11,7 +11,7 @@ public struct Recipe: Equatable, Sendable {
     /// Runs in the project root before the build, e.g. installing dependencies.
     public var prepare: String?
     public var debug: String
-    /// A glob for the APK, relative to `dir`.
+    /// A glob for the APK or the simulator .app, relative to `dir`.
     public var artifact: String
 }
 
@@ -119,7 +119,7 @@ private struct Toml {
                 (tables[name], table) = ([:], name)
             } else {
                 let key = try word()
-                guard let table else { throw RecipeError("\(recipeFile): \(key): put it under [project] or [android]") }
+                guard let table else { throw RecipeError("\(recipeFile): \(key): put it under [project], [android] or [ios]") }
                 try expect("=")
                 guard tables[table]?[key] == nil else { throw broken("\(key) is there twice") }
                 tables[table]?[key] = try string()
@@ -130,25 +130,24 @@ private struct Toml {
     }
 }
 
-public func parseRecipe(_ source: String) throws -> Recipe {
+public func parseRecipe(_ source: String, for platform: Device.Platform = .android) throws -> Recipe {
+    guard let recipe = try parseRecipes(source)[platform] else { throw RecipeError("\(recipeFile) has no [\(platform.rawValue)]") }
+    return recipe
+}
+
+/// Every platform the file has. All of it is checked, whichever one is built.
+public func parseRecipes(_ source: String) throws -> [Device.Platform: Recipe] {
     guard source.utf8.count <= 16 * 1024 else { throw RecipeError("\(recipeFile) is over 16 KB") }
     var toml = Toml(source)
     var tables = try toml.parse()
 
     func wrong(_ key: String, _ why: String) -> RecipeError { RecipeError("\(recipeFile): \(key): \(why)") }
-    for name in tables.keys.sorted() where !["project", "android"].contains(name) { throw wrong(name, "unknown table") }
+    for name in tables.keys.sorted() where !["project", "android", "ios"].contains(name) { throw wrong(name, "unknown table") }
     var project = tables.removeValue(forKey: "project") ?? [:]
-    var android = tables.removeValue(forKey: "android") ?? [:]
-
-    func command(_ key: String) throws -> String? {
-        guard let value = android.removeValue(forKey: key) else { return nil }
-        guard (1...2000).contains(value.utf16.count) else { throw wrong("android.\(key)", "must be 1 to 2000 characters") }
-        return value
-    }
     /// A path inside the project: relative, and never climbing out of it.
     func inside(_ key: String, _ value: String) throws -> String {
         guard (1...256).contains(value.utf16.count), !value.hasPrefix("/"), !value.split(separator: "/").contains("..") else {
-            throw wrong("android.\(key)", "must stay inside the project")
+            throw wrong(key, "must stay inside the project")
         }
         return value
     }
@@ -156,11 +155,24 @@ public func parseRecipe(_ source: String) throws -> Recipe {
     guard let name = project.removeValue(forKey: "name"), Name.isProject(name) else {
         throw wrong("project.name", "letters, digits, - and _, at most 48")
     }
-    let dir = try inside("dir", android.removeValue(forKey: "dir") ?? ".")
-    let prepare = try command("prepare")
-    guard let debug = try command("debug") else { throw wrong("android.debug", "is missing") }
-    guard let artifact = android.removeValue(forKey: "artifact") else { throw wrong("android.artifact", "is missing") }
     if let extra = project.keys.sorted().first { throw wrong("project.\(extra)", "unknown key") }
-    if let extra = android.keys.sorted().first { throw wrong("android.\(extra)", "unknown key") }
-    return Recipe(name: name, dir: dir, prepare: prepare, debug: debug, artifact: try inside("artifact", artifact))
+
+    var recipes: [Device.Platform: Recipe] = [:]
+    for platform in [Device.Platform.android, .ios] {
+        let table = platform.rawValue
+        guard var keys = tables[table] else { continue }
+        func command(_ key: String) throws -> String? {
+            guard let value = keys.removeValue(forKey: key) else { return nil }
+            guard (1...2000).contains(value.utf16.count) else { throw wrong("\(table).\(key)", "must be 1 to 2000 characters") }
+            return value
+        }
+        let dir = try inside("\(table).dir", keys.removeValue(forKey: "dir") ?? ".")
+        let prepare = try command("prepare")
+        guard let debug = try command("debug") else { throw wrong("\(table).debug", "is missing") }
+        guard let artifact = keys.removeValue(forKey: "artifact") else { throw wrong("\(table).artifact", "is missing") }
+        if let extra = keys.keys.sorted().first { throw wrong("\(table).\(extra)", "unknown key") }
+        recipes[platform] = Recipe(name: name, dir: dir, prepare: prepare, debug: debug, artifact: try inside("\(table).artifact", artifact))
+    }
+    guard !recipes.isEmpty else { throw RecipeError("\(recipeFile) needs [android] or [ios]") }
+    return recipes
 }

@@ -223,12 +223,15 @@ public struct RigBuilds: Decodable, Sendable, Equatable {
 
         public let id: Int
         public let project: String
+        /// An older mobilerigd does not say: Android.
+        let platform: RigDevice.Platform?
         public let status: Status
         let queuedAt: Double
         let startedAt, finishedAt: Double?
         public let error: String?
         public let artifact: Artifact?
 
+        public var target: RigDevice.Platform { platform ?? .android }
         public var isGoing: Bool { status == .queued || status == .running }
         /// By the rig's clock, as all its times are.
         public var began: Date { Date(timeIntervalSince1970: (startedAt ?? queuedAt) / 1000) }
@@ -237,6 +240,7 @@ public struct RigBuilds: Decodable, Sendable, Equatable {
 
     /// What the rig has the source of.
     public let projects: [String]
+    public let platforms: [String: [RigDevice.Platform]]?
     public let builds: [Build]
 }
 

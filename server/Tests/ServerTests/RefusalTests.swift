@@ -108,6 +108,7 @@ struct RefusalTests {
             options.builds = BuildQueue(BuildOptions(projects: "\(home)/projects", store: "\(home)/builds", home: home, env: [:], rig: "rig-alpha"))
         }
         #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"../etc"}"#.utf8))?.status == 400)
+        #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"alpha","platform":"web"}"#.utf8))?.status == 400)
         #expect(send("POST", "/v1/builds", port: rig.port, body: Data(count: 70_000))?.status == 413)
         #expect(send("POST", "/v1/builds", port: rig.port)?.status == 411)
         #expect(send("GET", "/v1/shell", port: rig.port)?.status == 404)

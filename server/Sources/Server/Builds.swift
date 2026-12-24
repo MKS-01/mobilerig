@@ -1,5 +1,5 @@
 // The build queue: runs a project's recipe as the build user, one at a time, and keeps each build's
-// record, log and APK.
+// record, log and app.
 import Darwin
 import Foundation
 
@@ -108,11 +108,11 @@ func redact(_ line: String, home: String, rig: String, host: String = thisHost) 
     return out.cut(to: 1000)
 }
 
-/// Every file under `root` matching `pattern`: `*`, `?`, `[…]`, `{a,b}` and `**`, as a shell has them.
-func glob(_ pattern: String, in root: String) -> [String] {
+/// Every file, or with `folders` every folder, under `root` matching `pattern`: `*`, `?`, `[…]`, `{a,b}` and `**`, as a shell has them.
+func glob(_ pattern: String, in root: String, folders: Bool = false) -> [String] {
     if let m = pattern.firstMatch(of: #/\{([^{}]*)\}/#) {
         return m.1.split(separator: ",", omittingEmptySubsequences: false)
-            .flatMap { glob(pattern.replacingCharacters(in: m.range, with: $0), in: root) }
+            .flatMap { glob(pattern.replacingCharacters(in: m.range, with: $0), in: root, folders: folders) }
     }
     let parts = pattern.split(separator: "/").map(String.init).filter { $0 != "." }
     var found: [String] = []
@@ -129,7 +129,7 @@ func glob(_ pattern: String, in root: String) -> [String] {
         }
         func take(_ path: String) {
             var info = stat()
-            if stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, seen.insert(path).inserted { found.append(path) }
+            if stat(path, &info) == 0, info.st_mode & S_IFMT == (folders ? S_IFDIR : S_IFREG), seen.insert(path).inserted { found.append(path) }
         }
         if part == "**" {
             walk(folder, at + 1)
@@ -280,7 +280,8 @@ public final class BuildQueue: @unchecked Sendable {
         guard let source = try? String(contentsOfFile: "\(root)/\(recipeFile)", encoding: .utf8) else {
             return "\(recipeFile) can't be read."
         }
-        let recipe = try parseRecipe(source)
+        let ios = b.platform == .ios
+        let recipe = try parseRecipe(source, for: ios ? .ios : .android)
         let cwd = "\(root)/\(recipe.dir)"
         let limit = Date() + o.timeout
 
@@ -312,7 +313,7 @@ public final class BuildQueue: @unchecked Sendable {
         func modified(_ path: String) -> Date {
             (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date ?? .distantPast
         }
-        guard let found = glob(recipe.artifact, in: cwd).map({ ($0, modified($0)) }).max(by: { $0.1 < $1.1 })?.0 else {
+        guard let found = glob(recipe.artifact, in: cwd, folders: ios).map({ ($0, modified($0)) }).max(by: { $0.1 < $1.1 })?.0 else {
             return "No file matches artifact \"\(recipe.artifact)\"."
         }
         // A link in the project must not hand out a file from elsewhere on the rig.
@@ -321,11 +322,17 @@ public final class BuildQueue: @unchecked Sendable {
             return "The artifact is outside the project."
         }
         let name = (found as NSString).lastPathComponent
-        guard name.hasSuffix(".apk") else { return "The artifact is not an .apk: \(name)" }
-        let kept = "\(folder(id))/\(name)"
-        try FileManager.default.copyItem(atPath: real, toPath: kept)
+        guard name.hasSuffix(ios ? ".app" : ".apk") else { return "The artifact is not an \(ios ? ".app" : ".apk"): \(name)" }
+        // An .app is a folder. It is kept as an uploaded one arrives, so an install checks it the same way.
+        let kept = "\(folder(id))/\(name)\(ios ? ".zip" : "")"
+        if ios {
+            let zip = ["/usr/bin/ditto", "-c", "-k", "--keepParent", "--norsrc", "--noextattr", "--noacl", real, kept]
+            guard Child.run(zip, timeout: 300).ok else { return "The .app could not be packed." }
+        } else {
+            try FileManager.default.copyItem(atPath: real, toPath: kept)
+        }
         let bytes = (try FileManager.default.attributesOfItem(atPath: kept))[.size] as? Int ?? 0
-        b.artifact = Build.Artifact(name: name.cut(to: 128), bytes: bytes, appId: o.appId(kept))
+        b.artifact = Build.Artifact(name: name.cut(to: 128), bytes: bytes, appId: ios ? bundleId(real) : o.appId(kept))
         write(id, "Built \(name)")
         return nil
     }
@@ -379,6 +386,14 @@ public final class BuildQueue: @unchecked Sendable {
             .sorted()
     }
 
+    /// Nil when its recipe can't be read; the build then says why.
+    private func platforms(of project: String) -> [Device.Platform]? {
+        guard let source = try? String(contentsOfFile: "\(o.projects)/\(project)/\(recipeFile)", encoding: .utf8),
+            let recipes = try? parseRecipes(source)
+        else { return nil }
+        return [.android, .ios].filter { recipes[$0] != nil }
+    }
+
     /// Whether anything is waiting or running, and when the last build ended.
     public var activity: (building: Bool, lastFinished: Int) {
         lock.withLock {
@@ -389,28 +404,32 @@ public final class BuildQueue: @unchecked Sendable {
     /// What is waiting or running is always listed: the app checks it before copying.
     public func list() -> BuildList {
         let found = projects
+        var platforms: [String: [Device.Platform]] = [:]
+        for project in found.prefix(32) { platforms[project] = self.platforms(of: project) }
         return lock.withLock {
             let all = newest
             let active = all.filter { !$0.isDone }
             let done = all.filter(\.isDone).prefix(max(0, keep + maxWaiting - active.count))
-            return BuildList(projects: Array(found.prefix(32)), builds: (active + done).sorted { $0.id > $1.id })
+            return BuildList(projects: Array(found.prefix(32)), platforms: platforms, builds: (active + done).sorted { $0.id > $1.id })
         }
     }
 
-    public func start(_ project: String, by: String? = nil) -> BuildReply {
+    /// With no platform, Android when the project has it.
+    public func start(_ project: String, for asked: Device.Platform? = nil, by: String? = nil) -> BuildReply {
         guard projects.contains(project) else {
             return BuildReply(ok: false, text: "No project \(project) on this rig: add its folder in the app, then build again.")
         }
+        let platform = asked ?? platforms(of: project)?.first ?? .android
         return lock.withLock {
             let waiting = newest.filter { $0.status == .queued }
-            if let same = waiting.first(where: { $0.project == project }) {
+            if let same = waiting.first(where: { $0.project == project && ($0.platform ?? .android) == platform }) {
                 return BuildReply(ok: true, text: "Already queued as #\(same.id).", id: same.id)
             }
             if waiting.count >= maxWaiting { return BuildReply(ok: false, text: "The build queue is full.") }
             let id = max(last, builds.keys.max() ?? 0) + 1
             last = id
             try? Data(String(id).utf8).write(to: URL(filePath: "\(o.store)/last"))
-            let b = Build(id: id, project: project, status: .queued, queuedAt: Self.now(), by: by)
+            let b = Build(id: id, project: project, platform: platform, status: .queued, queuedAt: Self.now(), by: by)
             try? FileManager.default.removeItem(atPath: folder(id))
             try? FileManager.default.createDirectory(atPath: folder(id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             builds[id] = b
@@ -442,7 +461,7 @@ public final class BuildQueue: @unchecked Sendable {
         }
     }
 
-    /// Deletes a project's finished builds, with their output and APKs.
+    /// Deletes a project's finished builds, with their output and apps.
     public func clear(_ project: String, by: String? = nil) -> (ok: Bool, text: String) {
         lock.withLock {
             let done = builds.values.filter { $0.project == project && $0.isDone }
@@ -468,7 +487,7 @@ public final class BuildQueue: @unchecked Sendable {
         }
     }
 
-    /// The APK of a passed build.
+    /// The APK of a passed build, or its .app, zipped.
     public func artifact(_ id: Int) -> (path: String, build: Build)? {
         lock.withLock {
             guard let b = builds[id], b.status == .passed, let name = b.artifact?.name else { return nil }
@@ -515,6 +534,15 @@ private final class Quiet: @unchecked Sendable {
             return max(1, Int((Date().timeIntervalSince(last) / 60).rounded()))
         }
     }
+}
+
+/// The .app's bundle id, so an install can open it.
+private func bundleId(_ app: String) -> String? {
+    guard let data = FileManager.default.contents(atPath: "\(app)/Info.plist"),
+        let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+        let id = info["CFBundleIdentifier"] as? String
+    else { return nil }
+    return id.utf8.count <= 128 && matches(id, #/[A-Za-z0-9][A-Za-z0-9\-]*(\.[A-Za-z0-9\-]+)+/#) ? id : nil
 }
 
 /// aapt2 ships in every build-tools version, so a rig that has built an APK can read it.

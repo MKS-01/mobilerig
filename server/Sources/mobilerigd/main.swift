@@ -151,6 +151,8 @@ private var buildOptions = BuildOptions(
     ],
     rig: rig, audit: audit)
 buildOptions.appId = aapt2AppId(sdk: buildSDK)
+// Only with Xcode there: git and others refuse to run when this names no folder.
+if FileManager.default.fileExists(atPath: value("developer-dir", xcode)) { buildOptions.env["DEVELOPER_DIR"] = value("developer-dir", xcode) }
 // Only as the build user: run by hand as yourself, this would end your own Gradle daemons.
 if NSUserName() == "_mobilerig" {
     buildOptions.stopLeftovers = { endGradleDaemons() }

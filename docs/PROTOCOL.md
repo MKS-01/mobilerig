@@ -240,26 +240,26 @@ one that begins while a device is made, and writes the same audit entries, witho
 A build runs a project's own recipe (`mobilerig.toml`) on the rig, as `_mobilerig`. The source gets there
 outside this contract: the Mac app copies it with rsync over SSH to `/var/mobilerig/projects/<name>`,
 and `mobilerigd` neither checks nor audits that copy. Over the wire goes only the project's name, never
-a command or a path. Android debug builds only.
+a command or a path. Debug builds: an Android APK, or an iOS app for simulators.
 
 | Request | Does | Audited |
 |---|---|---|
-| `GET /v1/builds` | `{ projects, builds }`: the projects the rig holds (at most 32) and up to 30 builds, newest first | no |
-| `POST /v1/builds` `{ "project": "<name>" }` | Queues a build of the copy the rig has. `{ ok, text, id }`. A project already waiting keeps its place | `build.start`, then `build.end` |
+| `GET /v1/builds` | `{ projects, platforms, builds }`: the projects the rig holds (at most 32), what each one's recipe builds for (`{ "<name>": ["android", "ios"] }`, without a project whose recipe can't be read) and up to 30 builds, newest first | no |
+| `POST /v1/builds` `{ "project": "<name>", "platform"? }` | Queues a build of the copy the rig has, for `android` or `ios`; without `platform`, Android if the project has it. `{ ok, text, id }`. A project already waiting for that platform keeps its place | `build.start`, then `build.end` |
 | `GET /v1/builds/:id/log?from=<n>` | `{ build, from, next, lines }`: at most 500 lines of 1000 characters, from line `n` | no |
-| `POST /v1/builds/clear` `{ "project": "<name>" }` | Deletes that project's finished builds, with their output and APKs; waiting and running ones stay. `{ ok, text }`, `409` when there is none. Build numbers are not reused | `build.clear` |
+| `POST /v1/builds/clear` `{ "project": "<name>" }` | Deletes that project's finished builds, with their output and apps; waiting and running ones stay. `{ ok, text }`, `409` when there is none. Build numbers are not reused | `build.clear` |
 | `POST /v1/builds/:id/cancel` | Cancels a waiting build, or stops the running one's process group (Gradle's daemon is not in it: it cancels its build, then exits after 10 idle minutes) | `build.cancel` |
-| `POST /v1/builds/:id/install/:avd` | Installs a passed build's APK on a running Android device and opens it | `build.install` |
-| `GET /v1/builds/:id/artifact` | A passed build's APK, for a phone the Mac reaches itself. `404` for any other build | `build.download` |
+| `POST /v1/builds/:id/install/:avd` | Installs a passed build on a running device of its platform and opens it. `409` for a device of the other platform | `build.install` |
+| `GET /v1/builds/:id/artifact` | A passed build's APK, for a phone the Mac reaches itself. `404` for any other build, an iOS one included | `build.download` |
 
 A project's name matches `^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$`: no dots or slashes, since it names a
 folder. The `POST /v1/builds` body needs a `Content-Length` (`411`), is at most 64 KiB (`413`) and
 takes no other key (`400`). An unknown project, a full queue (10 waiting) or a finished build to
 cancel answers `409`; the log or install of an unknown build `404`.
 
-A build is `{ id, project, status, queuedAt, startedAt?, finishedAt?, error?, artifact?, by? }`,
+A build is `{ id, project, platform?, status, queuedAt, startedAt?, finishedAt?, error?, artifact?, by? }`,
 with `status` one of `queued`, `running`, `passed`, `failed`, `canceled`, times in milliseconds
-on the rig's clock, and `artifact` `{ name, bytes, appId? }` once passed. One build runs at a
+on the rig's clock, and `artifact` `{ name, bytes, appId? }` once passed (an iOS app is a zipped `.app`). No `platform` means Android. One build runs at a
 time, for at most 60 minutes. The last 20 finished ones are kept; one under way when `mobilerigd`
 restarts is `failed`. Log lines have the build user's home, other home folders, the rig's
 hostname and private network addresses replaced.
