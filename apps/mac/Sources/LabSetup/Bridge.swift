@@ -27,7 +27,7 @@ public enum Bridge {
 
     /// Gives this Mac its address on the cable. macOS asks for the password.
     public static func setAddress(_ address: String) async throws {
-        try await Shell.asRoot(script, arguments: [address], because: "mac-mobile-lab wants to set this Mac's address on the Thunderbolt cable.")
+        try await Shell.asRoot(script, arguments: [address], because: "MobileRig wants to set this Mac's address on the Thunderbolt cable.")
     }
 
     /// The rig does the same in Rig/system.sh, so that it asks for the password once.

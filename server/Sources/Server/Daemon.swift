@@ -10,7 +10,7 @@ private let maxActions = 8
 /// Devices that may be opening at once; each has a thread.
 private let maxOpening = 8
 let logHistory = 500
-/// The most addresses one mmld listens on.
+/// The most addresses one mobilerigd listens on.
 let maxListeners = 4
 /// A Mac that asked this lately is connected: it asks every 15 s at the slowest.
 private let linkedSeconds = 20.0
@@ -177,7 +177,7 @@ final class Feed: @unchecked Sendable {
 
     /// Say so on the page too: a stream that just goes quiet looks like a hang.
     private func failed(_ why: String) {
-        FileHandle.standardError.write(Data("mmld: video source stopped: \(why)\n".utf8))
+        FileHandle.standardError.write(Data("mobilerigd: video source stopped: \(why)\n".utf8))
         say(error: true, "The rig stopped sending video for \(avd): \(why)")
     }
 
@@ -257,7 +257,7 @@ private final class Opening: @unchecked Sendable {
 
 /// One device's actions, one at a time. Kept by id: reopening must not start another beside a hung one.
 private final class Actions: @unchecked Sendable {
-    let queue = DispatchQueue(label: "mml.actions", qos: .userInitiated)
+    let queue = DispatchQueue(label: "mobilerig.actions", qos: .userInitiated)
     /// Running or waiting. Guarded by the daemon.
     var count = 0
 }
@@ -329,7 +329,7 @@ public final class Daemon: @unchecked Sendable {
     }
 
     private func every(_ seconds: TimeInterval, _ work: @escaping (Daemon) -> Void) {
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mml.timer"))
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mobilerig.timer"))
         timer.schedule(deadline: .now() + seconds, repeating: seconds)
         timer.setEventHandler { [weak self] in
             if let self { work(self) }
@@ -674,7 +674,7 @@ public final class Daemon: @unchecked Sendable {
         if writePrivate(json(state), to: file) {
             lastState = state
         } else {
-            FileHandle.standardError.write(Data("mmld: could not write its state\n".utf8))
+            FileHandle.standardError.write(Data("mobilerigd: could not write its state\n".utf8))
         }
     }
 
@@ -728,7 +728,7 @@ public final class Daemon: @unchecked Sendable {
         guard let request = Request.read(from: connection) else { return false }
         /// The peer's callsign, when it is one of the pinned ones. A label from a peer that already
         /// passed mutual TLS, not a second proof of who it is.
-        let by = request.headers["x-mml-from"].flatMap { o.peerNames.contains($0) ? $0 : nil }
+        let by = request.headers["x-mobilerig-from"].flatMap { o.peerNames.contains($0) ? $0 : nil }
         if request.path == ["v1", "stream"] {
             guard let socket = WebSocket.accept(request, on: connection) else {
                 _ = Response(status: 426, type: "text/plain", body: Data("expected a WebSocket upgrade".utf8))
@@ -783,7 +783,7 @@ public final class Daemon: @unchecked Sendable {
     }
 
     private func noteName(_ request: Request, _ by: String?) {
-        guard let by, let said = request.headers["x-mml-computer"]?.removingPercentEncoding else { return }
+        guard let by, let said = request.headers["x-mobilerig-computer"]?.removingPercentEncoding else { return }
         let name = String(
             String(String.UnicodeScalarView(said.unicodeScalars.filter {
                 ![.control, .format, .surrogate, .privateUse, .unassigned].contains($0.properties.generalCategory)
@@ -792,7 +792,7 @@ public final class Daemon: @unchecked Sendable {
             guard !name.isEmpty, macNames[by] != name else { return }
             macNames[by] = name
             if let file = o.namesFile, !writePrivate(json(macNames), to: file) {
-                FileHandle.standardError.write(Data("mmld: could not keep the Macs' names\n".utf8))
+                FileHandle.standardError.write(Data("mobilerigd: could not keep the Macs' names\n".utf8))
             }
         }
     }
@@ -924,7 +924,7 @@ public final class Daemon: @unchecked Sendable {
             row.stream = lock.withLock { feeds[row.id] }?.streamFigures
             return row
         }
-        // Everything that is not a device: macOS, mmld, adb. One row, so no process is named.
+        // Everything that is not a device: macOS, mobilerigd, adb. One row, so no process is named.
         let devicesMemory = rows.reduce(0) { $0 + $1.memBytes }
         let cpuTotal = hardware.map { $0.p.pct * Double($0.p.cores) + $0.e.pct * Double($0.e.cores) }
         let devicesCPU = rows.reduce(0) { $0 + ($1.cpuPct ?? 0) }

@@ -3,11 +3,11 @@ import Foundation
 /// Turns this Mac into a rig: what needs a person first, then steps that run by themselves. Each step
 /// looks before it changes anything, so all of it can run again.
 public struct RigSetup: Sendable {
-    public static let service = "io.github.mks-01.mac-mobile-lab.mmld"
+    public static let service = "io.github.mks-01.mobilerig.mobilerigd"
     /// Only root can write here, which is why the server is not somewhere any account can create first.
-    private static let support = "/Library/Application Support/mac-mobile-lab"
+    private static let support = "/Library/Application Support/MobileRig"
     static let shared = "\(support)/server"
-    static let server = "\(shared)/mmld"
+    static let server = "\(shared)/mobilerigd"
     static let sdk = "/opt/homebrew/share/android-commandlinetools"
     private static let java = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
     private static let java17 = "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
@@ -21,7 +21,7 @@ public struct RigSetup: Sendable {
     package static let scrcpyURL = "https://github.com/Genymobile/scrcpy/releases/download/v\(scrcpy)/scrcpy-server-v\(scrcpy)"
     static let port: UInt16 = 7412
 
-    /// Where the app keeps system.sh and mmld.
+    /// Where the app keeps system.sh and mobilerigd.
     let parts: URL
     let rig: String
     public init(parts: URL, rig: String) { (self.parts, self.rig) = (parts, rig) }
@@ -39,7 +39,7 @@ public struct RigSetup: Sendable {
         case .done, .going: break
         }
         let folder = Shell.quoted(Self.shared)
-        let line = "sudo -n -u _mml /usr/bin/true && \(Self.serviceStartsServer) && test -d \(folder) && test -O \(folder)"
+        let line = "sudo -n -u _mobilerig /usr/bin/true && \(Self.serviceStartsServer) && test -d \(folder) && test -O \(folder)"
         return (try? await Shell.script(line).ok) ?? false
     }
 
@@ -75,7 +75,7 @@ public struct RigSetup: Sendable {
         let script = systemScript
         guard !script.isEmpty else { throw Shell.Failure("This copy of the app has no setup script. Build it again with make app.") }
         try await Shell.asRoot(script, arguments: [NSUserName(), Bridge.rigAddress, rig],
-            because: "mac-mobile-lab wants to prepare this Mac to run devices and builds.")
+            because: "MobileRig wants to prepare this Mac to run devices and builds.")
     }
 
     // MARK: What runs by itself
@@ -214,22 +214,22 @@ public struct RigSetup: Sendable {
             "org.gradle.daemon.idletimeout=600000",
         ]
         try await must(
-            "tar -C \(Self.sdk) -cf - licenses | (cd /tmp && \(RigTrust.asMml) sh -c 'umask 077; mkdir -p /var/mml/android-sdk && tar -C /var/mml/android-sdk -xf -')")
-        let file = "/var/mml/.gradle/gradle.properties"
+            "tar -C \(Self.sdk) -cf - licenses | (cd /tmp && \(RigTrust.asMobileRig) sh -c 'umask 077; mkdir -p /var/mobilerig/android-sdk && tar -C /var/mobilerig/android-sdk -xf -')")
+        let file = "/var/mobilerig/.gradle/gradle.properties"
         let drop = settings.map { "-e \"/^\($0.prefix(while: { $0 != "=" }))=/d\"" }.joined(separator: " ")
         try await must(
-            "\(RigTrust.asMml) sh -c 'umask 077; mkdir -p /var/mml/.gradle && touch \(file) && sed -i \"\" \(drop) \(file) && printf \"%s\\n\" \(settings.map { "\"\($0)\"" }.joined(separator: " ")) >> \(file)'")
+            "\(RigTrust.asMobileRig) sh -c 'umask 077; mkdir -p /var/mobilerig/.gradle && touch \(file) && sed -i \"\" \(drop) \(file) && printf \"%s\\n\" \(settings.map { "\"\($0)\"" }.joined(separator: " ")) >> \(file)'")
     }
 
     private func emulator(_ tell: @escaping Tell) async throws {
         if !(await holds("test -x \(Self.sdk)/emulator/emulator")) { try await sdkmanager("emulator", tell) }
         if !(await holds("test -e \(Self.sdk)/\(Self.image.replacing(";", with: "/"))/system.img")) { try await sdkmanager(Self.image, tell) }
         // A first device to boot, unless there is one.
-        let avds = "/var/mml/.android/avd"
-        guard !(await holds("\(RigTrust.asMml) sh -c 'ls \(avds)/*.avd >/dev/null 2>&1'")) else { return }
+        let avds = "/var/mobilerig/.android/avd"
+        guard !(await holds("\(RigTrust.asMobileRig) sh -c 'ls \(avds)/*.avd >/dev/null 2>&1'")) else { return }
         let avdmanager = try await must("readlink -f \"$(command -v avdmanager)\"").trimmingCharacters(in: .whitespacesAndNewlines)
         try await must(
-            "\(RigTrust.asMml) env HOME=/var/mml ANDROID_AVD_HOME=\(avds) ANDROID_HOME=\(Self.sdk) JAVA_HOME=\(Self.java) "
+            "\(RigTrust.asMobileRig) env HOME=/var/mobilerig ANDROID_AVD_HOME=\(avds) ANDROID_HOME=\(Self.sdk) JAVA_HOME=\(Self.java) "
                 + "sh -c 'mkdir -p \(avds) && echo no | \"$0\" create avd -n Pixel_8 -d pixel_8 -k \"\(Self.image)\"' \(Shell.quoted(avdmanager))")
     }
 
@@ -242,34 +242,34 @@ public struct RigSetup: Sendable {
     }
 
     private func mirroring() async throws {
-        let file = "/opt/homebrew/share/mml/scrcpy-server-v\(Self.scrcpy).jar"
+        let file = "/opt/homebrew/share/mobilerig/scrcpy-server-v\(Self.scrcpy).jar"
         guard !(await holds("test \"$(shasum -a 256 \(file) | cut -d' ' -f1)\" = \(Self.scrcpySum)")) else { return }
         // Compared before it moves into place: no other bytes get in.
         try await must(
-            "mkdir -p /opt/homebrew/share/mml && t=$(mktemp) && curl -fsSL -o \"$t\" \(Self.scrcpyURL) && "
+            "mkdir -p /opt/homebrew/share/mobilerig && t=$(mktemp) && curl -fsSL -o \"$t\" \(Self.scrcpyURL) && "
                 + "test \"$(shasum -a 256 \"$t\" | cut -d' ' -f1)\" = \(Self.scrcpySum) && mv \"$t\" \(file) && chmod 644 \(file)")
     }
 
     private func installServer() async throws {
-        guard FileManager.default.fileExists(atPath: parts.appending(path: "mmld").path) else {
-            throw Shell.Failure("This copy of the app has no mmld. Build it again with make app.")
+        guard FileManager.default.fileExists(atPath: parts.appending(path: "mobilerigd").path) else {
+            throw Shell.Failure("This copy of the app has no mobilerigd. Build it again with make app.")
         }
         guard await holds(Self.serviceStartsServer) else {
             throw Shell.Failure("The rig still starts its old server. Allow the setup step again, with the password.")
         }
         let (from, to) = (Shell.quoted(parts.path), Shell.quoted(Self.shared))
         // The same copy again, as when a second Mac pairs, must not cut off the first one's stream.
-        guard !(await holds("cmp -s \(from)/mmld \(to)/mmld")) else { return }
+        guard !(await holds("cmp -s \(from)/mobilerigd \(to)/mobilerigd")) else { return }
         try await must(Self.copyLine(from: parts.path, to: Self.shared))
         // launchd starts it again with the new copy. It may not be running yet.
-        _ = try? await Shell.script("\(RigTrust.asMml) pkill -f \(Shell.quoted(Self.server))")
+        _ = try? await Shell.script("\(RigTrust.asMobileRig) pkill -f \(Shell.quoted(Self.server))")
     }
 
     /// Written beside its place and moved in, so the rig never starts half a server. An earlier
     /// version's two files go with it.
     static func copyLine(from: String, to: String) -> String {
         let (from, to) = (Shell.quoted(from), Shell.quoted(to))
-        return "cp \(from)/mmld \(to)/.mmld && chmod 755 \(to)/.mmld && mv \(to)/.mmld \(to)/mmld && rm -f \(to)/mmld.js \(to)/mml-helper"
+        return "cp \(from)/mobilerigd \(to)/.mobilerigd && chmod 755 \(to)/.mobilerigd && mv \(to)/.mobilerigd \(to)/mobilerigd && rm -f \(to)/mobilerigd.js \(to)/mobilerig-helper"
     }
 
     /// The server starts once a Mac's certificate is there, which that Mac brings when it hears this far.
@@ -279,18 +279,18 @@ public struct RigSetup: Sendable {
             tell(nil, "waiting for your Mac")
             try await Task.sleep(for: .seconds(2))
         }
-        throw Shell.Failure("The rig server did not start. Its log is /var/mml/mmld.log.")
+        throw Shell.Failure("The rig server did not start. Its log is /var/mobilerig/mobilerigd.log.")
     }
 
     /// Macs whose certificate the rig holds.
     public static func pairedMacs() async -> [String] {
-        let list = (try? await Shell.script("\(RigTrust.asMml) ls \(RigTrust.rigHome)/peers").out) ?? ""
+        let list = (try? await Shell.script("\(RigTrust.asMobileRig) ls \(RigTrust.rigHome)/peers").out) ?? ""
         return list.split(separator: "\n").filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }.filter(Pairing.isCallsign)
     }
 
     /// What each paired Mac calls itself, by callsign, once it has told the server.
     public static func macNames() async -> [String: String] {
-        let kept = (try? await Shell.script("\(RigTrust.asMml) cat \(RigTrust.rigHome)/names.json").out) ?? ""
+        let kept = (try? await Shell.script("\(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/names.json").out) ?? ""
         return (try? JSONDecoder().decode([String: String].self, from: Data(kept.utf8))) ?? [:]
     }
 
@@ -300,8 +300,8 @@ public struct RigSetup: Sendable {
 
     // MARK: What the paired Mac sees
 
-    static let progressFile = URL.homeDirectory.appending(path: ".mml/setup.json")
-    private static let confirmedFile = URL.homeDirectory.appending(path: ".mml/confirmed")
+    static let progressFile = URL.homeDirectory.appending(path: ".mobilerig/setup.json")
+    private static let confirmedFile = URL.homeDirectory.appending(path: ".mobilerig/confirmed")
 
     /// Whether the person has confirmed on the Mac.
     public static func isConfirmed() -> Bool { FileManager.default.fileExists(atPath: confirmedFile.path) }
@@ -312,19 +312,19 @@ public struct RigSetup: Sendable {
 
     /// Run on the Mac: tells the rig that the person said yes.
     public static func confirm(on rig: String) async throws {
-        let result = try await Shell.ssh(rig, "umask 077; mkdir -p ~/.mml && touch ~/.mml/confirmed")
+        let result = try await Shell.ssh(rig, "umask 077; mkdir -p ~/.mobilerig && touch ~/.mobilerig/confirmed")
         guard result.ok else { throw Shell.Failure("Paired, but SSH to \(rig) does not work yet. \(Shell.lastLine(result.err))") }
     }
 
     /// Run on the Mac: how far the rig is. Nil before it has started.
     public static func progress(on rig: String) async throws -> [Step]? {
-        let result = try await Shell.ssh(rig, "head -c 20000 ~/.mml/setup.json 2>/dev/null || true")
+        let result = try await Shell.ssh(rig, "head -c 20000 ~/.mobilerig/setup.json 2>/dev/null || true")
         guard result.ok else { throw Shell.Failure("\(rig) is not answering.") }
         return try? JSONDecoder().decode([Step].self, from: Data(result.out.utf8))
     }
 
     /// Run on the Mac: whether there is a user on the rig to hold certificates.
     public static func canPin(on rig: String) async -> Bool {
-        (try? await Shell.ssh(rig, "cd /tmp && \(RigTrust.asMml) /usr/bin/true").ok) ?? false
+        (try? await Shell.ssh(rig, "cd /tmp && \(RigTrust.asMobileRig) /usr/bin/true").ok) ?? false
     }
 }

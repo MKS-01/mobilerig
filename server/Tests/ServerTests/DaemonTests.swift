@@ -117,14 +117,14 @@ struct DaemonTests {
         #expect(boot("bravo").contains(#""ok":true"#))
         #expect(boot("charlie", "?confirm=1").contains("is full: 2 of 2"))
         #expect(rig.audited.last == "device.boot charlie (refused: full) false")
-        // The activity page names only mac-mobile-lab's workloads, and one row for everything else.
+        // The activity page names only MobileRig's workloads, and one row for everything else.
         let activity = send("GET", "/v1/activity", port: rig.port)?.body ?? ""
         #expect(activity.contains("everything else") && activity.contains(#""id":"bravo""#))
     }
 
     @Test func `rig status names Macs by callsign, key and their own name`() throws {
         let rig = try TestRig { options, home in options.namesFile = "\(home)/names.json" }
-        let request = "GET /v1/rig HTTP/1.1\r\nHost: rig\r\nConnection: close\r\nx-mml-from: alpha\r\nx-mml-computer: Alpha%07%20Mac\r\n\r\n"
+        let request = "GET /v1/rig HTTP/1.1\r\nHost: rig\r\nConnection: close\r\nx-mobilerig-from: alpha\r\nx-mobilerig-computer: Alpha%07%20Mac\r\n\r\n"
         let reply = exchange(port: rig.port, as: macIdentity, Data(request.utf8)) ?? ""
         #expect(reply.contains(#""computer":"Alpha Mac""#) && reply.contains(#""name":"alpha""#))
         #expect(reply.contains(Keys.fingerprint(pem: macIdentity.certificate)))

@@ -20,12 +20,12 @@ struct ScrcpySession: Sendable {
 
     func stop() async { await close() }
 
-    private static let onPhone = "/data/local/tmp/mml-scrcpy.jar"
+    private static let onPhone = "/data/local/tmp/mobilerig-scrcpy.jar"
     /// The picture is scaled to fit this box, as on the rig.
     private static let box = 1600
 
     /// The server file, fetched once and used only while its SHA-256 is the pinned one.
-    static func jar(in folder: URL = .applicationSupportDirectory.appending(path: "mac-mobile-lab")) async throws -> URL {
+    static func jar(in folder: URL = .applicationSupportDirectory.appending(path: "MobileRig")) async throws -> URL {
         let file = folder.appending(path: "scrcpy-server-v\(RigSetup.scrcpy).jar")
         func isPinned(_ data: Data) -> Bool {
             SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == RigSetup.scrcpySum

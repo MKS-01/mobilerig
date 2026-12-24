@@ -70,7 +70,7 @@ public struct AndroidTerms: Sendable, Equatable, Identifiable {
 
     // MARK: What was accepted
 
-    private static func file(_ home: URL) -> URL { home.appending(path: ".mml/android-terms.json") }
+    private static func file(_ home: URL) -> URL { home.appending(path: ".mobilerig/android-terms.json") }
 
     public static func accept(_ terms: [AndroidTerms], home: URL = .homeDirectory) throws {
         let file = file(home)

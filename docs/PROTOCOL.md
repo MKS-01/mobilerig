@@ -1,6 +1,6 @@
-# mac-mobile-lab wire protocol
+# MobileRig wire protocol
 
-The contract between a Mac (the mac-mobile-lab app) and `mmld` (the rig). Source of truth:
+The contract between a Mac (the MobileRig app) and `mobilerigd` (the rig). Source of truth:
 `server/Sources/Server/Wire.swift`, and `apps/mac/Sources/LabSetup/PairMessages.swift` for
 [pairing](#pairing). Within a protocol version every change is additive-only.
 
@@ -12,8 +12,8 @@ Two hops carry a device's screen to a window on the Mac. Only the first is this 
 
 | Hop | Carries | Protection |
 |---|---|---|
-| **App ↔ `mmld`, this document** | HTTPS requests and one WebSocket per window, `/v1/*` | Mutual TLS 1.3, both keys pinned, every message schema-checked with a size limit |
-| `mmld` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `simctl` for iOS, with `mmld sim`, a child process, for each simulator's screen and input | Never leaves the rig; runs as `_mml` |
+| **App ↔ `mobilerigd`, this document** | HTTPS requests and one WebSocket per window, `/v1/*` | Mutual TLS 1.3, both keys pinned, every message schema-checked with a size limit |
+| `mobilerigd` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `simctl` for iOS, with `mobilerigd sim`, a child process, for each simulator's screen and input | Never leaves the rig; runs as `_mobilerig` |
 
 Two kinds of traffic share the link. **Request and answer** (HTTP) lists devices, boots and stops
 them, installs a build, runs builds and reads the rig's state. **The stream** (one WebSocket per viewer)
@@ -22,22 +22,22 @@ its own device; see [One session, step by step](#one-session-step-by-step).
 
 ## Transport
 
-- `mmld` listens on concrete IPs, never a wildcard: a bridge interface's address, or loopback.
+- `mobilerigd` listens on concrete IPs, never a wildcard: a bridge interface's address, or loopback.
   It refuses a Wi-Fi or Ethernet address. One listener per address, at most 4, all with the
   same TLS and the same pinned peers. One bad address stops it before any listener opens.
 - Every connection is mutual TLS 1.3. Each side trusts only the other's pinned certificate.
   The app swaps them over the SSH link that [pairing](#pairing) set up. Each Mac is pinned
   under its own callsign, so several can share one rig.
-- A Mac sends `x-mml-from: <callsign>` on each request and on the stream upgrade, and
+- A Mac sends `x-mobilerig-from: <callsign>` on each request and on the stream upgrade, and
   the audit log records it as `by`. It is a label from a peer that already passed mutual
   TLS, not a second proof of identity; a name that is not a pinned peer's is dropped.
 - A rig serves at most `--max-macs` pinned Macs (default 2); more pinned certificates
-  stop `mmld`. It announces itself nowhere.
+  stop `mobilerigd`. It announces itself nowhere.
 - The rig's certificate names every address it is reached at (`subjectAltName`).
 
 ## Pairing
 
-The rig's app opens a separate listener on port 7413, for 2 minutes. `mmld` is not
+The rig's app opens a separate listener on port 7413, for 2 minutes. `mobilerigd` is not
 involved and never accepts an unpinned peer. It is TLS 1.3 with a throwaway certificate the Mac
 cannot check; the typed code is what proves the two sides. One WebSocket, `/v1/pair`, JSON text,
 at most 4096 bytes a message, one Mac at a time. A request with an `Origin`, an unknown or
@@ -54,9 +54,9 @@ out-of-order message, or a peer that stalls for 10 s before its code is refused.
 Nonces are 32 random bytes in hex. Keys are public key lines without their comment. Each hash is
 SHA-256 over a JSON array of strings, results in lowercase hex:
 
-- `terms` = H(`"mml-pair-terms-1"`, name, sshKey, rig, account, hostKey)
-- `commit` = H(`"mml-pair-commit-1"`, terms, rig nonce). The Mac checks it at step 4.
-- code = the first 6 bytes of H(`"mml-pair-code-1"`, terms, Mac nonce, rig nonce) as a
+- `terms` = H(`"mobilerig-pair-terms-1"`, name, sshKey, rig, account, hostKey)
+- `commit` = H(`"mobilerig-pair-commit-1"`, terms, rig nonce). The Mac checks it at step 4.
+- code = the first 6 bytes of H(`"mobilerig-pair-code-1"`, terms, Mac nonce, rig nonce) as a
   big-endian number, modulo 1,000,000, padded to 6 digits.
 
 The Mac shows the code and the user types it on the rig. Three wrong codes, or three codes handed
@@ -67,7 +67,7 @@ until the user confirms that the rig's own screen says it paired.
 
 What crosses the link when a Mac opens a device. The app pinned the rig's certificate at pairing.
 
-1. **Hello.** `GET /v1/hello` answers `{ "protocol": 1, "daemon": "mmld", ... }`. The app asks
+1. **Hello.** `GET /v1/hello` answers `{ "protocol": 1, "daemon": "mobilerigd", ... }`. The app asks
    it once per connection, and will not go on with a `protocol` it does not speak.
 2. **List.** `GET /v1/devices` answers the devices and their `state`. Nothing runs until asked.
 3. **Boot.** `POST /v1/devices/Pixel_8/boot`. Past comfortable the rig answers `409` with
@@ -96,19 +96,19 @@ Every pinned Mac is equal: each may watch and drive any device, boot, stop, inst
 is refused at the memory limit, whoever asks. An unpinned peer cannot connect at all: the TLS
 handshake fails.
 
-`mmld` speaks as much HTTP/1.1 and WebSocket as the app uses: a request body needs a `Content-Length`
+`mobilerigd` speaks as much HTTP/1.1 and WebSocket as the app uses: a request body needs a `Content-Length`
 (no chunked bodies), and a WebSocket message is one unfragmented frame, with no extensions.
 
 ## Pause
 
-The rig's own app can pause it. While paused `mmld` cancels builds, shuts down emulators and
+The rig's own app can pause it. While paused `mobilerigd` cancels builds, shuts down emulators and
 simulators and closes every device's session, saying why in a `notice`. `boot`, both installs and
 `POST /v1/builds` answer `409` and are audited, and `select` is refused in words. `stop`, reading and
 the lists still work. No route sets or clears it.
 
-Two files in `~/.mml` on the rig pass between `mmld` and that app, which holds no key to ask it:
+Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, which holds no key to ask it:
 `paused` (there or not, written by the app, audited as `rig.pause` and `rig.resume`) and `state.json`
-(`{ "linked": [callsigns heard from in the last 20 s], "building": bool }`, written by `mmld`).
+(`{ "linked": [callsigns heard from in the last 20 s], "building": bool }`, written by `mobilerigd`).
 
 ## Compatibility
 
@@ -121,9 +121,11 @@ Two files in `~/.mml` on the rig pass between `mmld` and that app, which holds n
   `select` is sent only by the viewer.
 - A change that cannot be additive makes version 2, and `hello.protocol` says which. The app
   checks it, and asks for both Macs to be updated.
-- One exception, before any release: on 2026-12-20 the project's rename changed `hello.daemon`,
-  the `x-mml-from` header, the Bonjour services (since removed) and the pairing labels, all from `lsim`. Nothing
-  bridges the two: each side refuses the other at `hello`, so update both Macs together.
+- Two exceptions, both before any release, when the project was renamed. On 2026-12-20 (from `lsim` to
+  `mml`): `hello.daemon`, the `x-mml-from` header, the Bonjour services (since removed) and the pairing
+  labels. On 2026-12-24 (from `mml` to `mobilerig`): `hello.daemon`, the `x-mobilerig-from` and
+  `x-mobilerig-computer` headers and the pairing labels. Nothing bridges old and new, so update both
+  Macs together and pair them again.
 - `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Wire.swift`, or as the pairing
   messages in `apps/mac/Sources/LabSetup/PairMessages.swift`.
 
@@ -143,7 +145,7 @@ A message over a limit is refused before it is parsed.
 ### `GET /v1/hello`
 
 ```json
-{ "protocol": 1, "daemon": "mmld", "version": "0.1.0+abc1234", "rig": "rig-alpha" }
+{ "protocol": 1, "daemon": "mobilerigd", "version": "0.1.0+abc1234", "rig": "rig-alpha" }
 ```
 
 `rig` is a callsign (`^[a-z][a-z0-9-]{0,31}$`), never the hostname. Unknown keys are
@@ -162,7 +164,7 @@ refused. `version` is the app's version and the server's last commit, stamped wh
 }
 ```
 
-`simctl` takes 20 s and more while a simulator boots, so the simulators here can be a read old: `mmld`
+`simctl` takes 20 s and more while a simulator boots, so the simulators here can be a read old: `mobilerigd`
 waits 1 s and then gives the last list, with `booting` and `stopping` still current. A Mac should give
 this request and `/v1/activity` longer than `hello`, which stays quick.
 
@@ -181,7 +183,7 @@ otherwise, and then `detail` says why in words. `boot` and `stop` on it are refu
 An iOS simulator has `platform: "ios"`, `kind: "simulator"`, `os` (such as `"iOS 27.0"`),
 `api: null` and an `avd` of `ios-<name>-<version>`, such as `ios-iphone-17e-27.0`. Only a rig
 with Xcode lists any. A viewer from before `"ios"` existed refuses the whole list, so update
-mac-mobile-lab on every Mac before starting this `mmld` on a rig with Xcode.
+MobileRig on every Mac before starting this `mobilerigd` on a rig with Xcode.
 
 ### `POST /v1/devices/:avd/<action>`
 
@@ -189,7 +191,7 @@ No body, except `install`. Every answer is `{ "ok": boolean, "text": string ≤ 
 
 | Action | Does | Audited |
 |---|---|---|
-| `boot` | Starts the emulator or simulator headless, as `_mml`; answers at once, `state` shows `booting` until it is up | `device.boot` |
+| `boot` | Starts the emulator or simulator headless, as `_mobilerig`; answers at once, `state` shows `booting` until it is up | `device.boot` |
 | `stop` | Stops it, also while it boots; if it was on the stream, the stream shows nothing. An emulator still up after 30 s is killed. The rig does the same on its own to an emulator or simulator nothing was done on for `--idle-minutes` (30; 0 never; the rig's window can change it), after a 2-minute warning, audited with the target `<id> (idle)` | `device.stop` |
 | `select` | The older way: shows a running device on every connected viewer, each getting a `device` message and a key frame. A viewer now chooses for itself with the stream's `select` message | no |
 | `install` | Body: one APK, or for iOS a zip holding one simulator `.app`. `Content-Length` required, at most 512 MiB, streamed to a private file, checked for the zip signature, installed with `adb install -r -t` or `simctl install`, then deleted | `install` |
@@ -208,9 +210,9 @@ real iPhone.
 
 ### Builds
 
-A build runs a project's own recipe (`mml.toml`) on the rig, as `_mml`. The source gets there
-outside this contract: the Mac app copies it with rsync over SSH to `/var/mml/projects/<name>`,
-and `mmld` neither checks nor audits that copy. Over the wire goes only the project's name, never
+A build runs a project's own recipe (`mobilerig.toml`) on the rig, as `_mobilerig`. The source gets there
+outside this contract: the Mac app copies it with rsync over SSH to `/var/mobilerig/projects/<name>`,
+and `mobilerigd` neither checks nor audits that copy. Over the wire goes only the project's name, never
 a command or a path. Android debug builds only.
 
 | Request | Does | Audited |
@@ -231,7 +233,7 @@ cancel answers `409`; the log or install of an unknown build `404`.
 A build is `{ id, project, status, queuedAt, startedAt?, finishedAt?, error?, artifact?, by? }`,
 with `status` one of `queued`, `running`, `passed`, `failed`, `canceled`, times in milliseconds
 on the rig's clock, and `artifact` `{ name, bytes, appId? }` once passed. One build runs at a
-time, for at most 60 minutes. The last 20 finished ones are kept; one under way when `mmld`
+time, for at most 60 minutes. The last 20 finished ones are kept; one under way when `mobilerigd`
 restarts is `failed`. Log lines have the build user's home, other home folders, the rig's
 hostname and private network addresses replaced.
 
@@ -242,7 +244,7 @@ on screen and every 15 s otherwise. `rig`, then:
 
 - `hardware`: `chip`, `gpuCores`, `p` and `e` (`pct`, `mhz`, `cores`), `gpu` (`pct`,
   `mhz`), `power` (`cpuW`, `gpuW`, `mediaW`, `totalW`), `tempC`, `fansRpm`. From macmon, which
-  mmld runs only while someone polls (it stops 6 s after the last request). `null` where
+  mobilerigd runs only while someone polls (it stops 6 s after the last request). `null` where
   macmon is not installed.
 - `memory`: the same `HostMemory` as `/v1/rig`.
 - `paused` (optional): `true` while the rig is [paused](#pause), absent otherwise.
@@ -251,7 +253,7 @@ on screen and every 15 s otherwise. `rig`, then:
   is in `docs/PLAN.md`.
 - `workloads` (at most 32): `id`, `name`, `kind` (`emulator`, `simulator`, `usb`, `build`, `system`),
   `state`, `memBytes`, `cpuPct` (of one core), `gpuPct`, `stream` (`fps`, `mbps`, only
-  for the device on the stream), `upS`. Only mac-mobile-lab's own workloads are named; everything
+  for the device on the stream), `upS`. Only MobileRig's own workloads are named; everything
   else on the Mac is one `system` row. No serials, users, paths or process names.
 
 ### `GET /v1/rig`
@@ -263,11 +265,11 @@ The rig's callsign, `version`, key fingerprint (`key`, SHA-256 as colon-separate
 entries `{ t, action, target, ok, by? }` (`by` is the pinned Mac's callsign, absent on older entries), newest
 first.
 
-A Mac says its own name in `x-mml-computer`, percent-encoded, on `GET /v1/rig`. The rig takes it only with a
-pinned `x-mml-from`, drops control characters, cuts it to 64, and keeps it in `names.json` for the two Macs'
+A Mac says its own name in `x-mobilerig-computer`, percent-encoded, on `GET /v1/rig`. The rig takes it only with a
+pinned `x-mobilerig-from`, drops control characters, cuts it to 64, and keeps it in `names.json` for the two Macs'
 screens. Names are never logged.
 
-Added in M0 step 5, both optional (an older mmld leaves them out):
+Added in M0 step 5, both optional (an older mobilerigd leaves them out):
 
 - `memory`: a `HostMemory`, `{ totalBytes, appBytes, wiredBytes, compressedBytes,
   cachedBytes, swapUsedBytes, pressure }`, split as Activity Monitor does (app = anonymous
@@ -295,8 +297,8 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 
 - Baseline profile, no B-frames. The SPS carries a VUI with `max_num_reorder_frames = 0`,
   so a decoder shows each frame the moment it is decoded (VideoToolbox writes no VUI;
-  `mmld` adds one).
-- A new viewer's first frame is a key frame: `mmld` replays the frames since the last
+  `mobilerigd` adds one).
+- A new viewer's first frame is a key frame: `mobilerigd` replays the frames since the last
   key frame on connect, so a still screen shows at once. While the source is idle,
   the last picture is repeated at 2 fps (a simulator's first five times at 10 fps), with a
   key frame at least every 5 seconds or so. A viewer that falls behind (over 512 KiB
@@ -315,19 +317,19 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 | `notice` | rig → Mac | `level`: `info` or `error`; `text`: ≤ 500 characters. The answer to one `rotate`, `posture`, `openUrl` or `app`, sent to the viewer that asked; also sent to every viewer when the video source stops, and to a device's viewers before the rig shuts it down for being idle |
 | `select` | Mac → rig | `avd`: a running device to show on this connection only, or `null` for none. Others are unaffected. The answer is a `device` message; if the device is not running or can't open, a `notice` with the reason, and the viewer stays where it was |
 | `device` | rig → Mac | `avd`: the device this connection now shows, or `null`. Sent on connect (when the rig serves devices) and on every change |
-| `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Not sent since 2026-12-24: it told a Mac on a network to watch only, and `mmld` listens on Thunderbolt and loopback alone. The app treats a connection as allowed until told otherwise, so the type stays reserved |
+| `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Not sent since 2026-12-24: it told a Mac on a network to watch only, and `mobilerigd` listens on Thunderbolt and loopback alone. The app treats a connection as allowed until told otherwise, so the type stays reserved |
 | `log` | rig → Mac | `lines`: up to 200 of `{ t, level, tag, pid, msg }`: `t` ms since the epoch (device clock), `level` one of `V D I W E F`, `tag` ≤ 64 chars, `msg` ≤ 1000 chars (the rig cuts longer ones) |
 
-Touch coordinates are fractions so the viewer needs no device size; `mmld` scales them
+Touch coordinates are fractions so the viewer needs no device size; `mobilerigd` scales them
 to the device's pixels, following the picture's orientation. Input and actions go only
 to the device this connection shows. Each device has one session however many viewers
 watch it, and it closes when the last one leaves; a new viewer starts on the device shown
 last. No message can carry a command or a file: `openUrl` and
-`app` values are checked against the patterns above in `mmld`
+`app` values are checked against the patterns above in `mobilerigd`
 before they are single-quoted into the device's shell. `app` and `openUrl` are written to
 the rig's audit log (time, action, target, result).
 
-`mmld` sends `log` batches every 100 ms and replays its last 500 lines to a viewer that
+`mobilerigd` sends `log` batches every 100 ms and replays its last 500 lines to a viewer that
 connects. When the device rotates or folds, the picture changes shape and the stream restarts at
 the new size with a key frame. A viewer that sends `log`, `notice`, `device` or `drive` is
 closed with `1008`.
@@ -335,7 +337,7 @@ closed with `1008`.
 An unknown `type`, an extra key, non-JSON, an oversized message or a binary one from the Mac closes
 the socket with code `1008` (policy violation). A control frame over 125 bytes closes it with `1002`.
 
-A peer can't make `mmld` hold work or bytes without end. Of the `select`s sent while a device opens,
+A peer can't make `mobilerigd` hold work or bytes without end. Of the `select`s sent while a device opens,
 only the newest is acted on, and a rig opens at most 8 devices at once. A device takes 8 actions at once, running and waiting; further ones are
 answered with an error `notice` and audited as failed. A connection with over 16 MiB unsent is closed.
 

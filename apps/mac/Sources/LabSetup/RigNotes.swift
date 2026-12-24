@@ -6,15 +6,15 @@ extension RigSetup {
 
     private static let developer = "/Applications/Xcode.app/Contents/Developer"
 
-    /// Minutes before `mmld` shuts down a device nothing is done on; 0 never. The same default as its own.
+    /// Minutes before `mobilerigd` shuts down a device nothing is done on; 0 never. The same default as its own.
     public static func idleMinutes() async -> Int {
-        let chosen = try? await Shell.script("cd /tmp && \(RigTrust.asMml) cat \(RigTrust.rigHome)/idle-minutes").out
+        let chosen = try? await Shell.script("cd /tmp && \(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/idle-minutes").out
         return chosen.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 30
     }
 
     public static func setIdleMinutes(_ minutes: Int) async throws {
         let write = Shell.quoted("umask 077; echo \(minutes) > \(RigTrust.rigHome)/idle-minutes")
-        let result = try await Shell.script("cd /tmp && \(RigTrust.asMml) sh -c \(write)")
+        let result = try await Shell.script("cd /tmp && \(RigTrust.asMobileRig) sh -c \(write)")
         guard result.ok else { throw Shell.Failure("The time could not be saved. \(Shell.lastLine(result.err))") }
     }
 
@@ -26,17 +26,17 @@ extension RigSetup {
     }
 
     public static func serverState() async -> ServerState? {
-        let text = try? await Shell.script("cd /tmp && \(RigTrust.asMml) cat \(RigTrust.rigHome)/state.json").out
+        let text = try? await Shell.script("cd /tmp && \(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/state.json").out
         return text.flatMap { try? JSONDecoder().decode(ServerState.self, from: Data($0.utf8)) }
     }
 
-    /// `mmld` looks for this file: while it is there, nothing runs and nothing new is taken.
-    static func pauseScript(_ paused: Bool, asMml: String = RigTrust.asMml, folder: String = RigTrust.rigHome) -> String {
-        "\(asMml) \(paused ? "touch" : "rm -f") \(Shell.quoted("\(folder)/paused"))"
+    /// `mobilerigd` looks for this file: while it is there, nothing runs and nothing new is taken.
+    static func pauseScript(_ paused: Bool, asMobileRig: String = RigTrust.asMobileRig, folder: String = RigTrust.rigHome) -> String {
+        "\(asMobileRig) \(paused ? "touch" : "rm -f") \(Shell.quoted("\(folder)/paused"))"
     }
 
     public static func isPaused() async -> Bool {
-        let there = "cd /tmp && \(RigTrust.asMml) test -e \(RigTrust.rigHome)/paused"
+        let there = "cd /tmp && \(RigTrust.asMobileRig) test -e \(RigTrust.rigHome)/paused"
         return (try? await Shell.script(there).ok) == true
     }
 
@@ -69,7 +69,7 @@ extension RigSetup {
     public static func servesNetworkNow() async -> Bool {
         let commands = (try? await Shell.run("/bin/ps", ["-axww", "-o", "command="]).out) ?? ""
         // Only where the build user is there already: a refused sudo goes into the system's log.
-        let names = (try? await Shell.script("id -u _mml >/dev/null && \(RigTrust.asMml) cat \(RigTrust.rigHome)/identity.san").out) ?? ""
+        let names = (try? await Shell.script("id -u _mobilerig >/dev/null && \(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/identity.san").out) ?? ""
         return servesNetwork(certificate: names.trimmingCharacters(in: .whitespacesAndNewlines), commands: commands)
     }
 }

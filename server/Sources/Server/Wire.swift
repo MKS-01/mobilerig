@@ -1,4 +1,4 @@
-// The wire contract (docs/PROTOCOL.md): what mmld says and what it accepts. Additive-only within a
+// The wire contract (docs/PROTOCOL.md): what mobilerigd says and what it accepts. Additive-only within a
 // protocol version. The app has its own copy of the shapes it reads.
 import Foundation
 
@@ -56,7 +56,7 @@ extension String {
     }
 }
 
-// MARK: What mmld says
+// MARK: What mobilerigd says
 
 /// Sent as `null` rather than left out, as the contract has it.
 @propertyWrapper
@@ -71,7 +71,7 @@ public struct Null<Value: Encodable & Sendable>: Encodable, Sendable {
 
 struct Hello: Encodable {
     let `protocol` = protocolVersion
-    let daemon = "mmld"
+    let daemon = "mobilerigd"
     let version: String
     let rig: String
 }
@@ -363,7 +363,7 @@ func videoMessage(key: Bool, captureUs: UInt64, data: Data) -> Data {
     return out
 }
 
-// MARK: What mmld accepts
+// MARK: What mobilerigd accepts
 
 /// A message from a Mac. Anything else, an extra key included, ends the session.
 enum ControlMessage: Equatable {

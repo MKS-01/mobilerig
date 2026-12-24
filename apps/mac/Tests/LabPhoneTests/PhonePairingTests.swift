@@ -8,7 +8,7 @@ import Testing
 struct PhonePairingTests {
     @Test func `only the phone that scanned is paired, and the password stays out of the arguments`() async throws {
         let pairing = PhonePairing()
-        #expect(pairing.code.wholeMatch(of: /WIFI:T:ADB;S:mml-[0-9a-f]{8};P:[0-9a-f]{16};;/) != nil)
+        #expect(pairing.code.wholeMatch(of: /WIFI:T:ADB;S:mobilerig-[0-9a-f]{8};P:[0-9a-f]{16};;/) != nil)
         let password = String(try #require(pairing.code.firstMatch(of: /P:([0-9a-f]+);/)).1)
         // Another phone's offer, then ours with something that is not an address, then ours.
         let adb = try FakeAdb(services: """
@@ -42,7 +42,7 @@ struct PhonePairingTests {
 }
 
 private struct FakeAdb {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "mml-adb-\(UUID().uuidString)")
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "mobilerig-adb-\(UUID().uuidString)")
     var path: String { folder.appending(path: "adb").path }
     var arguments: [String] { read("arguments").split(separator: "\n").map(String.init) }
     var input: String { read("input") }

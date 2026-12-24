@@ -23,7 +23,7 @@ struct PhoneEngineTests {
     @MainActor @Test func `a phone's picture is shown, and touches, keys and logs cross`() async throws {
         let server = try await FakeScrcpy.start()
         defer { server.stop() }
-        let folder = FileManager.default.temporaryDirectory.appending(path: "mml-phone-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mobilerig-phone-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let adb = folder.appending(path: "adb").path
         try """

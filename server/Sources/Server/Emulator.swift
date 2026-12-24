@@ -115,14 +115,14 @@ struct Picture {
 final class EmulatorRPC: @unchecked Sendable {
     private let base: String
     private let authorization: String
-    private let handle = mml_grpc_open()
+    private let handle = mobilerig_grpc_open()
 
     init(port: Int, token: String) {
         base = "http://127.0.0.1:\(port)/android.emulation.control.EmulatorController/"
         authorization = "authorization: Bearer \(token)"
     }
 
-    deinit { mml_grpc_close(handle) }
+    deinit { mobilerig_grpc_close(handle) }
 
     private final class Stream {
         var pending: [UInt8] = []
@@ -171,7 +171,7 @@ final class EmulatorRPC: @unchecked Sendable {
         let stream = Stream(message: reply, stop: stop)
         return withExtendedLifetime(stream) {
             framed.withUnsafeBytes { bytes in
-                Int(mml_grpc_call(
+                Int(mobilerig_grpc_call(
                     handle, base + method, authorization, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, timeout,
                     { bytes, length, context in
                         Unmanaged<Stream>.fromOpaque(context!).takeUnretainedValue()
@@ -353,7 +353,7 @@ final class EmulatorScreen: @unchecked Sendable {
 /// tap is better than a queue that replays late.
 final class EmulatorInput: @unchecked Sendable {
     private let rpc: EmulatorRPC
-    private let queue = DispatchQueue(label: "mml.input", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "mobilerig.input", qos: .userInteractive)
     private let panel: FrameShape
     private let shape: @Sendable () -> FrameShape
 

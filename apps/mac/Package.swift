@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "mac-mobile-lab",
+    name: "MobileRig",
     // macOS 26 is where the glass APIs start.
     platforms: [.macOS(.v26)],
     targets: [
@@ -15,7 +15,7 @@ let package = Package(
         // The way in for an AI agent: its protocol, its checks and its socket. No phones in here.
         .target(name: "LabAgent"),
         .executableTarget(
-            name: "MacMobileLab",
+            name: "MobileRig",
             dependencies: ["LabAgent", "LabPhone", "LabSetup", "LabStream"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),

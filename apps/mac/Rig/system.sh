@@ -1,51 +1,51 @@
 #!/bin/bash
-# Prepares this Mac to be a rig. mac-mobile-lab runs it once, as root, after macOS has asked for your
+# Prepares this Mac to be a rig. MobileRig runs it once, as root, after macOS has asked for your
 # password. Safe to run again: it only changes what is not set yet. It
-#   1. adds _mml, a hidden user without a password, which runs devices and builds instead of you
-#   2. lets you start things as _mml, and nothing as root
+#   1. adds _mobilerig, a hidden user without a password, which runs devices and builds instead of you
+#   2. lets you start things as _mobilerig, and nothing as root
 #   3. keeps this Mac awake on power, also with the lid closed
 #   4. gives the Thunderbolt cable its fixed address
-#   5. starts the rig server with this Mac, as _mml
+#   5. starts the rig server with this Mac, as _mobilerig
 #   6. installs Apple's command line tools and Homebrew, if they are missing
 set -euo pipefail
 OWNER="$1" ADDRESS="$2" RIG="$3"
 [[ "$OWNER" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ && "$OWNER" != root ]] || { echo "Not an account: $OWNER" >&2; exit 1; }
 [[ "$ADDRESS" =~ ^[0-9.]+$ && "$RIG" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "Not an address or a name" >&2; exit 1; }
-HOME_OF_MML=/var/mml
-SERVICE=io.github.mks-01.mac-mobile-lab.mmld
-SUPPORT="/Library/Application Support/mac-mobile-lab"
+HOME_OF_MOBILERIG=/var/mobilerig
+SERVICE=io.github.mks-01.mobilerig.mobilerigd
+SUPPORT="/Library/Application Support/MobileRig"
 SERVER="$SUPPORT/server"
 
-# 1. The _mml user: an id below 500, no password, no login shell.
-if ! dscl . -read /Users/_mml >/dev/null 2>&1; then
+# 1. The _mobilerig user: an id below 500, no password, no login shell.
+if ! dscl . -read /Users/_mobilerig >/dev/null 2>&1; then
   used=" $(dscl . -list /Users UniqueID | awk '{print $2}' | tr '\n' ' ') $(dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | tr '\n' ' ') "
   id=""
   for i in $(seq 499 -1 400); do
     case "$used" in *" $i "*) ;; *) id=$i; break ;; esac
   done
   [ -n "$id" ] || { echo "No free user id between 400 and 499" >&2; exit 1; }
-  dscl . -create /Groups/_mml
-  dscl . -create /Groups/_mml PrimaryGroupID "$id"
-  dscl . -create /Groups/_mml RealName "mac-mobile-lab"
-  dscl . -create /Groups/_mml Password "*"
-  dscl . -create /Users/_mml
-  dscl . -create /Users/_mml UniqueID "$id"
-  dscl . -create /Users/_mml PrimaryGroupID "$id"
-  dscl . -create /Users/_mml UserShell /usr/bin/false
-  dscl . -create /Users/_mml NFSHomeDirectory "$HOME_OF_MML"
-  dscl . -create /Users/_mml RealName "mac-mobile-lab"
-  dscl . -create /Users/_mml Password "*"
-  dscl . -create /Users/_mml IsHidden 1
+  dscl . -create /Groups/_mobilerig
+  dscl . -create /Groups/_mobilerig PrimaryGroupID "$id"
+  dscl . -create /Groups/_mobilerig RealName "MobileRig"
+  dscl . -create /Groups/_mobilerig Password "*"
+  dscl . -create /Users/_mobilerig
+  dscl . -create /Users/_mobilerig UniqueID "$id"
+  dscl . -create /Users/_mobilerig PrimaryGroupID "$id"
+  dscl . -create /Users/_mobilerig UserShell /usr/bin/false
+  dscl . -create /Users/_mobilerig NFSHomeDirectory "$HOME_OF_MOBILERIG"
+  dscl . -create /Users/_mobilerig RealName "MobileRig"
+  dscl . -create /Users/_mobilerig Password "*"
+  dscl . -create /Users/_mobilerig IsHidden 1
 fi
-mkdir -p "$HOME_OF_MML"
-chown _mml:_mml "$HOME_OF_MML"
-chmod 700 "$HOME_OF_MML"
+mkdir -p "$HOME_OF_MOBILERIG"
+chown _mobilerig:_mobilerig "$HOME_OF_MOBILERIG"
+chmod 700 "$HOME_OF_MOBILERIG"
 
-# 2. The owner may run commands as _mml without a password; nothing as root.
+# 2. The owner may run commands as _mobilerig without a password; nothing as root.
 rule=$(mktemp)
-echo "$OWNER ALL=(_mml) NOPASSWD: ALL" >"$rule"
+echo "$OWNER ALL=(_mobilerig) NOPASSWD: ALL" >"$rule"
 visudo -cf "$rule" >/dev/null
-install -m 0440 -o root -g wheel "$rule" /etc/sudoers.d/mml
+install -m 0440 -o root -g wheel "$rule" /etc/sudoers.d/mobilerig
 rm -f "$rule"
 
 # 3. Awake on power.
@@ -69,7 +69,7 @@ if ! has_address; then
 fi
 
 # The server's folder is inside one that only root can write to, so no other account can put a file there
-# first and have it run as _mml. The owner puts the server in it.
+# first and have it run as _mobilerig. The owner puts the server in it.
 mkdir -p "$SERVER"
 chown root:wheel "$SUPPORT"
 chmod 755 "$SUPPORT"
@@ -86,19 +86,19 @@ cat >"$new" <<PLIST
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$SERVICE</string>
-  <key>UserName</key><string>_mml</string>
-  <key>GroupName</key><string>_mml</string>
+  <key>UserName</key><string>_mobilerig</string>
+  <key>GroupName</key><string>_mobilerig</string>
   <key>WorkingDirectory</key><string>/</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>HOME</key><string>$HOME_OF_MML</string>
+    <key>HOME</key><string>$HOME_OF_MOBILERIG</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>ProgramArguments</key>
   <array>
-    <string>$SERVER/mmld</string>
+    <string>$SERVER/mobilerigd</string>
     <string>--bind</string><string>$ADDRESS</string>
-    <string>--home</string><string>$HOME_OF_MML/.mml</string>
+    <string>--home</string><string>$HOME_OF_MOBILERIG/.mobilerig</string>
     <string>--rig</string><string>$RIG</string>
   </array>
   <key>RunAtLoad</key><true/>
@@ -106,8 +106,8 @@ cat >"$new" <<PLIST
   <key>ThrottleInterval</key><integer>10</integer>
   <!-- Emulators outlive a restart of the server; launchd would stop them with it. -->
   <key>AbandonProcessGroup</key><true/>
-  <key>StandardOutPath</key><string>$HOME_OF_MML/mmld.log</string>
-  <key>StandardErrorPath</key><string>$HOME_OF_MML/mmld.log</string>
+  <key>StandardOutPath</key><string>$HOME_OF_MOBILERIG/mobilerigd.log</string>
+  <key>StandardErrorPath</key><string>$HOME_OF_MOBILERIG/mobilerigd.log</string>
 </dict>
 </plist>
 PLIST
@@ -116,7 +116,7 @@ if ! cmp -s "$new" "$plist" || ! launchctl print "system/$SERVICE" >/dev/null 2>
   install -m 0644 -o root -g wheel "$new" "$plist"
   launchctl bootout "system/$SERVICE" 2>/dev/null || true
   # One started by hand would keep the port.
-  pkill -u _mml -x mmld || true
+  pkill -u _mobilerig -x mobilerigd || true
   for _ in 1 2 3 4 5; do launchctl bootstrap system "$plist" 2>/dev/null && break; sleep 1; done
   launchctl print "system/$SERVICE" >/dev/null 2>&1 || { echo "launchd did not take the rig server." >&2; exit 1; }
 fi

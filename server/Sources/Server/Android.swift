@@ -1,4 +1,4 @@
-// Android emulators on this rig, run as the user mmld runs as (_mml). Device actions go through the
+// Android emulators on this rig, run as the user mobilerigd runs as (_mobilerig). Device actions go through the
 // SDK's adb, whose server listens on the rig's loopback only.
 import Darwin
 import Foundation
@@ -240,7 +240,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private let bootTimeout: TimeInterval
     private let stopTimeout: TimeInterval
     private let lock = NSLock()
-    /// Only what mmld is in the middle of; everything else is read from the system.
+    /// Only what mobilerigd is in the middle of; everything else is read from the system.
     private var transient: [String: Device.State] = [:]
 
     private var adb: String { "\(sdk)/platform-tools/adb" }
@@ -315,7 +315,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         let addedKeyboard = withKeyboard(config(home, avd)).map {
             (try? $0.write(toFile: configPath(home, avd), atomically: true, encoding: .utf8)) != nil
         } ?? false
-        // A group of its own and nothing of ours open: the emulator outlives an mmld restart.
+        // A group of its own and nothing of ours open: the emulator outlives an mobilerigd restart.
         guard let child = try? Child(["\(sdk)/emulator/emulator"] + arguments, env: env) else {
             release(avd)
             return .fail("The rig could not start its emulator. Press Check every step again on the rig.")
@@ -346,7 +346,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             let left = asked.ok && waitFor(stopTimeout, gone)
             // One that hangs or no longer listens would keep its gigabytes until the rig restarts.
             if !left && !gone() {
-                FileHandle.standardError.write(Data("mmld: \(avd) did not shut down; killing it\n".utf8))
+                FileHandle.standardError.write(Data("mobilerigd: \(avd) did not shut down; killing it\n".utf8))
                 kill(e.pid, SIGKILL)
                 _ = waitFor(5, gone)
             }
@@ -363,7 +363,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         let input = EmulatorInput(port: e.grpcPort, token: e.grpcToken, panel: panel) { screen.frameShape }
         let (adb, serial) = (self.adb, self.serial(e))
         let logs = Held<Child>()
-        let keys = DispatchQueue(label: "mml.keys", qos: .userInteractive)
+        let keys = DispatchQueue(label: "mobilerig.keys", qos: .userInteractive)
         return DeviceSession(
             start: { frame, failed, log in
                 screen.start(frame: frame, failed: failed)

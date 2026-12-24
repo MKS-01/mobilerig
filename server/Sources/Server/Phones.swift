@@ -71,7 +71,7 @@ enum Scrcpy {
         "Escape": 111, "ArrowUp": 19, "ArrowDown": 20, "ArrowLeft": 21, "ArrowRight": 22,
     ]
 
-    static let jar = "/data/local/tmp/mml-scrcpy.jar"
+    static let jar = "/data/local/tmp/mobilerig-scrcpy.jar"
 
     /// The shell line that starts the server on the phone. Every value here is ours, not a user's.
     static func serverCommand(scid: String, box: Int) -> String {
@@ -140,7 +140,7 @@ private final class ScrcpySession: @unchecked Sendable {
     private let video: Loopback
     private let control: Loopback
     private let first: Data
-    private let input = DispatchQueue(label: "mml.phone", qos: .userInteractive)
+    private let input = DispatchQueue(label: "mobilerig.phone", qos: .userInteractive)
     private let lock = NSLock()
     private var screen = (width: 1, height: 1)
     private var down: Set<Int> = []
@@ -301,7 +301,7 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
             throw OpenError("The rig has no scrcpy-server. Press Check every step again on the rig.")
         }
         guard let session = ScrcpySession(adb: adb, serial: p.serial, jar: jar, box: box) else {
-            FileHandle.standardError.write(Data("mmld: could not mirror a phone\n".utf8))
+            FileHandle.standardError.write(Data("mobilerigd: could not mirror a phone\n".utf8))
             throw OpenError("Could not start mirroring the phone. Replug it and try again.")
         }
         let (adb, serial) = (self.adb, p.serial)

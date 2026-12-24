@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/mac-mobile-lab.app, signed ad hoc: no Apple account is needed to run it here.
+# Builds dist/MobileRig.app, signed ad hoc: no Apple account is needed to run it here.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -18,41 +18,41 @@ stamp() {
 COMMIT="$(stamp ../..)"
 SERVED="$VERSION+$(stamp ../../server)"
 # The server reads its version from an Info.plist linked into it. In the temporary folder, so it is linked again each time.
-plutil -create xml1 "$RIG/mmld.plist"
-plutil -insert CFBundleIdentifier -string io.github.mks-01.mac-mobile-lab.mmld "$RIG/mmld.plist"
-plutil -insert CFBundleShortVersionString -string "$SERVED" "$RIG/mmld.plist"
-swift build -c release --package-path ../../server --product mmld \
-  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$RIG/mmld.plist" &
+plutil -create xml1 "$RIG/mobilerigd.plist"
+plutil -insert CFBundleIdentifier -string io.github.mks-01.mobilerig.mobilerigd "$RIG/mobilerigd.plist"
+plutil -insert CFBundleShortVersionString -string "$SERVED" "$RIG/mobilerigd.plist"
+swift build -c release --package-path ../../server --product mobilerigd \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$RIG/mobilerigd.plist" &
 SERVER=$!
-swift build -c release --product MacMobileLab
+swift build -c release --product MobileRig
 wait $SERVER
-cp "$(swift build -c release --package-path ../../server --show-bin-path)/mmld" Rig/system.sh "$RIG/"
-rm "$RIG/mmld.plist"
+cp "$(swift build -c release --package-path ../../server --show-bin-path)/mobilerigd" Rig/system.sh "$RIG/"
+rm "$RIG/mobilerigd.plist"
 # Debug notes name the folder it was built in, and with it the account's name.
-strip -S "$RIG/mmld"
-if grep -q "$HOME" "$RIG/mmld"; then echo "mmld names this Mac's home folder" >&2; exit 1; fi
-APP="dist/mac-mobile-lab.app"
+strip -S "$RIG/mobilerigd"
+if grep -q "$HOME" "$RIG/mobilerigd"; then echo "mobilerigd names this Mac's home folder" >&2; exit 1; fi
+APP="dist/MobileRig.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release --show-bin-path)/MacMobileLab" "$APP/Contents/MacOS/"
+cp "$(swift build -c release --show-bin-path)/MobileRig" "$APP/Contents/MacOS/"
 # The real iPhone's screen, run on this Mac only: the rig does not get it.
 # It is built only with Xcode 27; without it the app lists no iPhone.
-swift build -c release --package-path ../../native/mml-iphone
-IPHONE="$(swift build -c release --package-path ../../native/mml-iphone --show-bin-path)/mml-iphone"
+swift build -c release --package-path ../../native/mobilerig-iphone
+IPHONE="$(swift build -c release --package-path ../../native/mobilerig-iphone --show-bin-path)/mobilerig-iphone"
 if [ -x "$IPHONE" ]; then
   cp "$IPHONE" "$APP/Contents/MacOS/"
-  codesign --force --sign - "$APP/Contents/MacOS/mml-iphone"
+  codesign --force --sign - "$APP/Contents/MacOS/mobilerig-iphone"
 fi
 cp ../../LICENSE ../../NOTICE "$APP/Contents/Resources/"
 cp Info.plist "$APP/Contents/"
 plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD 2>/dev/null || echo 1)" "$APP/Contents/Info.plist"
-plutil -replace MMLCommit -string "$COMMIT" "$APP/Contents/Info.plist"
-plutil -replace MMLServer -string "$SERVED" "$APP/Contents/Info.plist"
+plutil -replace MobileRigCommit -string "$COMMIT" "$APP/Contents/Info.plist"
+plutil -replace MobileRigServer -string "$SERVED" "$APP/Contents/Info.plist"
 ICONS=../../design/app-icon
 cp "$ICONS/MenuBarIcon.svg" "$APP/Contents/Resources/"
 mkdir "$APP/Contents/Resources/Rig"
 cp "$RIG"/* "$APP/Contents/Resources/Rig/"
-codesign --force --sign - "$APP/Contents/Resources/Rig/mmld"
+codesign --force --sign - "$APP/Contents/Resources/Rig/mobilerigd"
 xcrun actool "$ICONS/AppIcon.icon" --compile "$APP/Contents/Resources" --app-icon AppIcon \
   --platform macosx --minimum-deployment-target 26.0 --output-partial-info-plist /dev/null >/dev/null
 codesign --force --sign - "$APP"

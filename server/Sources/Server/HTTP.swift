@@ -61,7 +61,7 @@ final class Listener: @unchecked Sendable {
                 }
             }
         }
-        listener.start(queue: DispatchQueue(label: "mml.listen"))
+        listener.start(queue: DispatchQueue(label: "mobilerig.listen"))
         let answered = ready.wait(timeout: .now() + 5) == .success
         if let error = failed.withLock({ error }) {
             listener.cancel()
@@ -82,7 +82,7 @@ final class Listener: @unchecked Sendable {
 /// One TLS connection, read in turn by its own thread.
 final class Connection: @unchecked Sendable {
     private let nw: NWConnection
-    private let queue = DispatchQueue(label: "mml.connection", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "mobilerig.connection", qos: .userInteractive)
     private var buffer = Data()
     private let lock = NSLock()
     private var inFlight = 0

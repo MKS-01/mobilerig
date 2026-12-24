@@ -1,5 +1,5 @@
-// iOS simulators on this rig, in the device set of the user mmld runs as (_mml). They are listed and
-// driven with simctl; the screen and input come from `mmld sim`, a child of its own.
+// iOS simulators on this rig, in the device set of the user mobilerigd runs as (_mobilerig). They are listed and
+// driven with simctl; the screen and input come from `mobilerigd sim`, a child of its own.
 import Darwin
 import Foundation
 
@@ -303,7 +303,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
     private var measured: Shared<[String: Usage]>!
 
     /// `developerDir` is Xcode's Contents/Developer: without one the rig simply has no simulators.
-    /// `mirror` is mmld itself.
+    /// `mirror` is mobilerigd itself.
     public init(developerDir: String, mirror: String, box: Int, bootTimeout: TimeInterval = 180) {
         (self.developerDir, self.mirror, self.box, self.bootTimeout) = (developerDir, mirror, box, bootTimeout)
         let simctl = "\(developerDir)/usr/bin/simctl"
@@ -468,10 +468,10 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
     }
 }
 
-/// The pipe to one `mmld sim`. Its commands go in order on a queue of its own.
+/// The pipe to one `mobilerigd sim`. Its commands go in order on a queue of its own.
 private final class MirrorLink: @unchecked Sendable {
     private let child: Child
-    private let queue = DispatchQueue(label: "mml.sim", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "mobilerig.sim", qos: .userInteractive)
     private let lock = NSLock()
     private var input = SimulatorInput()
     private var open = true
@@ -509,7 +509,7 @@ private final class MirrorLink: @unchecked Sendable {
             }
             lines.flush { why = $0 }
             guard lock.withLock({ open }) else { return }
-            let said = why.replacingOccurrences(of: "mml-sim: ", with: "").cut(to: 200)
+            let said = why.replacingOccurrences(of: "mobilerig-sim: ", with: "").cut(to: 200)
             failed(broken ?? (said.isEmpty ? "the simulator's screen closed" : said))
         }
     }

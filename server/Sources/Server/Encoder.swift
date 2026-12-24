@@ -203,7 +203,7 @@ final class Encoder {
 }
 
 extension Encoder.Packet {
-    /// scrcpy's 12-byte header, flags in the top bits and then a big-endian size, so mmld reads
+    /// scrcpy's 12-byte header, flags in the top bits and then a big-endian size, so mobilerigd reads
     /// a simulator and a phone with one parser.
     var framed: Data {
         var head = Data(count: 12)

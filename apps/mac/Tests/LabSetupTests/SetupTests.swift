@@ -5,7 +5,7 @@ import Testing
 
 /// What the first run writes and reads, in a throwaway home.
 final class SetupTests {
-    private let home = FileManager.default.temporaryDirectory.appending(path: "mml-home-\(UUID().uuidString)")
+    private let home = FileManager.default.temporaryDirectory.appending(path: "mobilerig-home-\(UUID().uuidString)")
     private let rig = PairRig(name: "rig-alpha", account: "alpha", hostKey: "ssh-ed25519 \(String(repeating: "B", count: 68))")!
 
     init() throws { try FileManager.default.createDirectory(at: home.appending(path: ".ssh"), withIntermediateDirectories: true) }
@@ -15,19 +15,19 @@ final class SetupTests {
         let trust = RigTrust(home: home)
         let mine = "Host *\n  ForwardAgent no"
         try mine.write(to: file(".ssh/config"), atomically: true, encoding: .utf8)
-        let key = RigTrust.Key(line: "ssh-ed25519 \(String(repeating: "A", count: 68))", file: "~/.mml/ssh_ed25519", secret: "secret")
+        let key = RigTrust.Key(line: "ssh-ed25519 \(String(repeating: "A", count: 68))", file: "~/.mobilerig/ssh_ed25519", secret: "secret")
         try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
         let once = try read(".ssh/config")
-        #expect(once == "Include ~/.mml/rigs/*.ssh\n\n\(mine)\n\nHost rig-alpha\n  HostName 10.0.0.1\n")
-        let block = try read(".mml/rigs/rig-alpha.ssh")
-        #expect(block.contains("HostKeyAlias mml-rig-alpha") && block.contains("StrictHostKeyChecking yes"))
-        #expect(block.contains("UserKnownHostsFile ~/.mml/rigs/rig-alpha.known_hosts"))
-        #expect(try read(".mml/rigs/rig-alpha.known_hosts") == "mml-rig-alpha \(rig.hostKey)\n")
-        #expect(try FileManager.default.attributesOfItem(atPath: file(".mml/ssh_ed25519").path)[.posixPermissions] as? Int == 0o600)
+        #expect(once == "Include ~/.mobilerig/rigs/*.ssh\n\n\(mine)\n\nHost rig-alpha\n  HostName 10.0.0.1\n")
+        let block = try read(".mobilerig/rigs/rig-alpha.ssh")
+        #expect(block.contains("HostKeyAlias mobilerig-rig-alpha") && block.contains("StrictHostKeyChecking yes"))
+        #expect(block.contains("UserKnownHostsFile ~/.mobilerig/rigs/rig-alpha.known_hosts"))
+        #expect(try read(".mobilerig/rigs/rig-alpha.known_hosts") == "mobilerig-rig-alpha \(rig.hostKey)\n")
+        #expect(try FileManager.default.attributesOfItem(atPath: file(".mobilerig/ssh_ed25519").path)[.posixPermissions] as? Int == 0o600)
         #expect(trust.callsign == "mac-bravo" && !trust.isPinned("rig-alpha"))
 
         // The same rig again changes nothing, and keeps its certificate.
-        try "pinned".write(to: file(".mml/rigs/rig-alpha.crt"), atomically: true, encoding: .utf8)
+        try "pinned".write(to: file(".mobilerig/rigs/rig-alpha.crt"), atomically: true, encoding: .utf8)
         try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
         #expect(try read(".ssh/config") == once && trust.isPinned("rig-alpha"))
         let other = PairRig(name: "rig-alpha", account: "alpha", hostKey: "ssh-ed25519 \(String(repeating: "C", count: 68))")!
@@ -36,7 +36,7 @@ final class SetupTests {
 
         // A pinned rig is found whatever its name is.
         #expect(trust.rig(preferred: "rig-alpha") == nil)
-        try "pinned".write(to: file(".mml/rigs/rig-zulu.crt"), atomically: true, encoding: .utf8)
+        try "pinned".write(to: file(".mobilerig/rigs/rig-zulu.crt"), atomically: true, encoding: .utf8)
         #expect(trust.rig(preferred: nil) == "rig-zulu" && trust.rig(preferred: "rig-alpha") == "rig-zulu")
     }
 
@@ -76,8 +76,8 @@ final class SetupTests {
         #expect(RigSetup.shared.hasPrefix("/Library/Application Support/"))
         #expect(script.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && script.contains("SERVER=\"$SUPPORT/server\""))
         #expect(script.contains("chown \"$OWNER\" \"$SERVER\""))
-        // The one sudo rule: run as _mml, never as root, and checked before it is installed.
-        #expect(script.contains("echo \"$OWNER ALL=(_mml) NOPASSWD: ALL\" >\"$rule\"") && script.matches(of: /ALL=\(/).count == 1)
+        // The one sudo rule: run as _mobilerig, never as root, and checked before it is installed.
+        #expect(script.contains("echo \"$OWNER ALL=(_mobilerig) NOPASSWD: ALL\" >\"$rule\"") && script.matches(of: /ALL=\(/).count == 1)
         let checked = try #require(script.range(of: "visudo -cf \"$rule\"")), installed = try #require(script.range(of: "install -m 0440"))
         #expect(checked.upperBound < installed.lowerBound)
         let guardLine = "if ps -axww -o command= | grep -xF \"/bin/bash $SUPPORT/tools.sh\" >/dev/null; then exit 0; fi"
@@ -88,9 +88,9 @@ final class SetupTests {
         let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
         for folder in [from, to] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         #expect(try await !Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        try "server".write(to: from.appending(path: "mmld"), atomically: true, encoding: .utf8)
+        try "server".write(to: from.appending(path: "mobilerigd"), atomically: true, encoding: .utf8)
         #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        #expect(try read("Application Support/mmld") == "server")
+        #expect(try read("Application Support/mobilerigd") == "server")
     }
 
     @Test func `a first run that was quit halfway is gone back to`() {
@@ -132,7 +132,7 @@ final class SetupTests {
     @Test func `sending a project keeps signing keys here, and removes only what an earlier send put there`() async throws {
         let folder = home.appending(path: "app"), there = home.appending(path: "rig copy")
         for (path, text) in [
-            ("mml.toml", "[project]\nname = \"field-notes\"\n"), (".gitignore", "ignored.txt\ndebug.keystore\n"), ("src/a b.kt", "a"),
+            ("mobilerig.toml", "[project]\nname = \"field-notes\"\n"), (".gitignore", "ignored.txt\ndebug.keystore\n"), ("src/a b.kt", "a"),
             (".env", "s"), ("app/Release.KEYSTORE", "s"), ("src/nl\nkey.pem", "s"), ("app/debug.keystore", "public"), ("local.properties", "s"), ("ignored.txt", "s"),
         ] {
             let file = folder.appending(path: path)
@@ -145,7 +145,7 @@ final class SetupTests {
         await #expect(throws: (any Error).self) { try await project.files() }
         #expect(try await Shell.run("/usr/bin/git", ["init", "-q"], in: folder.path).ok)
         try FileManager.default.createSymbolicLink(atPath: folder.appending(path: "dangling").path, withDestinationPath: "nowhere")
-        #expect(try await project.files().sent.sorted() == [".gitignore", "app/debug.keystore", "mml.toml", "src/a b.kt"])
+        #expect(try await project.files().sent.sorted() == [".gitignore", "app/debug.keystore", "mobilerig.toml", "src/a b.kt"])
         #expect(Project.name(inRecipe: "x = \"\"\"\n[project]\nname = \"other\"\n\"\"\"\n[ project ]\nname = \"mine\"") == "mine")
         #expect(Project.name(inRecipe: "[project]\nname = \"../x\"") == nil)
         // A prompt arrives in Claude Code as written, and a long build's output is cut to what its link takes.
@@ -195,29 +195,29 @@ final class SetupTests {
         // Devices go only with the last Mac: another one may be using them.
         let killed = home.appending(path: "killed")
         let stubs = "pkill() { echo \"$*\" >> \(Shell.quoted(killed.path)); }; pgrep() { return 1; }; sleep() { :; };"
-        let settle = stubs + Reset.settleScript(asMml: "", home: rigHome.path)
+        let settle = stubs + Reset.settleScript(asMobileRig: "", home: rigHome.path)
         let pause = rigHome.appending(path: "paused").path
         #expect(FileManager.default.createFile(atPath: pause, contents: nil))
         #expect(try await Shell.script(settle).ok)
         // A pause stays while a Mac does, and goes with the last one.
         #expect(FileManager.default.fileExists(atPath: pause))
-        #expect(try !read("killed").contains("-u _mml"))
+        #expect(try !read("killed").contains("-u _mobilerig"))
         try FileManager.default.removeItem(at: peers.appending(path: "mac-delta.crt"))
         #expect(try await Shell.script(settle).ok)
-        #expect(try read("killed").contains("-u _mml"))
+        #expect(try read("killed").contains("-u _mobilerig"))
         #expect(!FileManager.default.fileExists(atPath: pause))
         // A device that will not die is a failure, not a quiet reset.
-        #expect(try await Shell.script(stubs + "pgrep() { return 0; }; " + Reset.killScript(asMml: "")).ok == false)
-        #expect(try read("killed").contains("-KILL -u _mml"))
+        #expect(try await Shell.script(stubs + "pgrep() { return 0; }; " + Reset.killScript(asMobileRig: "")).ok == false)
+        #expect(try read("killed").contains("-KILL -u _mobilerig"))
         // Nor is a refused sudo, though pkill and sudo say it with the same 1.
-        #expect(try await Shell.script("refused() { return 1; }; " + stubs + Reset.killScript(asMml: "refused")).ok == false)
+        #expect(try await Shell.script("refused() { return 1; }; " + stubs + Reset.killScript(asMobileRig: "refused")).ok == false)
         try "cert".write(to: peers.appending(path: "mac-delta.crt"), atomically: true, encoding: .utf8)
 
         let mine = "ssh-ed25519 \(String(repeating: "A", count: 68))", other = "ssh-ed25519 \(String(repeating: "B+/", count: 23))"
-        let keys = "\(mine) mml-mac-bravo\n\(other) mml-mac-delta\n\(mine) added by hand\n"
+        let keys = "\(mine) mobilerig-mac-bravo\n\(other) mobilerig-mac-delta\n\(mine) added by hand\n"
         #expect(Reset.named(in: keys) == ["mac-bravo", "mac-delta"])
         let authorized = Shell.quoted(file(".ssh/authorized_keys").path)
-        for (held, left) in [([mine], "\(other) mml-mac-delta\n\(mine) added by hand\n"), (nil, "\(mine) added by hand\n"), ([], keys)] {
+        for (held, left) in [([mine], "\(other) mobilerig-mac-delta\n\(mine) added by hand\n"), (nil, "\(mine) added by hand\n"), ([], keys)] {
             try keys.write(to: file(".ssh/authorized_keys"), atomically: true, encoding: .utf8)
             #expect(try await Shell.script(Reset.dropKeys(held, from: authorized)).ok)
             #expect(try read(".ssh/authorized_keys") == left)
@@ -268,13 +268,13 @@ final class SetupTests {
         try "ssh-ed25519 other".write(to: file(".ssh/authorized_keys"), atomically: true, encoding: .utf8)
         try door.authorize(mac)
         try door.authorize(mac)
-        #expect(try read(".ssh/authorized_keys") == "ssh-ed25519 other\n\(mac.sshKey) mml-mac-bravo\n")
+        #expect(try read(".ssh/authorized_keys") == "ssh-ed25519 other\n\(mac.sshKey) mobilerig-mac-bravo\n")
     }
 
     @Test func `the audit line is the one the rig server reads`() async throws {
         try await RigDoor(home: home).audit("mac-bravo", ok: true)
         struct Line: Decodable { let t, action, target: String; let ok: Bool }
-        let line = try JSONDecoder().decode(Line.self, from: Data(read(".mml/pair-audit.log").utf8))
+        let line = try JSONDecoder().decode(Line.self, from: Data(read(".mobilerig/pair-audit.log").utf8))
         #expect(line.action == "pair" && line.target == "mac-bravo" && line.ok)
         #expect(line.t.wholeMatch(of: /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/) != nil)
     }

@@ -2,7 +2,7 @@ import Foundation
 import LabStream
 
 /// What this Mac keeps about a rig: who it is over SSH, and then the certificates that every later
-/// connection is checked against. The files are under `~/.mml`.
+/// connection is checked against. The files are under `~/.mobilerig`.
 public struct RigTrust: Sendable {
     /// The SSH key this Mac shows a rig.
     public struct Key: Sendable {
@@ -15,7 +15,7 @@ public struct RigTrust: Sendable {
     }
 
     let home: URL
-    private var folder: URL { home.appending(path: ".mml") }
+    private var folder: URL { home.appending(path: ".mobilerig") }
 
     public init(home: URL = .homeDirectory) { self.home = home }
 
@@ -92,7 +92,7 @@ public struct RigTrust: Sendable {
             try write(secret, to: ownKey)
             try write(key.line + "\n", to: ownKey.appendingPathExtension("pub"))
         }
-        let known = "mml-\(rig.name) \(rig.hostKey)\n", knownFile = rigs.appending(path: "\(rig.name).known_hosts")
+        let known = "mobilerig-\(rig.name) \(rig.hostKey)\n", knownFile = rigs.appending(path: "\(rig.name).known_hosts")
         // Another host key is a new or reinstalled rig: the certificate pinned before is dead.
         if let before = read(knownFile), before != known { try? FileManager.default.removeItem(at: rigs.appending(path: "\(rig.name).crt")) }
         try write(known, to: knownFile)
@@ -111,8 +111,8 @@ public struct RigTrust: Sendable {
         """
         Host \(rig.name)
           User \(rig.account)
-          HostKeyAlias mml-\(rig.name)
-          UserKnownHostsFile ~/.mml/rigs/\(rig.name).known_hosts
+          HostKeyAlias mobilerig-\(rig.name)
+          UserKnownHostsFile ~/.mobilerig/rigs/\(rig.name).known_hosts
           StrictHostKeyChecking yes
 
         """ + (keyFile.map { "  IdentityFile \($0)\n" } ?? "")
@@ -121,7 +121,7 @@ public struct RigTrust: Sendable {
     /// The person's own config with one line on top, so what pairing proved wins over any older entry, and
     /// the rig's address at the end if it has no entry yet.
     static func config(_ config: String, with rig: String, at address: String) -> String {
-        let include = "Include ~/.mml/rigs/*.ssh"
+        let include = "Include ~/.mobilerig/rigs/*.ssh"
         let lines = config.split(separator: "\n", omittingEmptySubsequences: false)
         let hasEntry = lines.contains { line in
             let words = line.split(whereSeparator: \.isWhitespace)
@@ -134,9 +134,9 @@ public struct RigTrust: Sendable {
 
     // MARK: Certificates
 
-    static let rigHome = "/var/mml/.mml"
-    static let asMml = "sudo -n -u _mml"
-    /// One rig and two Macs, as mmld's own limit.
+    static let rigHome = "/var/mobilerig/.mobilerig"
+    static let asMobileRig = "sudo -n -u _mobilerig"
+    /// One rig and two Macs, as mobilerigd's own limit.
     public static let maxMacs = 2
 
     /// A rig that will not take this Mac however often it is asked.
@@ -156,7 +156,7 @@ public struct RigTrust: Sendable {
     }
 
     /// Swaps certificates over SSH. Each side makes its key where it stays, and only certificates cross.
-    /// `mmld` reads the Macs it knows when it starts, so it is started again.
+    /// `mobilerigd` reads the Macs it knows when it starts, so it is started again.
     public func pin(_ rig: String) async throws {
         guard let name = callsign else { throw Shell.Failure("This Mac has no name yet. Pair again.") }
         func onRig(_ line: String, input: String? = nil) async throws -> String {
@@ -164,35 +164,35 @@ public struct RigTrust: Sendable {
             guard result.ok else { throw Shell.Failure("\(rig): \(Shell.lastLine(result.err))") }
             return result.out
         }
-        func asMml(_ script: String, input: String? = nil) async throws -> String {
-            try await onRig("cd /tmp && \(Self.asMml) sh -c \(Shell.quoted(script))", input: input)
+        func asMobileRig(_ script: String, input: String? = nil) async throws -> String {
+            try await onRig("cd /tmp && \(Self.asMobileRig) sh -c \(Shell.quoted(script))", input: input)
         }
         let address = try RigLink.address(of: rig)
         // Never fewer addresses than before: another Mac may reach the rig by one of them.
-        let named = try await asMml("cat \(Self.rigHome)/identity.san 2>/dev/null || true")
+        let named = try await asMobileRig("cat \(Self.rigHome)/identity.san 2>/dev/null || true")
         var addresses = named.split(separator: ",").compactMap { $0.hasPrefix("IP:") ? String($0.dropFirst(3)) : nil }.filter(Self.isIPv4)
         if Self.isIPv4(address), !addresses.contains(address) { addresses.append(address) }
 
         let made = try await Shell.run("/bin/sh", ["-c", Self.identityScript(folder.path, name: name)])
         guard made.ok, let own = read(folder.appending(path: "identity.crt")) else { throw Shell.Failure("This Mac could not make its certificate.") }
 
-        let held = try await asMml("cat \(Self.rigHome)/peers/\(name).crt 2>/dev/null || true").trimmingCharacters(in: .whitespacesAndNewlines)
-        let names = try await asMml("ls \(Self.rigHome)/peers 2>/dev/null || true").split(separator: "\n")
+        let held = try await asMobileRig("cat \(Self.rigHome)/peers/\(name).crt 2>/dev/null || true").trimmingCharacters(in: .whitespacesAndNewlines)
+        let names = try await asMobileRig("ls \(Self.rigHome)/peers 2>/dev/null || true").split(separator: "\n")
             .filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }
         let place = try Self.place(name, isTaken: !held.isEmpty && held != own.trimmingCharacters(in: .whitespacesAndNewlines), held: names, on: rig)
         // The rig knows a Mac by the file its certificate is in, so a new name needs no new certificate.
         if place != name { try write(place + "\n", to: folder.appending(path: "callsign")) }
 
-        _ = try await asMml(Self.identityScript(Self.rigHome, name: rig, addresses: addresses))
-        let theirs = try await asMml("cat \(Self.rigHome)/identity.crt")
+        _ = try await asMobileRig(Self.identityScript(Self.rigHome, name: rig, addresses: addresses))
+        let theirs = try await asMobileRig("cat \(Self.rigHome)/identity.crt")
         guard RigLink.certificate(pem: theirs) != nil else { throw Shell.Failure("\(rig) sent no certificate.") }
-        _ = try await asMml("umask 077; cat > \(Self.rigHome)/peers/\(place).crt", input: own)
+        _ = try await asMobileRig("umask 077; cat > \(Self.rigHome)/peers/\(place).crt", input: own)
         try write(theirs, to: folder.appending(path: "rigs/\(rig).crt"))
-        // Pairing before _mml existed left its audit lines in the owner's home.
+        // Pairing before _mobilerig existed left its audit lines in the owner's home.
         _ = try await onRig(
-            "f=$HOME/.mml/pair-audit.log; if [ -s \"$f\" ]; then \(Self.asMml) sh -c 'umask 077; cat >> \(Self.rigHome)/audit.log' < \"$f\" && rm \"$f\"; fi")
+            "f=$HOME/.mobilerig/pair-audit.log; if [ -s \"$f\" ]; then \(Self.asMobileRig) sh -c 'umask 077; cat >> \(Self.rigHome)/audit.log' < \"$f\" && rm \"$f\"; fi")
         // launchd starts it again at once.
-        _ = try? await onRig("launchctl print system/\(RigSetup.service) >/dev/null 2>&1 && \(Self.asMml) pkill -f \(Shell.quoted(RigSetup.server)) || true")
+        _ = try? await onRig("launchctl print system/\(RigSetup.service) >/dev/null 2>&1 && \(Self.asMobileRig) pkill -f \(Shell.quoted(RigSetup.server)) || true")
     }
 
     /// A P-256 key and its own certificate for 10 years, unless they are there. A new list of addresses
@@ -224,7 +224,7 @@ public struct RigTrust: Sendable {
 
     // MARK: Files
 
-    private static let ownKeyName = "~/.mml/ssh_ed25519"
+    private static let ownKeyName = "~/.mobilerig/ssh_ed25519"
     private var ownKey: URL { folder.appending(path: "ssh_ed25519") }
 
     static func withoutComment(_ line: String) -> String? {
@@ -233,7 +233,7 @@ public struct RigTrust: Sendable {
     }
 
     static func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "mml-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mobilerig-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return folder
     }

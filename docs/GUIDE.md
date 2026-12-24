@@ -34,7 +34,7 @@ Security. Open it on both Macs, and pick **The spare one** there and **The one I
   (early), and the menu bar offers to boot it.
 
 **Using an AI coding agent?** For two Macs, open the clone in Claude Code and say "set up my rig". The
-[setup skill](../.claude/skills/mac-mobile-lab-setup/SKILL.md) has it run what it can and tell you the
+[setup skill](../.claude/skills/mobilerig-setup/SKILL.md) has it run what it can and tell you the
 steps that need a person.
 
 ## Update the app
@@ -47,7 +47,7 @@ Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac
 Early: it builds Android debug APKs, and so far only the [sample app](../samples/nitro-sample) has been
 built this way. iOS builds, release builds and `.aab` are not there yet.
 
-**1. Add `mml.toml`** to your project's root. The project must be a git repository.
+**1. Add `mobilerig.toml`** to your project's root. The project must be a git repository.
 
 ```toml
 [project]
@@ -63,7 +63,7 @@ artifact = "app/build/outputs/apk/debug/*.apk"
 The commands can be anything your project builds with. `artifact` is where the APK ends up, inside
 `dir`. **Ask AI** hands the work to your own agent: it opens Claude Code in your project's folder with a
 prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
-`mml.toml`, or fixes a failed build (early). The app itself runs no AI.
+`mobilerig.toml`, or fixes a failed build (early). The app itself runs no AI.
 
 **2. Add the project** in the app: All devices › the Build button › **Add a Project…**, and pick its
 folder.

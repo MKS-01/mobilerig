@@ -1,8 +1,8 @@
-// mml.toml: what a project says about building it. Only as much TOML as that takes: tables, and keys
+// mobilerig.toml: what a project says about building it. Only as much TOML as that takes: tables, and keys
 // with string values. A key that would be silently ignored is refused.
 import Foundation
 
-public let recipeFile = "mml.toml"
+public let recipeFile = "mobilerig.toml"
 
 public struct Recipe: Equatable, Sendable {
     public var name: String

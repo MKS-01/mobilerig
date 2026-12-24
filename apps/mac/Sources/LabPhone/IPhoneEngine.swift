@@ -4,10 +4,10 @@ import LabStream
 import Synchronization
 import VideoToolbox
 
-/// A real iPhone's screen and input, with the same face as the rig's stream. The `mml-iphone` program
+/// A real iPhone's screen and input, with the same face as the rig's stream. The `mobilerig-iphone` program
 /// beside the app talks to the phone; this decodes what it prints and tells it what was pressed.
 public actor IPhoneEngine: DeviceStream {
-    private nonisolated let queue = DispatchSerialQueue(label: "mml.iphone", qos: .userInteractive)
+    private nonisolated let queue = DispatchSerialQueue(label: "mobilerig.iphone", qos: .userInteractive)
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     public nonisolated let snapshots: AsyncStream<StreamSnapshot>
@@ -32,7 +32,7 @@ public actor IPhoneEngine: DeviceStream {
     private var drawn = 0
 
     /// The program as the app carries it.
-    public static var bundled: String? { Bundle.main.url(forAuxiliaryExecutable: "mml-iphone")?.path }
+    public static var bundled: String? { Bundle.main.url(forAuxiliaryExecutable: "mobilerig-iphone")?.path }
 
     public init(id: String, devicectl: String, helper: String, renderer: AVSampleBufferVideoRenderer) {
         (self.id, self.devicectl, self.helper, self.renderer) = (id, devicectl, helper, renderer)
@@ -82,11 +82,11 @@ public actor IPhoneEngine: DeviceStream {
             let data = handle.availableData
             guard !data.isEmpty else { return handle.readabilityHandler = nil }
             for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
-                guard line.hasPrefix("mml-iphone"), let colon = line.firstIndex(of: ":"), line.hasSuffix(".") else { continue }
+                guard line.hasPrefix("mobilerig-iphone"), let colon = line.firstIndex(of: ":"), line.hasSuffix(".") else { continue }
                 let words = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
                     .replacingOccurrences(of: "iPhone", with: phone.kind)
                 // A notice is about the picture still up, so it is never why it ended.
-                if !line.hasPrefix("mml-iphone notice:") { said.withLock { $0 = words } }
+                if !line.hasPrefix("mobilerig-iphone notice:") { said.withLock { $0 = words } }
                 Task { await self?.tell(words) }
             }
         }

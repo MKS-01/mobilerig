@@ -1,4 +1,4 @@
-// The audit log: one JSON line per privileged action, append-only, readable by _mml alone. Targets are
+// The audit log: one JSON line per privileged action, append-only, readable by _mobilerig alone. Targets are
 // package names, URLs or AVD names: never users, hosts or paths.
 import Darwin
 import Foundation
@@ -20,7 +20,7 @@ public final class AuditLog: @unchecked Sendable {
         lock.withLock {
             let fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
             guard fd >= 0 else {
-                FileHandle.standardError.write(Data("mmld: could not write the audit log (\(errno))\n".utf8))
+                FileHandle.standardError.write(Data("mobilerigd: could not write the audit log (\(errno))\n".utf8))
                 return
             }
             defer { close(fd) }

@@ -13,7 +13,7 @@ private let drainSeconds = 1.0
 /// How long the group gets to end by itself before it is killed.
 private let graceSeconds = 3.0
 
-/// Asked to stop: by a person, or by mmld leaving, when there is no time for a polite stop.
+/// Asked to stop: by a person, or by mobilerigd leaving, when there is no time for a polite stop.
 public final class Cancel: @unchecked Sendable {
     public enum Reason: Sendable { case asked, shutdown, tooLong }
     private let lock = NSLock()
@@ -155,7 +155,7 @@ public struct BuildOptions: Sendable {
     public var store: String
     /// The build user's home; it is cut from logs.
     public var home: String
-    /// What a recipe's commands see. mmld's own environment is never passed on.
+    /// What a recipe's commands see. mobilerigd's own environment is never passed on.
     public var env: [String: String]
     /// The rig's callsign, written over its hostname in logs.
     public var rig: String
@@ -192,9 +192,9 @@ public final class BuildQueue: @unchecked Sendable {
             guard let data = FileManager.default.contents(atPath: "\(o.store)/\(name)/build.json"),
                 var b = try? JSONDecoder().decode(Build.self, from: data), b.id > 0, Name.isProject(b.project)
             else { continue }
-            // Whatever was under way died with the last mmld.
+            // Whatever was under way died with the last mobilerigd.
             if !b.isDone {
-                (b.status, b.finishedAt, b.error) = (.failed, Self.now(), "mmld restarted before it finished.")
+                (b.status, b.finishedAt, b.error) = (.failed, Self.now(), "mobilerigd restarted before it finished.")
                 save(b)
                 o.audit?.record("build.end", "\(b.project) #\(b.id) failed", ok: false, by: b.by)
             }
@@ -213,7 +213,7 @@ public final class BuildQueue: @unchecked Sendable {
         do {
             try json(b).write(to: URL(filePath: "\(folder(b.id))/build.json"))
         } catch {
-            FileHandle.standardError.write(Data("mmld: could not save build #\(b.id)\n".utf8))
+            FileHandle.standardError.write(Data("mobilerigd: could not save build #\(b.id)\n".utf8))
         }
     }
 
@@ -456,7 +456,7 @@ public final class BuildQueue: @unchecked Sendable {
         }
     }
 
-    /// Stops the running build, for when mmld exits.
+    /// Stops the running build, for when mobilerigd exits.
     public func stop() {
         let cancel = lock.withLock {
             closed = true

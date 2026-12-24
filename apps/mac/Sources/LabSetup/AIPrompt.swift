@@ -12,7 +12,7 @@ public enum AIPrompt {
         """
 
     public static let writeRecipe = """
-        Write or correct mml.toml in this project's root. It tells mac-mobile-lab how to build the app's Android debug APK on a second Mac.
+        Write or correct mobilerig.toml in this project's root. It tells MobileRig how to build the app's Android debug APK on a second Mac.
 
         The whole format, TOML. Any other key is refused:
 
@@ -28,7 +28,7 @@ public enum AIPrompt {
         How the build runs there:
         \(howItBuilds)
 
-        Read the project's build files to get the values right. Change only mml.toml. If this folder is not a \
+        Read the project's build files to get the values right. Change only mobilerig.toml. If this folder is not a \
         git repository, say so instead of making one. Then list the commands it will run, so I can check them.
         """
 
@@ -37,11 +37,11 @@ public enum AIPrompt {
         """
         Run this project's app on my phone, from this Mac, and leave it running.
 
-        \(phones.isEmpty ? "No phone is connected yet. Tell me to pair one in mac-mobile-lab first." : "Connected now: \(phones.joined(separator: "; ")).")
+        \(phones.isEmpty ? "No phone is connected yet. Tell me to pair one in MobileRig first." : "Connected now: \(phones.joined(separator: "; ")).")
         - An Android phone is on this Mac's adb over Wi-Fi. `adb reverse` works over that connection.
         - An iPhone is paired with Xcode: build for the device, then install and launch with `xcrun devicectl`. \
         It needs a signing team in Xcode. If there is none, tell me; don't set one up.
-        - Don't open Device Hub or a mirroring app: mac-mobile-lab shows the phone's screen.
+        - Don't open Device Hub or a mirroring app: MobileRig shows the phone's screen.
 
         Read the project to find how it is run. Start its dev server if it needs one, and say how to stop it. \
         Ask before you install any tool on this Mac or change the project's files.
@@ -53,7 +53,7 @@ public enum AIPrompt {
 
     public static func fixBuild(_ number: Int, error: String?, output: [String]) -> String {
         let words = """
-            A mac-mobile-lab build of this project failed. Find the cause and fix it here. mml.toml says how it \
+            A MobileRig build of this project failed. Find the cause and fix it here. mobilerig.toml says how it \
             is built, on a second Mac:
             \(howItBuilds)
             Change as little as possible, and say what you changed.

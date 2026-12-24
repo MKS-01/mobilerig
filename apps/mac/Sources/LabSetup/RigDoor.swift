@@ -56,7 +56,7 @@ public struct RigDoor: Sendable {
         let isThere = now.split(separator: "\n").contains { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") && $0.contains(mac.sshKey) }
         if !isThere {
             if !now.isEmpty, !now.hasSuffix("\n") { now += "\n" }
-            try Data((now + "\(mac.sshKey) mml-\(mac.name)\n").utf8).write(to: file, options: .atomic)
+            try Data((now + "\(mac.sshKey) mobilerig-\(mac.name)\n").utf8).write(to: file, options: .atomic)
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
@@ -67,12 +67,12 @@ public struct RigDoor: Sendable {
         return "{\"t\":\"\(time)Z\",\"action\":\"\(action)\",\"target\":\"\(target)\",\"ok\":\(ok)}".replacing("ZZ", with: "Z")
     }
 
-    /// One line in the rig's audit log. Until _mml exists it waits in the owner's home; `RigTrust.pin` moves it.
+    /// One line in the rig's audit log. Until _mobilerig exists it waits in the owner's home; `RigTrust.pin` moves it.
     func audit(_ target: String, ok: Bool, action: String = "pair") async throws {
         let line = Self.auditLine(action, target, ok: ok) + "\n"
-        let log = "\(RigTrust.asMml) sh -c 'umask 077; cat >> \(RigTrust.rigHome)/audit.log'"
+        let log = "\(RigTrust.asMobileRig) sh -c 'umask 077; cat >> \(RigTrust.rigHome)/audit.log'"
         if home == .homeDirectory, try await Shell.script(log, input: line).ok { return }
-        let folder = home.appending(path: ".mml"), file = folder.appending(path: "pair-audit.log")
+        let folder = home.appending(path: ".mobilerig"), file = folder.appending(path: "pair-audit.log")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if !FileManager.default.fileExists(atPath: file.path) {
             FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])

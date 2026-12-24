@@ -27,10 +27,10 @@ func fail(_ why: String) -> Never {
 
 // MARK: The link, as apps/mac/Sources/LabStream/RigLink.swift makes it
 
-let home = URL.homeDirectory.appending(path: ".mml")
+let home = URL.homeDirectory.appending(path: ".mobilerig")
 func pem(_ path: String) -> String {
     guard let text = try? String(contentsOf: home.appending(path: path), encoding: .utf8) else {
-        fail("This Mac is not paired with \(rig): ~/.mml/\(path) is missing.")
+        fail("This Mac is not paired with \(rig): ~/.mobilerig/\(path) is missing.")
     }
     return text
 }
@@ -44,7 +44,7 @@ guard let ownDER = der(pem("identity.crt")), let own = SecCertificateCreateWithD
         key.x963Representation as CFData,
         [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, nil),
     let identity = SecIdentityCreate(nil, own, secKey)
-else { fail("This Mac's identity in ~/.mml can't be read.") }
+else { fail("This Mac's identity in ~/.mobilerig can't be read.") }
 
 final class Pinned: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
     let identity: SecIdentity
@@ -146,7 +146,7 @@ if device["state"] as? String != "running" {
     try await Task.sleep(for: .seconds(20))  // the launcher is still drawing
 }
 
-let adb = "cd /tmp && sudo -n -u _mml env HOME=/var/mml /opt/homebrew/share/android-commandlinetools/platform-tools/adb -e"
+let adb = "cd /tmp && sudo -n -u _mobilerig env HOME=/var/mobilerig /opt/homebrew/share/android-commandlinetools/platform-tools/adb -e"
 func overlay(_ on: Bool) throws {
     _ = try run("/usr/bin/ssh", ["-T", "-o", "BatchMode=yes", rig, "\(adb) shell settings put system pointer_location \(on ? 1 : 0)"])
 }

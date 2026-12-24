@@ -7,7 +7,7 @@ import Security
 @testable import Server
 
 func temporaryFolder() -> String {
-    let path = FileManager.default.temporaryDirectory.appending(path: "mmld-\(UUID().uuidString)").path
+    let path = FileManager.default.temporaryDirectory.appending(path: "mobilerigd-\(UUID().uuidString)").path
     try! FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
     // The real path, as the server compares and matches them.
     return URL(filePath: path).resolvingSymlinksInPath().path
@@ -115,7 +115,7 @@ struct Answer {
 }
 
 func send(_ method: String, _ path: String, port: Int, body: Data? = nil, length: Int? = nil) -> Answer? {
-    var head = "\(method) \(path) HTTP/1.1\r\nHost: rig\r\nConnection: close\r\nx-mml-from: alpha\r\n"
+    var head = "\(method) \(path) HTTP/1.1\r\nHost: rig\r\nConnection: close\r\nx-mobilerig-from: alpha\r\n"
     if let count = length ?? body?.count { head += "Content-Length: \(count)\r\n" }
     guard let reply = exchange(port: port, as: macIdentity, Data((head + "\r\n").utf8) + (body ?? Data())),
         let end = reply.range(of: "\r\n\r\n"), let status = Int(reply.split(separator: " ")[1])

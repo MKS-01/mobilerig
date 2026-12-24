@@ -5,7 +5,7 @@ import Foundation
 import Network
 @preconcurrency import Security
 
-/// One rig serves two Macs: a starting point, not a design limit; mmld takes --max-macs.
+/// One rig serves two Macs: a starting point, not a design limit; mobilerigd takes --max-macs.
 public let defaultMaxMacs = 2
 
 public enum Keys {
@@ -74,7 +74,7 @@ public struct Trust: Sendable {
     }
 
     /// A queue of its own: busy work elsewhere must not stop new handshakes.
-    private static let checking = DispatchQueue(label: "mml.verify", qos: .userInitiated)
+    private static let checking = DispatchQueue(label: "mobilerig.verify", qos: .userInitiated)
 
     func options() -> NWProtocolTLS.Options {
         let options = NWProtocolTLS.Options()

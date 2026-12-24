@@ -25,7 +25,7 @@ public struct PhonePairing: Sendable {
     public var code: String { "WIFI:T:ADB;S:\(name);P:\(password);;" }
 
     public init() {
-        (name, password) = ("mml-\(Self.random(bytes: 4))", Self.random(bytes: 8))
+        (name, password) = ("mobilerig-\(Self.random(bytes: 4))", Self.random(bytes: 8))
     }
 
     /// Waits for the phone to scan, pairs and connects. `paired` is called between the two: some phones

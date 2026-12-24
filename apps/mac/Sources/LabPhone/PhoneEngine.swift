@@ -7,7 +7,7 @@ import VideoToolbox
 /// A phone's screen and input over Wi-Fi, with the same face as the rig's stream. Every picture is
 /// decoded and the newest is shown.
 public actor PhoneEngine: DeviceStream {
-    private nonisolated let queue = DispatchSerialQueue(label: "mml.phone", qos: .userInteractive)
+    private nonisolated let queue = DispatchSerialQueue(label: "mobilerig.phone", qos: .userInteractive)
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     public nonisolated let snapshots: AsyncStream<StreamSnapshot>

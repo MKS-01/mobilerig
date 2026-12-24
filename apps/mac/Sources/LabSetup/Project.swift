@@ -5,7 +5,7 @@ public struct Project: Sendable {
     public let name: String
     public let folder: URL
 
-    static let rigRoot = "/var/mml/projects"
+    static let rigRoot = "/var/mobilerig/projects"
     /// Far past any real project's file list: a cut list would remove files on the rig.
     private static let listLimit = 32 * 1024 * 1024
 
@@ -14,11 +14,11 @@ public struct Project: Sendable {
         guard FileManager.default.fileExists(atPath: folder.path) else {
             throw Shell.Failure("\(folder.lastPathComponent) is no longer where it was. Choose the folder again.")
         }
-        guard let recipe = try? String(contentsOf: folder.appending(path: "mml.toml"), encoding: .utf8) else {
-            throw Shell.Failure("No mml.toml in \(folder.lastPathComponent). Add one to the project's root.")
+        guard let recipe = try? String(contentsOf: folder.appending(path: "mobilerig.toml"), encoding: .utf8) else {
+            throw Shell.Failure("No mobilerig.toml in \(folder.lastPathComponent). Add one to the project's root.")
         }
         guard let name = Self.name(inRecipe: recipe) else {
-            throw Shell.Failure("mml.toml needs a [project] name of letters, digits, - and _.")
+            throw Shell.Failure("mobilerig.toml needs a [project] name of letters, digits, - and _.")
         }
         (self.name, self.folder) = (name, folder)
     }
@@ -115,9 +115,9 @@ public struct Project: Sendable {
         guard !list.isEmpty else { throw Shell.Failure("\(name) has no files to send.") }
         let there = "\(Self.rigRoot)/\(name)"
         // The build user can't read the owner's home, where an SSH command starts.
-        let asMml = "cd /tmp && \(RigTrust.asMml)"
+        let asMobileRig = "cd /tmp && \(RigTrust.asMobileRig)"
         let pruned = try await Shell.ssh(
-            rig, "\(asMml) mkdir -p \(Shell.quoted(there)) && \(RigTrust.asMml) sh -c \(Shell.quoted(Self.prune)) sh \(Shell.quoted(there)) \(Shell.quoted("\(there).files"))",
+            rig, "\(asMobileRig) mkdir -p \(Shell.quoted(there)) && \(RigTrust.asMobileRig) sh -c \(Shell.quoted(Self.prune)) sh \(Shell.quoted(there)) \(Shell.quoted("\(there).files"))",
             input: list)
         guard pruned.ok else { throw Shell.Failure("\(rig) did not take \(name). \(Shell.lastLine(pruned.err))") }
         let copied = try await Shell.run("/usr/bin/rsync", [
@@ -125,7 +125,7 @@ public struct Project: Sendable {
             // A folder that became a file or a link is replaced, whatever the rig left in it.
             "--force", "--from0", "--files-from=-",
             "--rsh=/usr/bin/ssh -T -o BatchMode=yes -o ConnectTimeout=5",
-            "--rsync-path=\(asMml) /opt/homebrew/bin/rsync",
+            "--rsync-path=\(asMobileRig) /opt/homebrew/bin/rsync",
             "./", "\(rig):\(there)/",
         ], input: list, in: folder.path)
         guard copied.ok else { throw Shell.Failure("\(name) was not copied to \(rig). \(Shell.lastLine(copied.err))") }

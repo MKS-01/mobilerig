@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 @preconcurrency import Security // SecIdentity and SecCertificate are immutable, but not marked so
 
-/// The direct link to `mmld`: mutual TLS 1.3, this Mac's key on one side and the certificate
+/// The direct link to `mobilerigd`: mutual TLS 1.3, this Mac's key on one side and the certificate
 /// pinned at pairing on the other. Nothing else listens or connects on this Mac.
 public struct RigLink: Sendable {
     public enum Problem: LocalizedError {
@@ -17,16 +17,16 @@ public struct RigLink: Sendable {
             switch self {
             case .badName(let rig): "“\(rig)” is not a rig name."
             case .notPaired(let rig): "This Mac is not paired with \(rig) yet."
-            case .badIdentity: "This Mac's identity in ~/.mml can't be read. Pair it again."
+            case .badIdentity: "This Mac's identity in ~/.mobilerig can't be read. Pair it again."
             case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. Pairing writes one."
-            case .otherVersion(let rig): "\(rig) runs another version of mac-mobile-lab. Update the app on both Macs, then press Check every step again on the rig."
+            case .otherVersion(let rig): "\(rig) runs another version of MobileRig. Update the app on both Macs, then press Check every step again on the rig."
             }
         }
     }
 
     /// The wire contract's version, as server/Sources/Server/Wire.swift has it.
     static let protocolVersion = 1
-    /// mmld's port on the rig.
+    /// mobilerigd's port on the rig.
     private static let port = 7412
     /// The rig sends at most 500 lines of 1000 characters at once.
     private static let maxLogBytes = 1024 * 1024
@@ -44,7 +44,7 @@ public struct RigLink: Sendable {
     public static func paired(with rig: String) async throws -> RigLink {
         // The name goes into a path and onto a command line.
         guard rig.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._\-]{0,63}/) != nil else { throw Problem.badName(rig) }
-        let home = URL.homeDirectory.appending(path: ".mml")
+        let home = URL.homeDirectory.appending(path: ".mobilerig")
         func read(_ path: String) -> String? {
             try? String(contentsOf: home.appending(path: path), encoding: .utf8)
         }
@@ -224,10 +224,10 @@ public struct RigLink: Sendable {
         // A scheme, a host and an absolute path always make a URL.
         var request = URLRequest(url: url.url!)
         // Names this Mac in the rig's audit log.
-        request.setValue(callsign, forHTTPHeaderField: "x-mml-from")
+        request.setValue(callsign, forHTTPHeaderField: "x-mobilerig-from")
         // And for the screens at the rig, what System Settings calls it.
         if url.path == "/v1/rig", let name = Host.current().localizedName?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
-            request.setValue(name, forHTTPHeaderField: "x-mml-computer")
+            request.setValue(name, forHTTPHeaderField: "x-mobilerig-computer")
         }
         return request
     }

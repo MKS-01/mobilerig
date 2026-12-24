@@ -9,7 +9,7 @@ private let gib = 1024 * 1024 * 1024
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct DeviceTests {
     @Test func `device commands are quoted, and a value that could escape them is refused`() {
-        #expect(Adb.appArguments(.stop, "dev.mml.movieshelf") == ["shell", "am force-stop 'dev.mml.movieshelf'"])
+        #expect(Adb.appArguments(.stop, "dev.mobilerig.movieshelf") == ["shell", "am force-stop 'dev.mobilerig.movieshelf'"])
         #expect(Adb.urlArguments("movieshelf://film/1?a=b&c=d")?.last == "am start -a android.intent.action.VIEW -d 'movieshelf://film/1?a=b&c=d'")
         #expect(Adb.appArguments(.stop, "a.b;reboot") == nil)
         #expect(Adb.urlArguments("x://'; reboot") == nil)

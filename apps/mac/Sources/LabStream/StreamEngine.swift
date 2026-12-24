@@ -74,7 +74,7 @@ public actor StreamEngine: DeviceStream {
 
     // A serial queue of our own, so input sent from the main thread keeps its order and
     // nothing here waits behind other tasks.
-    private nonisolated let queue = DispatchSerialQueue(label: "mml.stream", qos: .userInteractive)
+    private nonisolated let queue = DispatchSerialQueue(label: "mobilerig.stream", qos: .userInteractive)
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     /// Snapshots for the window: a slow reader only ever misses old ones.
@@ -222,7 +222,7 @@ public actor StreamEngine: DeviceStream {
         return switch (error as? URLError)?.code {
         // PinnedTLS cancels a connection whose certificate is not the pinned one.
         case .cancelled: "Its certificate is not the one this Mac paired with."
-        case .cannotConnectToHost: "mmld is not running there."
+        case .cannotConnectToHost: "mobilerigd is not running there."
         case .timedOut, .cannotFindHost: nil
         case .notConnectedToInternet: "Check that this app may use the local network, in System Settings, Privacy & Security."
         // On TLS 1.3 a refused certificate looks like a connection that closes before a word is said.
@@ -281,7 +281,7 @@ public actor StreamEngine: DeviceStream {
         }
     }
 
-    /// One at a time: mmld opens the device on the first, and a repeat only gets in its way.
+    /// One at a time: mobilerigd opens the device on the first, and a repeat only gets in its way.
     private func select() {
         guard selectingSince == nil else { return }
         selectingSince = clock.now

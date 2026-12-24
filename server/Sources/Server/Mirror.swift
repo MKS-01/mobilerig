@@ -3,11 +3,11 @@ import Foundation
 import IOSurface
 import SimBridge
 
-// `mmld sim <udid>`: a process of its own, so a change in Apple's private frameworks ends one stream
+// `mobilerigd sim <udid>`: a process of its own, so a change in Apple's private frameworks ends one stream
 // and not the server.
 
 func note(_ text: String) {
-    FileHandle.standardError.write(Data("mml-sim: \(text)\n".utf8))
+    FileHandle.standardError.write(Data("mobilerig-sim: \(text)\n".utf8))
 }
 
 private func die(_ text: String) -> Never {
@@ -27,7 +27,7 @@ private func writeAll(_ data: Data) {
     }
 }
 
-/// The whole of `mmld sim`: this simulator's screen on stdout, its input from stdin.
+/// The whole of `mobilerigd sim`: this simulator's screen on stdout, its input from stdin.
 public func mirrorSimulator(udid: String, developerDir: String, box: Int) -> Never {
     signal(SIGPIPE, SIG_IGN)
     do {
@@ -37,29 +37,29 @@ public func mirrorSimulator(udid: String, developerDir: String, box: Int) -> Nev
     } catch {
         // Only our own words: CoreSimulator's can carry paths.
         let e = error as NSError
-        die(e.domain == "mml" ? e.localizedDescription : "\(e.domain) error \(e.code)")
+        die(e.domain == "mobilerig" ? e.localizedDescription : "\(e.domain) error \(e.code)")
     }
 }
 
 /// One simulator's screen on stdout and its input from stdin, until stdin closes.
-/// Video uses scrcpy's framing, so mmld reads a simulator and a phone with one parser.
+/// Video uses scrcpy's framing, so mobilerigd reads a simulator and a phone with one parser.
 private final class Mirror {
     private let sim: LSSimulator
-    private let work = DispatchQueue(label: "mml.screen", qos: .userInteractive)
-    private let out = DispatchQueue(label: "mml.out", qos: .userInteractive)
+    private let work = DispatchQueue(label: "mobilerig.screen", qos: .userInteractive)
+    private let out = DispatchQueue(label: "mobilerig.out", qos: .userInteractive)
     private var encoder: Encoder!
     private var picture: CVPixelBuffer?
     private var dirty = false
     private var lastEncode = DispatchTime(uptimeNanoseconds: 0)
     private var repeats = 0
     private var turns = 0
-    private let input = DispatchQueue(label: "mml.input", qos: .userInteractive)
+    private let input = DispatchQueue(label: "mobilerig.input", qos: .userInteractive)
 
     init(sim: LSSimulator, box: Int, bitrate: Int) {
         self.sim = sim
         writeAll(Data([0x68, 0x32, 0x36, 0x34]))  // "h264"
         encoder = Encoder(box: box, bitrate: bitrate) { [out] packet in
-            // Blocks when mmld falls behind, which makes the encoder skip pictures.
+            // Blocks when mobilerigd falls behind, which makes the encoder skip pictures.
             out.sync { writeAll(packet.framed) }
         }
     }
@@ -97,7 +97,7 @@ private final class Mirror {
 
         Thread.detachNewThread { [weak self] in
             while let line = readLine() { self?.input.async { self?.command(line) } }
-            exit(0)  // mmld closed the session, or went away
+            exit(0)  // mobilerigd closed the session, or went away
         }
         withExtendedLifetime(idle) { dispatchMain() }
     }

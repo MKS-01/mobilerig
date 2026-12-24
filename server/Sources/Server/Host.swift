@@ -9,7 +9,7 @@ private let gib = 1024 * 1024 * 1024
 enum Sizes {
     // Assumed until measured on the rig; the sum is in docs/PLAN.md. Memory pressure, read
     // separately, overrides these whenever the kernel disagrees.
-    static let baseline = 4 * gib  // macOS and mmld at idle
+    static let baseline = 4 * gib  // macOS and mobilerigd at idle
     static let overhead = 1_395_864_371  // 1.3 GiB: QEMU, GPU buffers, encoder, on top of AVD RAM
     static let reserve = 8 * gib  // what a Gradle build needs beside the devices
 }
@@ -125,7 +125,7 @@ public func computerName() -> String {
 
 /// Gradle's daemons outlive a build and are outside its process group.
 public func endGradleDaemons() {
-    _ = Child.run(["/usr/bin/pkill", "-9", "-u", "_mml", "-f", "GradleDaemon|KotlinCompileDaemon"])
+    _ = Child.run(["/usr/bin/pkill", "-9", "-u", "_mobilerig", "-f", "GradleDaemon|KotlinCompileDaemon"])
 }
 
 /// Where this very program is, to start it again as `sim`.

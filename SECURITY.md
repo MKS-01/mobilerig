@@ -13,13 +13,13 @@ there are no releases to patch.
 
 ## What counts
 
-The rig runs shell commands from your projects, so **anyone who controls its service (`mmld`) has a
+The rig runs shell commands from your projects, so **anyone who controls its service (`mobilerigd`) has a
 shell on that Mac**. These are the promises to break:
 
 - Only paired Macs connect. Every connection is mutual TLS 1.3 with pinned keys.
 - The one exception is pairing, which opens only when started at the rig, for 2 minutes, and needs
   the code typed there.
-- `mmld` listens on a bridge interface (the Thunderbolt link) or loopback only, and refuses Wi-Fi and
+- `mobilerigd` listens on a bridge interface (the Thunderbolt link) or loopback only, and refuses Wi-Fi and
   Ethernet addresses.
 - The Mac app connects to the rig it was paired with and, if you pair one, to your phone. For an
   Android phone it runs your Mac's `adb`, which takes commands on loopback only but listens for mDNS
@@ -38,12 +38,12 @@ shell on that Mac**. These are the promises to break:
 
 These are known, so no need to report them. A way to get further than described is worth reporting.
 
-- A build runs your project's own scripts as the same user as `mmld`. They can read the rig's key
+- A build runs your project's own scripts as the same user as `mobilerigd`. They can read the rig's key
   and edit the audit log. Build only code you trust.
 - Every paired Mac can do everything: there are no per-Mac permissions yet.
 - Something on the Thunderbolt link, or a program on the rig, that opens thousands of connections a
   second can keep a paired Mac out while it does.
-- The app copies a project's source to the rig over SSH, which `mmld` does not check or audit.
+- The app copies a project's source to the rig over SSH, which `mobilerigd` does not check or audit.
 - **Pause** on the rig is for freeing its memory, not for shutting a Mac out: a paired Mac has an SSH
   login to the rig and can lift it. To shut one out, use **Reset…** on the rig.
 - A phone on Wi-Fi is paired and reached by Android's own `adb`. The app lists every Wi-Fi phone that

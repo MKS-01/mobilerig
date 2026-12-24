@@ -3,10 +3,10 @@ import Testing
 
 @testable import LabStream
 
-/// The real mmld on loopback, with throwaway identities: both ends of the link as they ship.
+/// The real mobilerigd on loopback, with throwaway identities: both ends of the link as they ship.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 final class RigLinkTests {
-    private let home = FileManager.default.temporaryDirectory.appending(path: "mml-link-\(UUID().uuidString)")
+    private let home = FileManager.default.temporaryDirectory.appending(path: "mobilerig-link-\(UUID().uuidString)")
     private var servers: [Process] = []
 
     init() throws {
@@ -38,7 +38,7 @@ final class RigLinkTests {
         try Data("PK".utf8).write(to: stored.appending(path: "app.apk"))
         // `make app-test` builds it first.
         let server = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../server/.build/debug/mmld").standardizedFileURL.path
+            .appending(path: "../../../../server/.build/debug/mobilerigd").standardizedFileURL.path
         try start(server, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--no-devices")
 
         let paired = try link(as: "alpha", pinning: "rig-alpha", port: port)
@@ -48,7 +48,7 @@ final class RigLinkTests {
         #expect(throws: RigLink.Problem.self) { try RigLink.check(version: 2, of: "rig-alpha") }
         // Loopback is no Thunderbolt Bridge.
         let reach = try await paired.reach()
-        // An mmld run from source has no build stamp.
+        // An mobilerigd run from source has no build stamp.
         #expect(!reach.isThunderbolt && reach.server == "0.0.0-dev")
         // An upload goes over the same pinned link, and the rig's refusal comes back in words.
         let apk = home.appending(path: "a.apk")

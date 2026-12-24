@@ -20,11 +20,11 @@ private func entry(_ id: String, reality: String, tunnel: String = "disconnected
     """
 }
 
-/// The whole path, against a stand-in `devicectl` and a stand-in `mml-iphone`.
+/// The whole path, against a stand-in `devicectl` and a stand-in `mobilerig-iphone`.
 @Suite(.timeLimit(.minutes(1)))
 struct IPhoneTests {
     @MainActor @Test func `an iPhone is listed, shown and touched, and a simulator build is refused`() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "mml-iphone-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mobilerig-iphone-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         func tool(_ name: String, _ script: String) throws -> String {
@@ -42,7 +42,7 @@ struct IPhoneTests {
             + [0x80, 0, 0, 0] + number(64) + number(128) + packet(0x40, config) + packet(0x20, picture)
         try Data(stream).write(to: folder.appending(path: "stream"))
         // It stays up with its output open, as the real one does.
-        let helper = try tool("mml-iphone", "cat '\(folder.path)/stream'; exec cat 3>&1 > '\(folder.path)/commands'")
+        let helper = try tool("mobilerig-iphone", "cat '\(folder.path)/stream'; exec cat 3>&1 > '\(folder.path)/commands'")
 
         let phones = try await Devicectl.iPhones(devicectl)
         let phone = try #require(phones.first)

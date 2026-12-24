@@ -49,7 +49,7 @@ struct FrameAssembler {
 }
 
 /// Reads scrcpy's video stream, past its dummy byte and device name: a codec id, then packets with a
-/// 12-byte header. A phone sends it, and so does `mmld sim`. Feed it in any pieces.
+/// 12-byte header. A phone sends it, and so does `mobilerigd sim`. Feed it in any pieces.
 struct PacketParser {
     struct Broken: Error {
         let words: String

@@ -6,7 +6,7 @@ import Testing
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct BuildTests {
     private func queue(_ home: String, _ recipe: String, audit: AuditLog? = nil) -> BuildQueue {
-        for name in ["alpha", "bravo"] { write(recipe.replacingOccurrences(of: "NAME", with: name), to: "\(home)/projects/\(name)/mml.toml") }
+        for name in ["alpha", "bravo"] { write(recipe.replacingOccurrences(of: "NAME", with: name), to: "\(home)/projects/\(name)/mobilerig.toml") }
         return BuildQueue(BuildOptions(
             projects: "\(home)/projects", store: "\(home)/builds", home: home, env: ["PATH": "/usr/bin:/bin", "HOME": home],
             rig: "rig-alpha", audit: audit))

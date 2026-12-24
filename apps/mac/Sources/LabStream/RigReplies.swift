@@ -89,7 +89,7 @@ public struct RigActivity: Decodable, Sendable, Equatable {
     public let memory: Memory?
     public let hardware: Hardware?
     public let workloads: [Workload]
-    /// Set while someone at the rig has paused it; absent otherwise, and from an older mmld.
+    /// Set while someone at the rig has paused it; absent otherwise, and from an older mobilerigd.
     public let paused: Bool?
 }
 
@@ -124,9 +124,9 @@ public struct RigStatus: Decodable, Sendable, Equatable {
 
     /// Busy share of all cores, 0 to 1.
     public let cpu: Double
-    /// How long mmld has run, not the Mac.
+    /// How long mobilerigd has run, not the Mac.
     public let uptimeS: Int
-    /// The rig's name in System Settings; an older mmld does not say.
+    /// The rig's name in System Settings; an older mobilerigd does not say.
     public let computer: String?
     public let peers: [Peer]
     /// Newest first.

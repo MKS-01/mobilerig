@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/media/icon.png" alt="mac-mobile-lab" width="96" height="96">
+  <img src="docs/media/icon.png" alt="MobileRig" width="96" height="96">
 </p>
 
-<h1 align="center">mac-mobile-lab</h1>
+<h1 align="center">MobileRig</h1>
 
 <p align="center"><b>Every phone you test on, in one Mac app.</b></p>
 
@@ -26,7 +26,7 @@
 ## What it does
 
 Testing a mobile app usually means a phone on a cable, emulators eating your Mac's memory (a single iOS
-simulator can hold 8 to 12 GB), and a paid cloud when that is not enough. mac-mobile-lab puts the
+simulator can hold 8 to 12 GB), and a paid cloud when that is not enough. MobileRig puts the
 devices you already own in one app.
 
 - **One place for every device.** Your real phones, emulators and simulators in one list, each in
@@ -76,7 +76,7 @@ later, and nothing else.
 
 ```bash
 git clone https://github.com/MKS-01/mac-mobile-lab && cd mac-mobile-lab
-make app                            # builds apps/mac/dist/mac-mobile-lab.app
+make app                            # builds apps/mac/dist/MobileRig.app
 ```
 
 **2. Pair your phone.** Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
@@ -87,7 +87,7 @@ confirm. The rest installs by itself. [Every step](docs/GUIDE.md#add-a-spare-mac
 
 ## Builds and AI agents
 
-- **Build on the spare Mac** (early). Add an `mml.toml` to your project, press Build, and install the APK on a
+- **Build on the spare Mac** (early). Add an `mobilerig.toml` to your project, press Build, and install the APK on a
   device. Android debug builds only so far. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
 - **Let an AI agent use your devices** (early). Switch it on in Settings and add the app to Claude Code. It connects and
   lists devices; no action on a device has been tried yet. [How to set it up](docs/GUIDE.md#let-an-ai-agent-use-your-devices)
@@ -98,11 +98,11 @@ The app on your Mac reaches an Android phone with `adb`, an iPhone with Apple's 
 CoreDevice, and a spare Mac, called **the rig**, through its
 server there. Screens come back as video, and your taps and keys go the other way.
 
-All of it is Swift: the SwiftUI app and the rig's server, `mmld`, with no outside packages. For a phone,
+All of it is Swift: the SwiftUI app and the rig's server, `mobilerigd`, with no outside packages. For a phone,
 the app downloads [scrcpy](https://github.com/Genymobile/scrcpy)'s server once and checks it before using it.
 
 <p align="center">
-  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the mac-mobile-lab app, where every device opens in its own window. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi, with no spare Mac needed. Over one Thunderbolt cable your Mac also reaches the rig, your spare Mac, which runs Android emulators, phones on USB, iOS simulators and builds of your project as a separate user.">
+  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the MobileRig app, where every device opens in its own window. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi, with no spare Mac needed. Over one Thunderbolt cable your Mac also reaches the rig, your spare Mac, which runs Android emulators, phones on USB, iOS simulators and builds of your project as a separate user.">
 </p>
 
 ## Contributing

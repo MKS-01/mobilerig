@@ -6,8 +6,8 @@
 #include <strings.h>
 
 struct call {
-    mml_sink sink;
-    mml_stop stop;
+    mobilerig_sink sink;
+    mobilerig_stop stop;
     void *context;
     int status;
 };
@@ -37,15 +37,15 @@ static int progress(void *data, curl_off_t a, curl_off_t b, curl_off_t c, curl_o
     return call->stop && call->stop(call->context);
 }
 
-void *mml_grpc_open(void) { return curl_easy_init(); }
+void *mobilerig_grpc_open(void) { return curl_easy_init(); }
 
-void mml_grpc_close(void *handle) {
+void mobilerig_grpc_close(void *handle) {
     if (handle) curl_easy_cleanup(handle);
 }
 
-int mml_grpc_call(
+int mobilerig_grpc_call(
     void *handle, const char *url, const char *authorization, const uint8_t *message, size_t length,
-    long timeout_ms, mml_sink sink, mml_stop stop, void *context) {
+    long timeout_ms, mobilerig_sink sink, mobilerig_stop stop, void *context) {
     CURL *curl = handle;
     if (!curl) return CURLE_FAILED_INIT;
     struct call call = {sink, stop, context, 0};

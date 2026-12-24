@@ -50,7 +50,7 @@ private func call(_ id: Int, _ tool: String, _ arguments: String) -> String {
 @Suite(.timeLimit(.minutes(1)))
 struct AgentTests {
     @Test func `an agent acts on a phone through a socket only this account can open`() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "mml-a-\(UInt32.random(in: 0 ... .max))")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mobilerig-a-\(UInt32.random(in: 0 ... .max))")
         defer { try? FileManager.default.removeItem(at: folder) }
         let path = folder.appending(path: "s").path
         let heard = Heard()

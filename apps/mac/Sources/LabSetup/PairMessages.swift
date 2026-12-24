@@ -3,7 +3,7 @@ import Foundation
 
 /// Pairing by a typed code: the messages, limits and sums. docs/PROTOCOL.md says why they come in this order.
 public enum Pairing {
-    /// The pairing listener's own port, never mmld's.
+    /// The pairing listener's own port, never mobilerigd's.
     public static let port: UInt16 = 7413
     static let version = 1
     /// An RSA-4096 public key is the biggest part of a message.
@@ -18,14 +18,14 @@ public enum Pairing {
 
     /// The 6 digits. They change if any key, name or nonce differs between the two Macs.
     static func code(_ mac: PairMac, _ rig: PairRig, macNonce: String, rigNonce: String) -> String {
-        let digest = sha256("mml-pair-code-1", terms(mac, rig), macNonce, rigNonce)
+        let digest = sha256("mobilerig-pair-code-1", terms(mac, rig), macNonce, rigNonce)
         let number = digest.prefix(6).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
         return String(format: "%06llu", number % 1_000_000)
     }
 
     /// What the rig sends before it has seen the Mac's nonce, so it can't pick its own to fit.
     static func commitment(_ mac: PairMac, _ rig: PairRig, rigNonce: String) -> String {
-        hex(sha256("mml-pair-commit-1", terms(mac, rig), rigNonce))
+        hex(sha256("mobilerig-pair-commit-1", terms(mac, rig), rigNonce))
     }
 
     static func same(_ a: String, _ b: String) -> Bool {
@@ -34,7 +34,7 @@ public enum Pairing {
     }
 
     private static func terms(_ mac: PairMac, _ rig: PairRig) -> String {
-        hex(sha256("mml-pair-terms-1", mac.name, mac.sshKey, rig.name, rig.account, rig.hostKey))
+        hex(sha256("mobilerig-pair-terms-1", mac.name, mac.sshKey, rig.name, rig.account, rig.hostKey))
     }
 
     /// A JSON array keeps the parts apart. Every part is checked before it gets here, and none of them

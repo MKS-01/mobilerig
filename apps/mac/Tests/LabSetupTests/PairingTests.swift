@@ -35,8 +35,8 @@ struct PairingTests {
     /// value shows that every name and key still goes into the sums.
     @Test func `the code and the commitment cover every name and key`() {
         let (macNonce, rigNonce) = (String(repeating: "1", count: 64), String(repeating: "2", count: 64))
-        #expect(Pairing.commitment(mac, rig, rigNonce: rigNonce) == "69e28dd9b9119c27243314c925be733a33fb5a00fe50864b0027e8bc34c17085")
-        #expect(Pairing.code(mac, rig, macNonce: macNonce, rigNonce: rigNonce) == "692119")
+        #expect(Pairing.commitment(mac, rig, rigNonce: rigNonce) == "a70da47a12b3ab957ce0175b0c351004c02591c911effb1a98c6890bbd1b81a0")
+        #expect(Pairing.code(mac, rig, macNonce: macNonce, rigNonce: rigNonce) == "188959")
     }
 
     @Test func `three wrong codes close pairing and let nobody in`() async throws {

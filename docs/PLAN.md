@@ -1,7 +1,23 @@
-# mac-mobile-lab plan
+# MobileRig plan
 
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
+
+## 2026-12-24 · Renamed from mac-mobile-lab to MobileRig
+
+- **The project is MobileRig** (the user's call, and their name for it). It drops "Mac", which is Apple's
+  trademark, and keeps "rig", the word the app already uses for the spare Mac. Supersedes the 2026-12-20 name.
+- **Everything is renamed**: the app and its bundle ID, `mobilerigd`, `mobilerig-iphone`, `mobilerig.toml`,
+  `~/.mobilerig`, the `_mobilerig` user and `/var/mobilerig`, and the project skills. Entries below keep the
+  old names, as history. The `Lab…` modules stay: as `Rig…`, `LabPhone` would read as the spare Mac's phones,
+  and it is this Mac's own.
+- **The wire names changed inside protocol 1**, a second exception before any release (`PROTOCOL.md`).
+- **No compatibility code.** The rig is set up afresh; the steps are in the `rig-ops` skill.
+- **Screened, not a legal or trademark search:** nothing by the name in the Mac or iOS App Store or in
+  Homebrew, two tiny GitHub repos, `mobilerig.app` and `.dev` unregistered, `.com` taken.
+- Turned down: Bench, Patchbay, Outboard, MacRig, Handful.
+- **Not done:** the GitHub repo and local folder keep the old name, as do the canvas page and the landing
+  page. Nothing is installed on either Mac.
 
 ## 2026-12-24 · Delay to an Android phone over Wi-Fi
 
@@ -366,7 +382,7 @@ browser viewer are removed (A6).
        Left:
    - before several rigs: a Mac has one name for all of them
    - a second Mac on the cable needs its own address
-6. [ ] The app's new name, and names from each Mac's system settings (both under **Open** and **After the
+6. [ ] The app's new name (done 2026-12-24: MobileRig), and names from each Mac's system settings (both under **Open** and **After the
        native app**). The name goes first, before another rig is set up.
 7. [ ] Real devices: an Android phone by QR code, then real iPhones (top of this file). Both built; the iPhone's
        screen and taps work on one.
@@ -531,9 +547,7 @@ reach no screen or log of ours; it works with no rig paired.
   the coloured rounds and the outline marks (not liked), and five other cut-outs (the user picked
   this one).
 - Stream latency in Swift against Chrome, measured before the app is built on it.
-- **A more meaningful name** (asked by the user, 2026-12-23; not picked). Recommended: Bench. Settle it before
-  a rig is first set up from the app, since the root script writes the name onto the rig (service label,
-  folders, sudo rule) and a later rename has to move them.
+- **A more meaningful name**: settled 2026-12-24 as MobileRig (top of this file).
 
 ### Build plan (branch `native-mac-app`, proposed)
 

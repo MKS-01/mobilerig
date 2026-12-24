@@ -28,7 +28,7 @@ public enum Shell {
         let process = Process()
         process.executableURL = URL(filePath: tool)
         process.arguments = arguments
-        // Not the owner's home: _mml can't enter it, and a command run as _mml starts here.
+        // Not the owner's home: _mobilerig can't enter it, and a command run as _mobilerig starts here.
         process.currentDirectoryURL = URL(filePath: folder)
         let (out, err, stdin) = (Pipe(), Pipe(), Pipe())
         (process.standardOutput, process.standardError) = (out, err)

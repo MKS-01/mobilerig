@@ -33,7 +33,7 @@ public enum LogEvent: Sendable {
     case lines([LogLine])
 
     static let maxLines = 200
-    /// How mmld's messages begin; it writes the type first.
+    /// How mobilerigd's messages begin; it writes the type first.
     static let start = #"{"type":"log","#
 
     @concurrent

@@ -1,4 +1,4 @@
-// Child processes, with posix_spawn: each gets a group of its own and none of mmld's sockets, so an
+// Child processes, with posix_spawn: each gets a group of its own and none of mobilerigd's sockets, so an
 // emulator can outlive the server without holding its port.
 import Darwin
 import Foundation
@@ -62,7 +62,7 @@ final class Child: @unchecked Sendable {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // mmld ignores SIGPIPE and catches SIGTERM: a child must not inherit either.
+        // mobilerigd ignores SIGPIPE and catches SIGTERM: a child must not inherit either.
         var defaults = sigset_t(), mask = sigset_t()
         sigemptyset(&defaults)
         for signal in [SIGPIPE, SIGTERM, SIGINT] { sigaddset(&defaults, signal) }
