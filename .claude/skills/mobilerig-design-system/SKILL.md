@@ -43,7 +43,7 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 **Icons**
 
 - SF Symbols as plain outlines (`.symbolRenderingMode(.monochrome)`). The default fills phone screens in halfway.
-- A power symbol means running, not a play triangle, which the user disliked.
+- Boot is the power symbol, Stop the square. Never a play triangle: the user turned it down twice (it reads as media).
 
 **Bars and lists**
 

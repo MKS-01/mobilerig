@@ -28,7 +28,7 @@ struct DeviceRow: View {
     }
 
     @ViewBuilder private var choices: some View {
-        if device.state == .off, !device.isPhone { Button("Boot", systemImage: "play") { boot() } }
+        if device.state == .off, !device.isPhone { Button("Boot", systemImage: "power") { boot() } }
         if device.state == .off, device.kind == .simulator {
             Button("Boot with all of iOS", systemImage: "square.stack.3d.up") { boot(whole: true) }
         }
@@ -62,7 +62,7 @@ struct DeviceRow: View {
                 Menu { choices } label: { RowSymbol(symbol: "ellipsis") }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     .help("More").accessibilityLabel("More for \(device.name)")
-                RowButton(symbol: "play.fill", label: "Boot \(device.name)") { boot() }
+                RowButton(symbol: "power", label: "Boot \(device.name)") { boot() }
             }
         }
         .frame(minHeight: 40)
