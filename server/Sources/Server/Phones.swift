@@ -1,12 +1,8 @@
-// Android phones on the rig's USB, driven through scrcpy-server. Its wire format changes between versions,
-// so the version and SHA-256 are pinned here with the parser, and the app's setup refuses any other file.
+// Android phones on the rig's USB, driven through our own program on the phone (native/mobilerig-android), which
+// adb starts and nothing installs. Its bytes are in docs/PROTOCOL.md.
 import CryptoKit
 import Darwin
 import Foundation
-
-let scrcpyVersion = "5.1"
-/// The app's setup installs only a file with these bytes (RigSetup.swift; its test reads this line).
-let scrcpySHA256 = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
 
 struct UsbPhone {
     var serial: String
@@ -31,39 +27,29 @@ func parseUsbPhones(_ text: String) -> [UsbPhone] {
     }
 }
 
-// MARK: scrcpy
+// MARK: What a phone is told
 
-/// scrcpy's control messages, big-endian.
-enum Scrcpy {
-    private static func put<T: FixedWidthInteger>(_ value: T, _ data: inout Data) {
-        withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) }
+/// Messages to the program on the phone, big-endian. The app has the same for a phone on Wi-Fi.
+enum PhoneMessage {
+    enum Phase: UInt8 { case down = 0, move, up }
+
+    private static func short(_ value: Int) -> [UInt8] { [UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)] }
+
+    /// `x` and `y` are fractions of the screen, so a turn on the way can't put them outside it.
+    static func touch(_ phase: Phase, finger: Int, x: Double, y: Double) -> Data {
+        func part(_ value: Double) -> [UInt8] { short(Int((min(1, max(0, value)) * 65535).rounded())) }
+        return Data([1, phase.rawValue, UInt8(clamping: finger)] + part(x) + part(y))
     }
 
-    static func touch(_ action: Int /* 0 down, 1 up, 2 move */, id: Int, x: Int, y: Int, width: Int, height: Int) -> Data {
-        var out = Data([2, UInt8(action)])
-        put(Int64(id), &out)
-        put(Int32(x), &out)
-        put(Int32(y), &out)
-        put(UInt16(width), &out)
-        put(UInt16(height), &out)
-        put(UInt16(action == 1 ? 0 : 0xFFFF), &out)  // pressure: 0xffff is 1.0
-        out.append(Data(count: 8))  // action button and buttons: none
-        return out
-    }
-
-    static func keycode(down: Bool, _ code: Int) -> Data {
-        var out = Data([0, down ? 0 : 1])
-        put(Int32(code), &out)
-        out.append(Data(count: 8))  // repeat and meta state
-        return out
-    }
+    static func key(down: Bool, _ code: Int) -> Data { Data([2, down ? 1 : 0] + short(code)) }
 
     static func text(_ text: String) -> Data {
-        let bytes = Data(text.cut(to: 300).utf8)
-        var out = Data([1])
-        put(UInt32(bytes.count), &out)
-        return out + bytes
+        let bytes = [UInt8](text.cut(to: 300).utf8)
+        return Data([3] + short(bytes.count) + bytes)
     }
+
+    /// Said for each picture that has arrived, so the phone knows when the link is slow and sends less.
+    static let gotPicture = Data([4])
 
     /// Android keycodes for the app's named keys; anything else printable is typed as text.
     static let keycodes = [
@@ -71,18 +57,13 @@ enum Scrcpy {
         "Escape": 111, "ArrowUp": 19, "ArrowDown": 20, "ArrowLeft": 21, "ArrowRight": 22,
     ]
 
-    static let jar = "/data/local/tmp/mobilerig-scrcpy.jar"
+    static let program = "/data/local/tmp/mobilerig-android.jar"
 
-    /// The shell line that starts the server on the phone. Every value here is ours, not a user's.
-    static func serverCommand(scid: String, box: Int) -> String {
-        let options = [
-            "scid=\(scid)", "log_level=warn", "audio=false", "video_codec=h264", "max_size=\(box)",
-            "video_bit_rate=8000000", "max_fps=60", "tunnel_forward=true",
-            "stay_awake=true",  // while on USB; scrcpy restores the setting when it exits
-            "show_touches=false", "power_off_on_close=false",
-        ]
-        return "CLASSPATH=\(jar) app_process / com.genymobile.scrcpy.Server \(scrcpyVersion) \(options.joined(separator: " "))"
-    }
+    /// The shell line that starts the program. Every value here is ours, not a user's.
+    static func start(_ name: String) -> String { "CLASSPATH=\(program) app_process / io.github.mks01.mobilerig.Main \(name)" }
+
+    /// A new one each time: a program from before may still be ending.
+    static func newName() -> String { "mobilerig_" + String(format: "%016llx", UInt64.random(in: .min ... .max)) }
 }
 
 /// A TCP connection to the rig's own loopback, where adb's forward listens.
@@ -131,66 +112,64 @@ private final class Loopback: @unchecked Sendable {
     func stop() { shutdown(fd, SHUT_RDWR) }
 }
 
-/// One phone being mirrored, over an adb forward on the rig's loopback.
-private final class ScrcpySession: @unchecked Sendable {
+/// One phone being mirrored, over an adb forward on the rig's loopback: its video in, input out.
+private final class PhoneSession: @unchecked Sendable {
     private let adb: String
     private let serial: String
     private let port: Int
-    private let server: Child
-    private let video: Loopback
-    private let control: Loopback
+    private let program: Child
+    private let link: Loopback
     private let first: Data
     private let input = DispatchQueue(label: "mobilerig.phone", qos: .userInteractive)
+    /// Its own, since a key holds the other up. One byte each, so the two can't mix.
+    private let answers = DispatchQueue(label: "mobilerig.phone.answers", qos: .userInteractive)
     private let lock = NSLock()
-    private var screen = (width: 1, height: 1)
     private var down: Set<Int> = []
     private var closed = false
 
-    init?(adb: String, serial: String, jar: String, box: Int) {
+    init?(adb: String, serial: String, jar: String) {
         (self.adb, self.serial) = (adb, serial)
-        let scid = String(format: "%08x", UInt32.random(in: 0..<0x7FFF_FFFF))
-        guard Adb.run(adb, serial, ["push", jar, Scrcpy.jar]).ok else { return nil }
-        let forwarded = Adb.run(adb, serial, ["forward", "tcp:0", "localabstract:scrcpy_\(scid)"])
+        let name = PhoneMessage.newName()
+        guard Adb.run(adb, serial, ["push", jar, PhoneMessage.program]).ok else { return nil }
+        let forwarded = Adb.run(adb, serial, ["forward", "tcp:0", "localabstract:\(name)"])
         guard let port = Int(forwarded.text.trimmingCharacters(in: .whitespaces)), port > 0 else { return nil }
         self.port = port
         func unforward() { _ = Adb.run(adb, serial, ["forward", "--remove", "tcp:\(port)"], timeout: 10) }
-        guard let server = try? Child([adb, "-s", serial, "shell", Scrcpy.serverCommand(scid: scid, box: box)]) else {
+        guard let program = try? Child([adb, "-s", serial, "shell", PhoneMessage.start(name)]) else {
             unforward()
             return nil
         }
-        // The forward accepts at once, even before the phone listens: a socket that closes without the
-        // dummy byte means "not ready yet", so try again.
-        var video: Loopback?
+        // The forward accepts at once, even before the phone listens: a socket that closes without a byte
+        // means "not ready yet", so try again.
+        var link: Loopback?
         var first = Data()
-        for _ in 0..<40 where video == nil {
+        for _ in 0..<100 where link == nil {
             if let socket = Loopback(port: port), let bytes = socket.read() {
-                (video, first) = (socket, Data(bytes.dropFirst()))
+                (link, first) = (socket, bytes)
             } else {
-                Thread.sleep(forTimeInterval: 0.25)
+                Thread.sleep(forTimeInterval: 0.1)
             }
         }
-        guard let video, let control = Loopback(port: port) else {
-            server.signalGroup(SIGKILL)
+        guard let link else {
+            program.signalGroup(SIGKILL)
             unforward()
             return nil
         }
-        (self.server, self.video, self.control, self.first) = (server, video, control, first)
+        (self.program, self.link, self.first) = (program, link, first)
     }
 
     func start(frame: @escaping @Sendable (EncodedFrame) -> Void, failed: @escaping @Sendable (String) -> Void) {
         Thread.detachNewThread { [self] in
             var parser = PacketParser()
-            parser.onSession = { [self] width, height in lock.withLock { screen = (width, height) } }
-            // The stream opens with the device's name, 64 bytes.
-            var skip = 64
             var chunk: Data? = first
             do {
                 while let piece = chunk {
                     try autoreleasepool {
-                        let cut = min(skip, piece.count)
-                        skip -= cut
-                        for f in try parser.push(Data(piece.dropFirst(cut))) { frame(f) }
-                        chunk = video.read()
+                        for f in try parser.push(piece) {
+                            answers.async { [link] in link.write(PhoneMessage.gotPicture) }
+                            frame(f)
+                        }
+                        chunk = link.read()
                     }
                 }
                 if !lock.withLock({ closed }) { failed("the phone stopped sending its screen") }
@@ -201,24 +180,25 @@ private final class ScrcpySession: @unchecked Sendable {
     }
 
     func touch(id: Int, x: Double, y: Double, isDown: Bool) {
-        let message: Data = lock.withLock {
-            let px = Int((x * Double(screen.width - 1)).rounded()), py = Int((y * Double(screen.height - 1)).rounded())
-            let action = !isDown ? 1 : down.contains(id) ? 2 : 0
-            if isDown { down.insert(id) } else { down.remove(id) }
-            return Scrcpy.touch(action, id: id, x: px, y: py, width: screen.width, height: screen.height)
+        let phase: PhoneMessage.Phase = lock.withLock {
+            guard isDown else {
+                down.remove(id)
+                return .up
+            }
+            return down.insert(id).inserted ? .down : .move
         }
-        input.async { [control] in control.write(message) }
+        input.async { [link] in link.write(PhoneMessage.touch(phase, finger: id, x: x, y: y)) }
     }
 
     func key(_ key: String) {
-        input.async { [control] in
-            if let code = Scrcpy.keycodes[key] {
+        input.async { [link] in
+            if let code = PhoneMessage.keycodes[key] {
                 // Samsung's nav layer can drop a down/up pair with one timestamp: hold ~50 ms.
-                control.write(Scrcpy.keycode(down: true, code))
+                link.write(PhoneMessage.key(down: true, code))
                 Thread.sleep(forTimeInterval: 0.05)
-                control.write(Scrcpy.keycode(down: false, code))
+                link.write(PhoneMessage.key(down: false, code))
             } else if key.count == 1 {
-                control.write(Scrcpy.text(key))
+                link.write(PhoneMessage.text(key))
             }
         }
     }
@@ -229,10 +209,10 @@ private final class ScrcpySession: @unchecked Sendable {
             return !closed
         }
         guard first else { return }
-        video.stop()
-        control.stop()
-        server.signalGroup(SIGKILL)
-        DispatchQueue.global().async { [adb, serial, port] in
+        // The program sees the end, puts the phone's own setting back and stops; adb goes after it.
+        link.stop()
+        DispatchQueue.global().async { [adb, serial, port, program] in
+            if program.wait(3) == nil { program.signalGroup(SIGKILL) }
             _ = Adb.run(adb, serial, ["forward", "--remove", "tcp:\(port)"], timeout: 10)
         }
     }
@@ -243,12 +223,11 @@ private final class ScrcpySession: @unchecked Sendable {
 public final class UsbDevices: DeviceManager, @unchecked Sendable {
     private let adb: String
     private let jar: String
-    private let box: Int
     private let lock = NSLock()
     private var facts: [String: (api: Int?, abi: String?)] = [:]
 
-    public init(sdk: String, jar: String, box: Int) {
-        (adb, self.jar, self.box) = ("\(sdk)/platform-tools/adb", jar, box)
+    public init(sdk: String, jar: String) {
+        (adb, self.jar) = ("\(sdk)/platform-tools/adb", jar)
     }
 
     private func phones() -> [UsbPhone] {
@@ -298,9 +277,9 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
     public func open(_ id: String) throws -> DeviceSession? {
         guard let p = find(id), p.state == "device" else { return nil }
         guard FileManager.default.fileExists(atPath: jar) else {
-            throw OpenError("The rig has no scrcpy-server. Press Check every step again on the rig.")
+            throw OpenError("The rig has no phone program. Press Check every step again on the rig.")
         }
-        guard let session = ScrcpySession(adb: adb, serial: p.serial, jar: jar, box: box) else {
+        guard let session = PhoneSession(adb: adb, serial: p.serial, jar: jar) else {
             FileHandle.standardError.write(Data("mobilerigd: could not mirror a phone\n".utf8))
             throw OpenError("Could not start mirroring the phone. Replug it and try again.")
         }

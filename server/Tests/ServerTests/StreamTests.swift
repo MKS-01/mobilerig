@@ -5,26 +5,23 @@ import Testing
 
 private let start = Data([0, 0, 0, 1])
 
-/// scrcpy's 12-byte header: flags in the top byte, then the size.
-private func packet(_ flags: UInt8, _ payload: Data) -> Data {
-    var out = Data([flags, 0, 0, 0, 0, 0, 0, 0])
-    withUnsafeBytes(of: UInt32(payload.count).bigEndian) { out.append(contentsOf: $0) }
-    return out + payload
-}
-
 struct StreamTests {
     @Test func `packets become frames, parameter sets only on key frames, in any chunking`() throws {
         let config = start + Data([0x68, 0xCE])
-        let stream = Data("h264".utf8) + packet(0x40, config) + packet(0x20, Data([9])) + packet(0, Data([8]))
+        let stream = Data("MRV1".utf8) + Data([1, 0, 0, 0, 8, 0, 0, 0, 64, 0, 0, 0, 128]) + VideoKind.config.message(config)
+            + VideoKind.key.message(Data([9])) + VideoKind.picture.message(Data([8]))
         var parser = PacketParser()
         var frames: [EncodedFrame] = []
+        var sizes: [Int] = []
+        parser.onSession = { sizes += [$0, $1] }
         for byte in stream { frames += try parser.push(Data([byte])) }
-        #expect(frames.map(\.key) == [true, false])
+        #expect(frames.map(\.key) == [true, false] && sizes == [64, 128])
         #expect(frames[0].annexB == config + Data([9]) && frames[1].annexB == Data([8]))
-        var other = PacketParser()
-        #expect(throws: PacketParser.Broken.self) { try other.push(Data("h265".utf8)) }
-        var huge = PacketParser()
-        #expect(throws: PacketParser.Broken.self) { try huge.push(Data("h264".utf8) + Data([0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0, 0])) }
+        // Another start, an unknown message, an oversized one and a screen of no size.
+        for bad in ["h264", "MRV1\u{9}\0\0\0\0", "MRV1\u{4}\u{7f}\0\0\0", "MRV1\u{1}\0\0\0\u{8}\0\0\0\0\0\0\0\0"] {
+            var other = PacketParser()
+            #expect(throws: PacketParser.Broken.self) { try other.push(Data(bad.utf8)) }
+        }
     }
 
     @Test func `the SPS gains a no-reordering VUI, and any other is left alone`() {

@@ -110,7 +110,7 @@ public actor IPhoneEngine: DeviceStream {
             generation += 1
         }
 
-        var video = ScrcpyVideo()
+        var video = PhoneVideo()
         let pipe = output.fileHandleForReading
         await withTaskCancellationHandler {
             // Read one piece at a time: a slow decoder holds the program up instead of queueing.
@@ -143,7 +143,7 @@ public actor IPhoneEngine: DeviceStream {
         }
     }
 
-    private func take(_ item: ScrcpyVideo.Item) {
+    private func take(_ item: PhoneVideo.Item) {
         switch item {
         case .size(let width, let height):
             screen = CGSize(width: width, height: height)

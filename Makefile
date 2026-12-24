@@ -1,4 +1,4 @@
-.PHONY: check test app app-test phone-test latency
+.PHONY: check test app app-test phone-test android-test latency
 
 # The rig server builds with its tests, then the repo is scanned for personal details.
 check:
@@ -11,6 +11,10 @@ test:
 # The tests of the real iPhone's stream, in the helper only your Mac runs.
 phone-test:
 	cd native/mobilerig-iphone && swift test
+
+# The tests of the program on an Android phone: who may connect, bad messages, a slow link. No phone needed.
+android-test:
+	native/mobilerig-android/build.sh test
 
 # How long the rig takes to show a touch; boots an emulator there if none runs.
 RIG ?= rig-alpha

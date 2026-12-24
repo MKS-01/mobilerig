@@ -42,7 +42,7 @@ public func mirrorSimulator(udid: String, developerDir: String, box: Int) -> Nev
 }
 
 /// One simulator's screen on stdout and its input from stdin, until stdin closes.
-/// Video uses scrcpy's framing, so mobilerigd reads a simulator and a phone with one parser.
+/// Video is framed as a phone's is, so mobilerigd reads both with one parser.
 private final class Mirror {
     private let sim: LSSimulator
     private let work = DispatchQueue(label: "mobilerig.screen", qos: .userInteractive)
@@ -57,7 +57,7 @@ private final class Mirror {
 
     init(sim: LSSimulator, box: Int, bitrate: Int) {
         self.sim = sim
-        writeAll(Data([0x68, 0x32, 0x36, 0x34]))  // "h264"
+        writeAll(VideoKind.start)
         encoder = Encoder(box: box, bitrate: bitrate) { [out] packet in
             // Blocks when mobilerigd falls behind, which makes the encoder skip pictures.
             out.sync { writeAll(packet.framed) }

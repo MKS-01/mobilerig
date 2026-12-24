@@ -1,4 +1,4 @@
-// What goes to adb, scrcpy and simctl, and what is read back from them.
+// What goes to adb, a phone and simctl, and what is read back from them.
 import Foundation
 import Testing
 
@@ -75,7 +75,7 @@ struct DeviceTests {
         #expect(stubborn.wait(15) != nil)
     }
 
-    @Test func `phones are listed only on a cable, by a hash, and driven with scrcpy's messages`() {
+    @Test func `phones are listed only on a cable, by a hash, and driven with our messages`() {
         let phones = parseUsbPhones("""
             List of devices attached
             R5CT00000 device usb:1-1 product:x model:Pixel_9 device:y
@@ -84,10 +84,11 @@ struct DeviceTests {
             """)
         #expect(phones.map(\.model) == ["Pixel-9"])
         #expect(usbID("R5CT00000").hasPrefix("usb-") && !usbID("R5CT00000").contains("R5CT"))
-        #expect([UInt8](Scrcpy.touch(0, id: 0, x: 1, y: 2, width: 3, height: 4)).count == 32)
-        #expect([UInt8](Scrcpy.keycode(down: true, 4)) == [0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0])
-        #expect([UInt8](Scrcpy.text("a")) == [1, 0, 0, 0, 1, 97])
-        #expect(Scrcpy.serverCommand(scid: "0000002a", box: 1600).contains("tunnel_forward=true"))
+        #expect([UInt8](PhoneMessage.touch(.move, finger: 1, x: 0.5, y: 2)) == [1, 1, 1, 128, 0, 255, 255])
+        #expect([UInt8](PhoneMessage.key(down: true, 187)) == [2, 1, 0, 187])
+        #expect([UInt8](PhoneMessage.text("a")) == [3, 0, 1, 97])
+        // The name the program on the phone accepts.
+        #expect(PhoneMessage.newName().wholeMatch(of: #/mobilerig_[0-9a-f]{16}/#) != nil)
     }
 
     @Test func `simulators are listed under readable ids, iPhones first, and typed into`() throws {

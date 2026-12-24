@@ -15,6 +15,7 @@ make test                           # the server's tests
 make app                            # the Mac app, with the server inside it
 make app-test                       # the app's tests
 make phone-test                     # the iPhone stream's tests
+make android-test                   # the Android phone program's tests; needs the Android SDK and a Kotlin compiler
 ```
 
 ## Rules

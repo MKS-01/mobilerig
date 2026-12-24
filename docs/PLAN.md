@@ -3,9 +3,10 @@
 Decision log and dated plan, newest first. Canvas with the reasoning, architecture
 and wireframes: https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab
 
-## 2026-12-24 · Later: our own iPhone stream code and Android phone program
+## 2026-12-24 · Our own iPhone stream code and Android phone program
 
-**Status:** proposed, for later. Nothing started, no branch.
+**Status:** both stages are written, on branch `own-phone-code`. Installed on both Macs on 2026-12-24, the first install under the new name; the rig is
+not set up in it yet. **No real phone has been tried yet**, and nothing is merged.
 
 The user wants our own code in place of other people's for the two real-phone paths.
 
@@ -21,10 +22,54 @@ Acceptance:
    is downloaded. No security rule is loosened for it.
 4. Each stage reports glass-to-glass latency before and after, measured.
 
-- **Risk:** the request that starts the iPhone stream is known only from `baguette`. If we can't work it out
-  ourselves, that credit stays.
-- **Changes a rule:** the Android program would likely be Kotlin, so "Swift only" in `CLAUDE.md` needs an
-  exception when it is built. It is by far the bigger stage.
+**iPhone, as built.** Apple's own `AVCMediaStreamNegotiator` (AVConference, private) makes the offer in our process, so
+none is written by hand. We narrow it to H.264 without long-term references, which Apple's own answerer accepts.
+The start request's shape was read from Apple's framework. RTP, RTCP and H.264 unpacking follow RFC 3550, 4585,
+5104 and 6184. The stream files, key tables and CoreDevice interface were deleted without being opened, and written new.
+- A review compared old and new. It found the touch and key file still close to `ios-remote-screen`'s, so that is
+  replaced too, by another design (`Steps.swift`, `Hands.swift`), though its author had seen the old file. A few lines about
+  the tunnel and the sequence wrap match our own earlier code, not either project's. `NOTICE` drops both projects.
+
+**Android, as built** (`native/mobilerig-android`). `adb` starts it on the phone; nothing is installed or downloaded. It uses
+one connection, and `PROTOCOL.md` has the bytes. The iPhone helper and `mobilerigd sim` speak the same video framing.
+- **Kotlin** (the user's call; a first version was Java, and is gone). The SDK's R8 leaves out what is unused of Kotlin's
+  library, so it is 38 KB. Building it takes a Kotlin compiler: Android Studio's, or Homebrew's `kotlin`.
+- **Only `adb`'s own user on the phone may connect.** Tried on Android 15: an app's user and the system's are hung up on with
+  nothing sent, and `adb` still gets in after.
+- **The phone stays awake while charging and shown.** The last viewer puts the setting back, and one that was killed is put
+  right by the next.
+- The rig's setup loses its "Phone mirroring" step: the program arrives with the server, in setup and in an update.
+
+**Measured, touch to changed frame, on emulators on this Mac** (27 touches each, runs alternating): `scrcpy` 47 ms median
+(p90 53) and our first version 46 ms (p90 54) on Android 16; that version and the Kotlin one both 32 ms (p90 40) on Android 17.
+A higher encoder clock and thread priority made no difference there; whether they help on a real phone is not known.
+
+**The phone slows down with the link** (the user asked for more speed). The Mac answers each picture; when every answer for
+150 ms is late, the phone lowers its bit rate, from 8 to at least 1 Mbit/s, and holds new pictures back so none queue. `scrcpy`
+sends at one rate whatever the link does. Age of a picture on arrival while a finger drags, on an emulator (Android 17), link
+slowed on purpose, two 6 s runs each:
+
+| Link | `scrcpy`, median / p90 | Ours, median / p90 |
+| --- | --- | --- |
+| free (one run) | 1 / 2 ms | 1 / 2 ms |
+| 3 Mbit/s | 1137 / 1413 and 979 / 1385 ms | 20 / 428 and 23 / 191 ms |
+| short stalls, as Wi-Fi has | 3 / 55 and 3 / 56 ms | 3 / 57 and 3 / 57 ms |
+
+Reacting to a single late answer was tried and dropped: it nearly halved the bit rate in the short stalls for nothing.
+
+**Checked on emulators:** picture, turning, two fingers, typing, Backspace on Android 15; two viewers, a dropped link, a killed
+viewer and bad messages on Android 17, which stayed at its lock screen, so turning and typing are not tried there; the Mac's and the rig server's own code against the Android 15 one.
+
+**Not checked: any real phone.**
+- **iPhone:** everything after the offer. The earlier code also acknowledged each picture and sent a rate report many times a
+  second, and named the display and the network in its request; ours does not. So look for smearing in fast scrolling, and
+  for a phone that sends its picture format apart from the pictures: the helper then says "can't be read" and names the packet
+  and H.264 unit types. No delay from before exists to compare with: measure it from `main`.
+- **Android:** a Galaxy phone over Wi-Fi and on the rig's USB, with the delay before and after. Android 11 to 13 use an older
+  call that no emulator image here covers.
+
+**Later:** a wireless protocol of our own, once this is settled (the user's call).
+
 - **Staying, the user's call:** `macmon`, Xcode, the Android SDK, `adb` and Java.
 
 ## 2026-12-24 · Renamed from mac-mobile-lab to MobileRig
@@ -41,8 +86,7 @@ Acceptance:
   Homebrew, two tiny GitHub repos, `mobilerig.app` and `.dev` unregistered, `.com` taken.
 - Turned down: Bench, Patchbay, Outboard, MacRig, Handful.
 - **The GitHub repo (`MKS-01/mobilerig`) and the local folder are renamed** (the same day).
-- **Not done:** the landing page is renamed in mksbrew, not deployed. Nothing is
-  installed on either Mac.
+- **Not done:** the landing page is renamed in mksbrew, not deployed.
 
 ## 2026-12-24 · Delay to an Android phone over Wi-Fi
 

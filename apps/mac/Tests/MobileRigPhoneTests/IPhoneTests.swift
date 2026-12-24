@@ -10,7 +10,7 @@ private let config = [UInt8](Data(base64Encoded: "AAAAAWdCwArZBBGwEQAAAwABAAADAD
 private let picture = [UInt8](Data(base64Encoded: "AAAAAWWIhAryYoABeTk5OuuuuuuuuuuuuuuuuuuuuuuuuuuuvA==")!)
 
 private func number(_ n: Int) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: n >> $0) } }
-private func packet(_ flags: UInt8, _ payload: [UInt8]) -> [UInt8] { [flags, 0, 0, 0, 0, 0, 0, 0] + number(payload.count) + payload }
+private func message(_ kind: UInt8, _ payload: [UInt8]) -> [UInt8] { [kind] + number(payload.count) + payload }
 
 private func entry(_ id: String, reality: String, tunnel: String = "disconnected") -> String {
     """
@@ -38,8 +38,7 @@ struct IPhoneTests {
         try #"{"result":{"devices":[\#(listed.joined(separator: ","))]}}"#
             .write(to: folder.appending(path: "list"), atomically: true, encoding: .utf8)
         let devicectl = try tool("devicectl", "echo \"$@\" >> '\(folder.path)/calls'; cat '\(folder.path)/list'")
-        let stream = [UInt8](repeating: 0, count: 64) + Array("h264".utf8)
-            + [0x80, 0, 0, 0] + number(64) + number(128) + packet(0x40, config) + packet(0x20, picture)
+        let stream = Array("MRV1".utf8) + message(1, number(64) + number(128)) + message(2, config) + message(3, picture)
         try Data(stream).write(to: folder.appending(path: "stream"))
         // It stays up with its output open, as the real one does.
         let helper = try tool("mobilerig-iphone", "cat '\(folder.path)/stream'; exec cat 3>&1 > '\(folder.path)/commands'")

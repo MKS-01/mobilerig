@@ -15,10 +15,6 @@ public struct RigSetup: Sendable {
     private static let toolsStatus = "\(support)/tools.status"
     /// The installer as the process list shows it.
     static let toolsCommand = "/bin/bash \(support)/tools.sh"
-    /// The version and bytes that server/Sources/Server/Phones.swift pins.
-    package static let scrcpy = "5.1"
-    package static let scrcpySum = "7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
-    package static let scrcpyURL = "https://github.com/Genymobile/scrcpy/releases/download/v\(scrcpy)/scrcpy-server-v\(scrcpy)"
     static let port: UInt16 = 7412
 
     /// Where the app keeps system.sh and mobilerigd.
@@ -98,7 +94,6 @@ public struct RigSetup: Sendable {
         Step(id: "tools", title: "Developer tools"),
         Step(id: "android", title: "Android tools"),
         Step(id: "emulator", title: "Emulator and Android 16"),
-        Step(id: "mirroring", title: "Phone mirroring"),
         Step(id: "server", title: "Rig server, starts with the rig"),
         Step(id: "check", title: "Final check"),
     ]
@@ -154,7 +149,6 @@ public struct RigSetup: Sendable {
         case "tools": try await tools(mayAsk, tell)
         case "android": try await android(tell)
         case "emulator": try await emulator(tell)
-        case "mirroring": try await mirroring()
         case "server": try await installServer()
         default: try await check(tell)
         }
@@ -241,15 +235,6 @@ public struct RigSetup: Sendable {
         }
     }
 
-    private func mirroring() async throws {
-        let file = "/opt/homebrew/share/mobilerig/scrcpy-server-v\(Self.scrcpy).jar"
-        guard !(await holds("test \"$(shasum -a 256 \(file) | cut -d' ' -f1)\" = \(Self.scrcpySum)")) else { return }
-        // Compared before it moves into place: no other bytes get in.
-        try await must(
-            "mkdir -p /opt/homebrew/share/mobilerig && t=$(mktemp) && curl -fsSL -o \"$t\" \(Self.scrcpyURL) && "
-                + "test \"$(shasum -a 256 \"$t\" | cut -d' ' -f1)\" = \(Self.scrcpySum) && mv \"$t\" \(file) && chmod 644 \(file)")
-    }
-
     private func installServer() async throws {
         guard FileManager.default.fileExists(atPath: parts.appending(path: "mobilerigd").path) else {
             throw Shell.Failure("This copy of the app has no mobilerigd. Build it again with make app.")
@@ -259,16 +244,21 @@ public struct RigSetup: Sendable {
         }
         let (from, to) = (Shell.quoted(parts.path), Shell.quoted(Self.shared))
         // The same copy again, as when a second Mac pairs, must not cut off the first one's stream.
-        guard !(await holds("cmp -s \(from)/mobilerigd \(to)/mobilerigd")) else { return }
+        guard !(await holds("for f in \(Self.files); do cmp -s \(from)/$f \(to)/$f || test ! -e \(from)/$f -a ! -e \(to)/$f || exit 1; done")) else { return }
         try await must(Self.copyLine(from: parts.path, to: Self.shared))
         // launchd starts it again with the new copy. It may not be running yet.
         _ = try? await Shell.script("\(RigTrust.asMobileRig) pkill -f \(Shell.quoted(Self.server))")
     }
 
-    /// Written beside its place and moved in, so the rig never starts half a server.
+    /// The server, and the program it puts on a phone, which an app built without the Android SDK lacks.
+    private static let files = "mobilerig-android.jar mobilerigd"
+
+    /// Each is written beside its place and moved in, so the rig never starts half a server. One the app lacks goes,
+    /// so that a new server never starts an old phone program.
     static func copyLine(from: String, to: String) -> String {
         let (from, to) = (Shell.quoted(from), Shell.quoted(to))
-        return "cp \(from)/mobilerigd \(to)/.mobilerigd && chmod 755 \(to)/.mobilerigd && mv \(to)/.mobilerigd \(to)/mobilerigd"
+        return "test -e \(from)/mobilerigd && for f in \(files); do if test -e \(from)/$f; then "
+            + "cp \(from)/$f \(to)/.$f && chmod 755 \(to)/.$f && mv \(to)/.$f \(to)/$f; else rm -f \(to)/$f; fi || exit 1; done"
     }
 
     /// The server starts once a Mac's certificate is there, which that Mac brings when it hears this far.

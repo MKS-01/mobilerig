@@ -57,8 +57,8 @@ These are known, so no need to report them. A way to get further than described 
   record to rely on afterwards.
 - A screen or log an agent reads can hold text meant to mislead it. The app marks log lines as data, but
   cannot make an agent ignore them.
-- For an Android phone, the app downloads scrcpy-server from GitHub once and uses it only if its SHA-256
-  matches the one in the source.
+- On an Android phone, `adb` starts a small program that comes with the app. It answers only `adb`'s own user on
+  the phone, never another app, runs only while the phone's window is open, and nothing is installed.
 
 The reasoning is in the [decision log](docs/PLAN.md) and the wire contract in
 [PROTOCOL.md](docs/PROTOCOL.md).

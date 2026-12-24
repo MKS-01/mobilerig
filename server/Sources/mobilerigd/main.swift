@@ -45,7 +45,7 @@ private let given = options(
     arguments,
     [
         "bind", "max-macs", "max-primaries", "port", "idle-minutes", "home", "rig", "no-devices", "sdk", "build-sdk",
-        "java-home", "macmon", "developer-dir", "scrcpy",
+        "java-home", "macmon", "developer-dir", "phone-jar",
     ])
 private func value(_ name: String, _ fallback: String) -> String { given[name]?.last ?? fallback }
 
@@ -127,7 +127,7 @@ if given["no-devices"] == nil {
     let manager = CombinedDevices(
         AndroidDevices(home: userHome, sdk: sdk, box: box),
         [
-            ("usb-", UsbDevices(sdk: sdk, jar: value("scrcpy", "/opt/homebrew/share/mobilerig/scrcpy-server-v5.1.jar"), box: box)),
+            ("usb-", UsbDevices(sdk: sdk, jar: value("phone-jar", URL(filePath: ownPath()).deletingLastPathComponent().appending(path: "mobilerig-android.jar").path))),
             ("ios-", SimulatorDevices(developerDir: value("developer-dir", xcode), mirror: ownPath(), box: box)),
         ])
     daemonOptions.devices = .init(manager: manager, uploads: "\(home)/uploads")

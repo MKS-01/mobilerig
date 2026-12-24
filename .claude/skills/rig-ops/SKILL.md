@@ -27,9 +27,10 @@ This session runs on the **Mac**. A command run here did not run on the rig.
   things as `_mobilerig`, nothing as root), no sleep on power, the cable's address, the launchd service,
   the command line tools and Homebrew.
 - Then, run by the app on the rig: Bun (for builds that use it), JDK 17 and 21, Homebrew rsync, macmon,
-  scrcpy-server (pinned), the Android tools, emulator and system image, one AVD, and the server.
-- Service `io.github.mks-01.mobilerig.mobilerigd` under launchd, as `_mobilerig`. The server is one program,
-  `mobilerigd`, in `/Library/Application Support/MobileRig/server`; `mobilerig-app-update` replaces it.
+  the Android tools, emulator and system image, one AVD, and the server.
+- Service `io.github.mks-01.mobilerig.mobilerigd` under launchd, as `_mobilerig`. The server is
+  `mobilerigd`, in `/Library/Application Support/MobileRig/server`, with `mobilerig-android.jar` beside it, which it
+  puts on a phone; `mobilerig-app-update` replaces both.
 - Home `/var/mobilerig`. Logs: `ssh rig-alpha 'cd /tmp && sudo -n -u _mobilerig tail /var/mobilerig/mobilerigd.log'`; the audit log is
   `/var/mobilerig/.mobilerig/audit.log`, read the same way.
 - With no Mac paired the server exits with "no pinned peers" and launchd retries every 10 s. That is expected.

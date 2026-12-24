@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 RIG="$(mktemp -d)"
 trap 'rm -rf "$RIG"' EXIT
 # The number is Info.plist's; commits come from git, with "+" for work not committed. The server is stamped
-# with the last commit under its own folders, so a change to the app alone doesn't replace it on a rig.
+# with the last commit under its own folders and the phone program's, so a change to the app alone doesn't replace it on a rig.
 VERSION="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
 stamp() {
   local commit
@@ -16,7 +16,7 @@ stamp() {
   echo "${commit:-nogit}"
 }
 COMMIT="$(stamp ../..)"
-SERVED="$VERSION+$(stamp ../../server)"
+SERVED="$VERSION+$(stamp ../../server ../../native/mobilerig-android)"
 # The server reads its version from an Info.plist linked into it. In the temporary folder, so it is linked again each time.
 plutil -create xml1 "$RIG/mobilerigd.plist"
 plutil -insert CFBundleIdentifier -string io.github.mks-01.mobilerig.mobilerigd "$RIG/mobilerigd.plist"
@@ -28,6 +28,12 @@ swift build -c release --product MobileRig
 wait $SERVER
 cp "$(swift build -c release --package-path ../../server --show-bin-path)/mobilerigd" Rig/system.sh "$RIG/"
 rm "$RIG/mobilerigd.plist"
+# What adb starts on a real Android phone, from this Mac or the rig. Without the SDK the app builds, but shows none.
+if ../../native/mobilerig-android/build.sh; then
+  cp ../../native/mobilerig-android/dist/mobilerig-android.jar "$RIG/"
+elif [ $? -ne 3 ]; then
+  exit 1
+fi
 # Debug notes name the folder it was built in, and with it the account's name.
 strip -S "$RIG/mobilerigd"
 if grep -q "$HOME" "$RIG/mobilerigd"; then echo "mobilerigd names this Mac's home folder" >&2; exit 1; fi

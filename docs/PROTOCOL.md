@@ -13,7 +13,7 @@ Two hops carry a device's screen to a window on the Mac. Only the first is this 
 | Hop | Carries | Protection |
 |---|---|---|
 | **App ↔ `mobilerigd`, this document** | HTTPS requests and one WebSocket per window, `/v1/*` | Mutual TLS 1.3, both keys pinned, every message schema-checked with a size limit |
-| `mobilerigd` ↔ the device | adb, the emulator's gRPC and scrcpy-server on the rig's loopback; `simctl` for iOS, with `mobilerigd sim`, a child process, for each simulator's screen and input | Never leaves the rig; runs as `_mobilerig` |
+| `mobilerigd` ↔ the device | adb, the emulator's gRPC and [the program on a phone](#a-real-phones-own-hop) on the rig's loopback; `simctl` for iOS, with `mobilerigd sim`, a child process, for each simulator's screen and input | Never leaves the rig; runs as `_mobilerig` |
 
 Two kinds of traffic share the link. **Request and answer** (HTTP) lists devices, boots and stops
 them, installs a build, runs builds and reads the rig's state. **The stream** (one WebSocket per viewer)
@@ -340,6 +340,33 @@ the socket with code `1008` (policy violation). A control frame over 125 bytes c
 A peer can't make `mobilerigd` hold work or bytes without end. Of the `select`s sent while a device opens,
 only the newest is acted on, and a rig opens at most 8 devices at once. A device takes 8 actions at once, running and waiting; further ones are
 answered with an error `notice` and audited as failed. A connection with over 16 MiB unsent is closed.
+
+## A real phone's own hop
+
+Not part of the contract above: both ends ship together in one app, so it has no version to keep. It is here
+because four programs speak it. Numbers are big-endian. An unknown kind, an oversized length or a bad value
+ends the connection.
+
+**Video**, from the program on an Android phone, `mobilerig-iphone` and `mobilerigd sim`: the bytes `MRV1`,
+then messages of a kind (1 byte), a length (4 bytes) and that many bytes, at most 8 MiB.
+
+| Kind | Bytes |
+| --- | --- |
+| 1 size | width and height, 4 bytes each: before the first picture and after each turn |
+| 2 config | SPS and PPS, Annex B |
+| 3 key picture, 4 picture | one H.264 access unit, Annex B |
+
+**Input**, to the program on an Android phone, on the same connection:
+
+| Kind | Bytes after it |
+| --- | --- |
+| 1 touch | phase (0 down, 1 move, 2 up), finger (0 to 9), then x and y, 2 bytes each, as fractions of 65535 |
+| 2 key | 1 down or 0 up, then Android's key code, 2 bytes |
+| 3 text | a length, 2 bytes, at most 1200, then UTF-8 |
+| 4 got a picture | none: said once for each picture that has arrived. When these come late, the phone lowers its picture's bit rate and holds new pictures back |
+
+The program listens on an abstract local socket with a random name, reached by `adb forward`, takes one
+connection, and only from `adb`'s own user (shell or root). It ends with the connection, or after 15 s if nobody comes.
 
 ## Refusals
 

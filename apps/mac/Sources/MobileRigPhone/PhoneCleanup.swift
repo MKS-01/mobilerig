@@ -23,7 +23,10 @@ public enum PhoneCleanup {
     }
 
     public static func runAll() async {
-        for id in entries.withLock({ Array($0.open.keys) }) { await run(id) }
+        // All at once: one that is slow must not keep the others from ending.
+        await withDiscardingTaskGroup { group in
+            for id in entries.withLock({ Array($0.open.keys) }) { group.addTask { await run(id) } }
+        }
     }
 
     private static func run(_ id: Int) async {

@@ -203,27 +203,15 @@ final class Encoder {
 }
 
 extension Encoder.Packet {
-    /// scrcpy's 12-byte header, flags in the top bits and then a big-endian size, so mobilerigd reads
-    /// a simulator and a phone with one parser.
+    /// As a phone sends it, so mobilerigd reads both with one parser.
     var framed: Data {
-        var head = Data(count: 12)
-        func put(_ v: Int, at: Int) {
-            withUnsafeBytes(of: UInt32(v).bigEndian) { head.replaceSubrange(at..<at + 4, with: $0) }
-        }
         switch self {
         case .session(let w, let h):
-            head[0] = 0x80
-            put(w, at: 4)
-            put(h, at: 8)
-            return head
-        case .config(let data):
-            head[0] = 0x40
-            put(data.count, at: 8)
-            return head + data
-        case .frame(let data, let key):
-            head[0] = key ? 0x20 : 0
-            put(data.count, at: 8)
-            return head + data
+            var size = Data()
+            for side in [w, h] { withUnsafeBytes(of: UInt32(side).bigEndian) { size.append(contentsOf: $0) } }
+            return VideoKind.size.message(size)
+        case .config(let data): return VideoKind.config.message(data)
+        case .frame(let data, let key): return (key ? VideoKind.key : .picture).message(data)
         }
     }
 }

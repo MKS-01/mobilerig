@@ -11,17 +11,16 @@ private let config = [UInt8](Data(base64Encoded: "AAAAAWdCwArZBBGwEQAAAwABAAADAD
 private let picture = [UInt8](Data(base64Encoded: "AAAAAWWIhAryYoABeTk5OuuuuuuuuuuuuuuuuuuuuuuuuuuuvA==")!)
 
 private func number(_ n: Int) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: n >> $0) } }
-private func packet(_ flags: UInt8, _ payload: [UInt8]) -> [UInt8] { [flags, 0, 0, 0, 0, 0, 0, 0] + number(payload.count) + payload }
-/// What scrcpy-server says after its first byte.
-private let opening = [UInt8](repeating: 0, count: 64) + Array("h264".utf8)
-    + [0x80, 0, 0, 0] + number(64) + number(128) + packet(0x40, config) + packet(0x20, picture)
+private func message(_ kind: UInt8, _ payload: [UInt8]) -> [UInt8] { [kind] + number(payload.count) + payload }
+/// What the program on the phone says first.
+private let opening = Array("MRV1".utf8) + message(1, number(64) + number(128)) + message(2, config) + message(3, picture)
 
-/// The whole path, against a stand-in `adb` and a stand-in scrcpy-server.
+/// The whole path, against a stand-in `adb` and a stand-in program.
 @Suite(.timeLimit(.minutes(1)))
 struct PhoneEngineTests {
     /// On the main actor, where a layer hands out its renderer, as in the app.
     @MainActor @Test func `a phone's picture is shown, and touches, keys and logs cross`() async throws {
-        let server = try await FakeScrcpy.start()
+        let server = try await FakeProgram.start()
         defer { server.stop() }
         let folder = FileManager.default.temporaryDirectory.appending(path: "mobilerig-phone-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -32,7 +31,7 @@ struct PhoneEngineTests {
               disconnect*) echo "$2" >> '\(folder.path)/disconnected' ;;
               devices*) printf 'List of devices attached\\nadb-SERIAL-x._adb-tls-connect._tcp\\tdevice\\n' ;;
               *"shell getprop"*) printf 'Pixel 8\\n35\\n' ;;
-              *"shell CLASSPATH"*) exec sleep 30 ;;
+              *"shell CLASSPATH"*) exec sleep 2 ;;
               *"shell monkey"*) ;;
               *"shell settings"*) echo "$4" >> '\(folder.path)/settings' ;;
               *"forward --remove"*) echo "$5" >> '\(folder.path)/removed' ;;
@@ -74,15 +73,16 @@ struct PhoneEngineTests {
         engine.send(.touch(x: 0, y: 0, down: true))
         engine.send(.touch(x: 1, y: 1, down: false))
         engine.send(.key("GoBack"))
-        let expected = ScrcpyControl.touch(.down, x: 0, y: 0, width: 64, height: 128)
-            + ScrcpyControl.touch(.up, x: 1, y: 1, width: 64, height: 128)
-            + ScrcpyControl.key(.down, code: 4) + ScrcpyControl.key(.up, code: 4)
+        // The picture is answered first, then what the hand did.
+        let expected = PhoneMessage.gotPicture + PhoneMessage.touch(.down, x: 0, y: 0)
+            + PhoneMessage.touch(.up, x: 1, y: 1)
+            + PhoneMessage.key(down: true, code: 4) + PhoneMessage.key(down: false, code: 4)
         var sent = Data()
         for await piece in server.heard {
             sent += piece
             if sent.count >= expected.count { break }
         }
-        #expect(sent == expected && expected.count == 92)
+        #expect(sent == expected && [UInt8](expected) == [4, 1, 0, 0, 0, 0, 0, 0, 1, 2, 0, 255, 255, 255, 255, 2, 1, 0, 4, 2, 0, 0, 4])
         engine.send(.rotate(.landscape))
         for await snapshot in engine.snapshots where snapshot.notice != nil { break }
         #expect(try String(contentsOf: folder.appending(path: "settings"), encoding: .utf8).hasSuffix("user_rotation 1\n"))
@@ -92,23 +92,23 @@ struct PhoneEngineTests {
     }
 
     @Test func `the phone's stream is read in any pieces, and a bad one is refused`() throws {
-        var video = ScrcpyVideo()
-        var items: [ScrcpyVideo.Item] = []
+        var video = PhoneVideo()
+        var items: [PhoneVideo.Item] = []
         for byte in opening { items += try video.push(Data([byte])) }
         #expect(items == [.size(width: 64, height: 128), .config(config), .frame(picture)])
-        #expect(throws: ScrcpyVideo.Bad.self) { try video.push(Data([0, 0, 0, 0, 0, 0, 0, 0] + number(ScrcpyVideo.maxPacket + 1))) }
-        var other = ScrcpyVideo()
-        #expect(throws: ScrcpyVideo.Bad.self) { try other.push(Data(repeating: 0, count: 68)) }
+        #expect(throws: PhoneVideo.Bad.self) { try video.push(Data([4] + number(PhoneVideo.maxPacket + 1))) }
+        var other = PhoneVideo()
+        #expect(throws: PhoneVideo.Bad.self) { try other.push(Data("h264".utf8)) }
     }
 }
 
-/// Loopback only: the first connection gets the picture, the second is heard.
-private struct FakeScrcpy {
+/// Loopback only: each connection gets the picture, and is heard.
+private struct FakeProgram {
     let port: UInt16
     let heard: AsyncStream<Data>
     let stop: @Sendable () -> Void
 
-    static func start() async throws -> FakeScrcpy {
+    static func start() async throws -> FakeProgram {
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
         let listener = try NWListener(using: parameters)
@@ -120,24 +120,21 @@ private struct FakeScrcpy {
             for await connection in connections {
                 connection.start(queue: .global())
                 held.append(connection)
-                if held.count == 1 {
-                    connection.send(content: Data([0] + opening), completion: .contentProcessed { _ in })
-                } else {
-                    @Sendable func listen() {
-                        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, done, error in
-                            if let data { hear.yield(data) }
-                            if !done, error == nil { listen() }
-                        }
+                connection.send(content: Data(opening), completion: .contentProcessed { _ in })
+                @Sendable func listen() {
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, done, error in
+                        if let data { hear.yield(data) }
+                        if !done, error == nil { listen() }
                     }
-                    listen()
                 }
+                listen()
             }
         }
         let port = await withCheckedContinuation { ready in
             listener.stateUpdateHandler = { if case .ready = $0 { ready.resume(returning: listener.port!.rawValue) } }
             listener.start(queue: .global())
         }
-        return FakeScrcpy(port: port, heard: heard) {
+        return FakeProgram(port: port, heard: heard) {
             serving.cancel()
             listener.cancel()
         }

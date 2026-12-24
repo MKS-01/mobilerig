@@ -91,6 +91,13 @@ final class SetupTests {
         try "server".write(to: from.appending(path: "mobilerigd"), atomically: true, encoding: .utf8)
         #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
         #expect(try read("Application Support/mobilerigd") == "server")
+        // The phone program goes along, when the app has it.
+        try "jar".write(to: from.appending(path: "mobilerig-android.jar"), atomically: true, encoding: .utf8)
+        #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+        #expect(try read("Application Support/mobilerig-android.jar") == "jar")
+        try FileManager.default.removeItem(at: from.appending(path: "mobilerig-android.jar"))
+        #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+        #expect(!FileManager.default.fileExists(atPath: to.appending(path: "mobilerig-android.jar").path))
     }
 
     @Test func `a first run that was quit halfway is gone back to`() {
@@ -297,12 +304,6 @@ final class SetupTests {
     @Test func `the cable's address is read, but not one macOS made up`() {
         #expect(Bridge.read("\tinet 169.254.3.4 netmask\n\tstatus: active") == Bridge.State(isConnected: true, address: nil))
         #expect(Bridge.read("\tinet 10.0.0.2 netmask\n\tstatus: inactive") == Bridge.State(isConnected: false, address: "10.0.0.2"))
-    }
-
-    @Test func `the phone mirroring file is the one the rig server asks for`() throws {
-        let repo = URL(filePath: #filePath).appending(path: "../../../../..").standardizedFileURL
-        let pinned = try String(contentsOf: repo.appending(path: "server/Sources/Server/Phones.swift"), encoding: .utf8)
-        #expect(pinned.contains("scrcpyVersion = \"\(RigSetup.scrcpy)\"") && pinned.contains(RigSetup.scrcpySum))
     }
 
     private func file(_ path: String) -> URL { home.appending(path: path) }

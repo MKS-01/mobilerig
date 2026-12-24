@@ -1,143 +1,193 @@
-// The phone's screen arrives as RTP (RFC 3550) of H.264 (RFC 6184), unencrypted inside the
-// CoreDevice tunnel. Depacketizing adapted from tddworks/baguette (Apache-2.0, see NOTICE).
 import Foundation
 
+/// What was agreed with the phone.
+public struct Session: Sendable {
+    public let payload: UInt8
+    public let macSource: UInt32
+    public let phoneSource: UInt32
+    public let phonePort: UInt16
+
+    public init(payload: UInt8, macSource: UInt32, phoneSource: UInt32, phonePort: UInt16) {
+        (self.payload, self.macSource, self.phoneSource, self.phonePort) = (payload, macSource, phoneSource, phonePort)
+    }
+}
+
+/// One RTP packet (RFC 3550, 5.1) of the phone's video. Nil for anything else.
 public struct Packet {
-    let marker: Bool
     let sequence: UInt16
     let timestamp: UInt32
-    let source: UInt32
-    let payload: [UInt8]
+    /// The last one of its picture.
+    let isLast: Bool
+    public let payload: ArraySlice<UInt8>
 
-    /// Nil for anything that is not the phone's video: too short, RTCP, or another source.
-    public init?(_ data: [UInt8], from source: UInt32) {
-        guard data.count >= 12, data[0] >> 6 == 2, !(200...207).contains(data[1]),
-            data[1] & 0x7F == Offer.payloadType
+    public init?(_ bytes: [UInt8], of session: Session) {
+        guard bytes.count > 12, bytes[0] >> 6 == 2, bytes[1] & 0x7F == session.payload, bytes.word(8) == session.phoneSource
         else { return nil }
-        func word(_ at: Int) -> UInt32 { data[at..<at + 4].reduce(0) { $0 << 8 | UInt32($1) } }
-        guard word(8) == source else { return nil }
-        var start = 12 + Int(data[0] & 0x0F) * 4
-        if data[0] & 0x10 != 0 {
-            guard data.count >= start + 4 else { return nil }
-            start += 4 + (Int(data[start + 2]) << 8 | Int(data[start + 3])) * 4
+        var start = 12 + 4 * Int(bytes[0] & 0x0F)
+        if bytes[0] & 0x10 != 0 {
+            guard start + 4 <= bytes.count else { return nil }
+            start += 4 + 4 * Int(bytes.half(start + 2))
         }
-        var end = data.count
-        if data[0] & 0x20 != 0 { end -= Int(data[data.count - 1]) }
-        guard start < end else { return nil }
-        marker = data[1] & 0x80 != 0
-        sequence = UInt16(data[2]) << 8 | UInt16(data[3])
-        (timestamp, self.source) = (word(4), source)
-        payload = Array(data[start..<end])
+        let padding = bytes[0] & 0x20 != 0 ? Int(bytes[bytes.count - 1]) : 0
+        guard start < bytes.count - padding else { return nil }
+        (sequence, timestamp, isLast) = (bytes.half(2), bytes.word(4), bytes[1] & 0x80 != 0)
+        payload = bytes[start..<bytes.count - padding]
     }
 }
 
-/// One picture's NAL units.
-public struct Picture {
-    let nals: [[UInt8]]
+public struct Picture: Equatable {
+    public let isKey: Bool
     public let timestamp: UInt32
-
-    static func type(_ nal: [UInt8]) -> UInt8 { (nal.first ?? 0) & 0x1F }
-    public var isKey: Bool { nals.contains { Self.type($0) == 5 } }
-    /// SPS and PPS in Annex-B, or nil unless the picture carries both.
-    public var config: [UInt8]? {
-        let sets = [7, 8].compactMap { type in nals.first { Self.type($0) == type } }
-        return sets.count == 2 ? sets.flatMap { [0, 0, 0, 1] + $0 } : nil
-    }
-    /// The rest in Annex-B.
-    public var slices: [UInt8] {
-        nals.filter { ![7, 8, 9].contains(Self.type($0)) }.flatMap { [0, 0, 0, 1] + $0 }
-    }
+    /// SPS and PPS, Annex B, with a key picture.
+    public let config: [UInt8]?
+    /// Annex B.
+    public let slices: [UInt8]
 }
 
-/// Puts packets back together. A picture that lost one is dropped whole, and nothing more goes out
-/// until a key picture: a decoder fed around a gap paints a mosaic.
+/// H.264 pictures out of RTP packets (RFC 6184, packetization mode 1). A picture with a hole in it is never
+/// passed on, nor one that builds on it: after a loss nothing goes out until a key picture.
 public struct Assembler {
-    /// The same limit the app's parser has.
-    static let maxPicture = 8 * 1024 * 1024
+    private struct Unit {
+        let timestamp: UInt32
+        var isDamaged: Bool
+        var isKey = false
+        var slices: [UInt8] = []
+        /// The unit being put together from fragments.
+        var fragment: [UInt8]?
+    }
 
-    private var nals: [[UInt8]] = []
-    private var fragment: [UInt8]?
-    private var size = 0
-    private var timestamp: UInt32?
-    private var last: UInt16?
-    private var damaged = false
-    /// SPS and PPS from the phone's last sample description.
-    private var sets: [[UInt8]] = []
-    public private(set) var needsKey = true
+    /// The app takes no picture larger than this.
+    static let largest = 8 * 1024 * 1024
+    /// How long, and for how many packets, a missing one may still turn up. Nothing waits unless one is missing.
+    private static let patience = (seconds: 0.03, packets: 32)
+
+    /// A picture was lost, so the phone must be asked for a key picture.
+    public private(set) var needsKey = false
+    /// The last key picture came with no parameter sets, nor any before it.
+    public private(set) var hasUnreadableKey = false
+
+    private var next: UInt16?
+    private var early: [UInt16: Packet] = [:]
+    private var missingSince: Double?
+    private var isAfterGap = false
+    private var isWaiting = true
+    private var unit: Unit?
+    private var sps: [UInt8] = []
+    private var pps: [UInt8] = []
 
     public init() {}
 
-    public mutating func push(_ packet: Packet) -> [Picture] {
-        var done: [Picture] = []
-        if let timestamp, timestamp != packet.timestamp, let picture = finish() { done.append(picture) }
-        if let last, packet.sequence != last &+ 1 { (damaged, fragment) = (true, nil) }
-        (last, timestamp) = (packet.sequence, packet.timestamp)
-        take(packet.payload)
-        if packet.marker, let picture = finish() { done.append(picture) }
-        return done
+    /// Called with nil too, so that a gap does not wait for a packet a still screen never sends.
+    public mutating func push(_ packet: Packet?, at now: Double) -> [Picture] {
+        var out: [Picture] = []
+        if let packet {
+            // One from before what is out already is late or a copy.
+            guard Int16(bitPattern: packet.sequence &- (next ?? packet.sequence)) >= 0 else { return [] }
+            if next == nil { next = packet.sequence }
+            early[packet.sequence] = packet
+            drain(&out)
+        }
+        if early.isEmpty {
+            missingSince = nil
+        } else if early.count > Self.patience.packets || now - (missingSince ?? now) >= Self.patience.seconds {
+            lose()
+            drain(&out)
+            missingSince = early.isEmpty ? nil : now
+        } else if missingSince == nil {
+            missingSince = now
+        }
+        return out
     }
 
-    private mutating func take(_ bytes: [UInt8]) {
-        guard let first = bytes.first else { return }
-        if first == 0x92 { return sets = Self.parameterSets(bytes) }
-        size += bytes.count
-        guard size <= Self.maxPicture else { return (damaged, nals, fragment) = (true, [], nil) }
-        switch first & 0x1F {
-        case 24: // STAP-A: several small ones
-            var at = 1
-            while at + 2 <= bytes.count {
-                let length = Int(bytes[at]) << 8 | Int(bytes[at + 1])
-                at += 2
-                guard at + length <= bytes.count else { return damaged = true }
-                nals.append(Array(bytes[at..<at + length]))
-                at += length
+    private mutating func drain(_ out: inout [Picture]) {
+        while let at = next, let packet = early.removeValue(forKey: at) {
+            next = at &+ 1
+            take(packet, &out)
+        }
+    }
+
+    /// Gives up on the missing packets and goes on from the first one that is here.
+    private mutating func lose() {
+        guard let from = next else { return }
+        next = early.keys.min { $0 &- from < $1 &- from }
+        (isWaiting, needsKey, isAfterGap) = (true, true, true)
+        unit?.isDamaged = true
+    }
+
+    private mutating func take(_ packet: Packet, _ out: inout [Picture]) {
+        if unit?.timestamp != packet.timestamp {
+            finish(&out)
+            // Its first packets may be the lost ones.
+            unit = Unit(timestamp: packet.timestamp, isDamaged: isAfterGap)
+        }
+        isAfterGap = false
+        unpack(packet.payload)
+        if packet.isLast { finish(&out) }
+    }
+
+    private mutating func unpack(_ payload: ArraySlice<UInt8>) {
+        let (head, first) = (payload[payload.startIndex], payload.startIndex)
+        switch head & 0x1F {
+        case 1...23:
+            add(payload)
+        case 24: // STAP-A: several units, each after its size
+            var at = first + 1
+            while at + 2 <= payload.endIndex {
+                let size = Int(payload[at]) << 8 | Int(payload[at + 1])
+                guard size > 0, at + 2 + size <= payload.endIndex else { return damage() }
+                add(payload[at + 2..<at + 2 + size])
+                at += 2 + size
             }
-        case 28: // FU-A: a piece of a large one
-            guard bytes.count >= 2 else { return damaged = true }
-            if bytes[1] & 0x80 != 0 { fragment = [first & 0xE0 | bytes[1] & 0x1F] }
-            guard fragment != nil else { return damaged = true }
-            fragment!.append(contentsOf: bytes.dropFirst(2))
-            if bytes[1] & 0x40 != 0 { nals.append(fragment!); fragment = nil }
+        case 28: // FU-A: a piece of one unit
+            guard payload.count > 2 else { return damage() }
+            let (piece, body) = (payload[first + 1], payload[(first + 2)...])
+            if piece & 0x80 != 0 { unit?.fragment = [head & 0xE0 | piece & 0x1F] }
+            guard let had = unit?.fragment?.count, had + body.count <= Self.largest else { return damage() }
+            unit?.fragment?.append(contentsOf: body)
+            if piece & 0x40 != 0, let whole = unit?.fragment {
+                unit?.fragment = nil
+                add(whole[...])
+            }
         default:
-            nals.append(bytes)
+            damage()
         }
     }
 
-    private mutating func finish() -> Picture? {
-        defer { (nals, fragment, damaged, size) = ([], nil, false, 0) }
-        if damaged || fragment != nil {
-            needsKey = true
-            return nil
-        }
-        guard !nals.isEmpty, let timestamp else { return nil }
-        var picture = Picture(nals: nals, timestamp: timestamp)
-        if picture.isKey {
-            needsKey = false
-            if picture.config == nil { picture = Picture(nals: sets + nals, timestamp: timestamp) }
-        }
-        return needsKey ? nil : picture
+    private mutating func damage() {
+        unit?.fragment = nil
+        unit?.isDamaged = true
     }
 
-    /// The SPS and PPS of the avcC atom in the sample description sent ahead of the first picture.
-    private static func parameterSets(_ bytes: [UInt8]) -> [[UInt8]] {
-        let tag = Array("avcC".utf8)
-        guard let at = bytes.indices.dropFirst(4).first(where: { bytes.dropFirst($0).starts(with: tag) }) else { return [] }
-        let end = min(bytes.count, at - 4 + bytes[(at - 4)..<at].reduce(0) { $0 << 8 | Int($1) })
-        var offset = at + 9
-        var sets: [[UInt8]] = []
-        for mask in [0x1F, 0xFF] {
-            guard offset < end else { return [] }
-            let count = Int(bytes[offset]) & mask
-            offset += 1
-            for _ in 0..<count {
-                guard offset + 2 <= end else { return [] }
-                let length = Int(bytes[offset]) << 8 | Int(bytes[offset + 1])
-                offset += 2
-                guard offset + length <= end else { return [] }
-                sets.append(Array(bytes[offset..<offset + length]))
-                offset += length
-            }
+    private mutating func add(_ nal: ArraySlice<UInt8>) {
+        switch nal[nal.startIndex] & 0x1F {
+        case 7: sps = Array(nal)
+        case 8: pps = Array(nal)
+        case let type where (1...5).contains(type):
+            guard (unit?.slices.count ?? 0) + nal.count + 4 <= Self.largest else { return damage() }
+            if type == 5 { unit?.isKey = true }
+            unit?.slices += [0, 0, 0, 1] + nal
+        default: break // nothing in it is shown
         }
-        return sets
     }
+
+    private mutating func finish(_ out: inout [Picture]) {
+        guard let done = unit else { return }
+        unit = nil
+        if done.isDamaged || done.fragment != nil {
+            (isWaiting, needsKey) = (true, true)
+            return
+        }
+        guard !done.slices.isEmpty else { return }
+        if done.isKey { (isWaiting, needsKey) = (false, false) }
+        guard !isWaiting else { return needsKey = true }
+        let start: [UInt8] = [0, 0, 0, 1]
+        let config = done.isKey && !sps.isEmpty && !pps.isEmpty ? start + sps + start + pps : nil
+        if done.isKey { hasUnreadableKey = config == nil }
+        out.append(Picture(isKey: done.isKey, timestamp: done.timestamp, config: config, slices: done.slices))
+    }
+}
+
+extension [UInt8] {
+    func half(_ at: Int) -> UInt16 { UInt16(self[at]) << 8 | UInt16(self[at + 1]) }
+    func word(_ at: Int) -> UInt32 { UInt32(half(at)) << 16 | UInt32(half(at + 2)) }
 }

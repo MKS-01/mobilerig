@@ -49,7 +49,7 @@ No spare Mac needed. The phone connects straight to the Mac you work on.
   are in the Device menu.
 
 Early: tried on one Galaxy S22 and one iPhone 13 mini. The [guide](docs/GUIDE.md#what-is-checked-so-far) says what is not
-checked yet.
+checked yet. The code that shows both phones has been rewritten since and not yet tried on them again.
 
 ## The spare Mac
 
@@ -98,8 +98,8 @@ The app on your Mac reaches an Android phone with `adb`, an iPhone with Apple's 
 CoreDevice, and a spare Mac, called **the rig**, through its
 server there. Screens come back as video, and your taps and keys go the other way.
 
-All of it is Swift: the SwiftUI app and the rig's server, `mobilerigd`, with no outside packages. For a phone,
-the app downloads [scrcpy](https://github.com/Genymobile/scrcpy)'s server once and checks it before using it.
+All of it is Swift: the SwiftUI app and the rig's server, `mobilerigd`, with no outside packages. The one
+exception is a small Kotlin program of our own, with the parts of Kotlin's own library it needs, that `adb` starts on an Android phone, with nothing installed there.
 
 <p align="center">
   <img src="docs/media/how-it-works.svg" alt="Your Mac runs the MobileRig app, where every device opens in its own window. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi, with no spare Mac needed. Over one Thunderbolt cable your Mac also reaches the rig, your spare Mac, which runs Android emulators, phones on USB, iOS simulators and builds of your project as a separate user.">

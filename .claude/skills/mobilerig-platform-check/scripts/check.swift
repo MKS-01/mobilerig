@@ -167,10 +167,21 @@ func android() {
         check("adb commands", ["pair", "mdns"].filter { first(adb, "^\\s*(\($0))\\b") == nil }, "pair and mdns are there")
     }
 
-    let app = first(read("\(repo)/apps/mac/Sources/MobileRigSetup/RigSetup.swift"), #"static let scrcpy = "([^"]+)""#)
-    let server = first(read("\(repo)/server/Sources/Server/Phones.swift"), #"let scrcpyVersion = "([^"]+)""#)
-    let same = app != nil && app == server
-    report("scrcpy pin", same ? "ok" : "broken", same ? app! : "the app has \(app ?? "none"), the rig \(server ?? "none")")
+    // Hidden calls the phone program makes, in the newest Android sources this SDK has. The phone has the last word.
+    let sources = sdks.flatMap { sdk in
+        ((try? FileManager.default.contentsOfDirectory(atPath: "\(sdk)/sources")) ?? []).map { "\(sdk)/sources/\($0)" }
+    }.max { $0.compare($1, options: .numeric) == .orderedAscending }
+    if let sources {
+        let wanted = [
+            ("display/DisplayManager", #"(createVirtualDisplay\(@NonNull String name, int width, int height,\s*int displayIdToMirror)"#),
+            ("display/DisplayManagerGlobal", #"(DisplayInfo getDisplayInfo\(int)"#),
+            ("input/InputManagerGlobal", #"(boolean injectInputEvent\(InputEvent \w+, int \w+\))"#),
+        ]
+        let gone = wanted.filter { first(read("\(sources)/android/hardware/\($0.0).java"), $0.1) == nil }.map { $0.0 }
+        check("Android hidden calls", gone, "in \(sources.split(separator: "/").last!), as the phone program makes them")
+    } else {
+        report("Android hidden calls", "skipped", "no Android sources in the SDK")
+    }
 }
 
 func fetch(_ url: String, method: String = "GET") async -> (ok: Bool, data: Data)? {
@@ -182,15 +193,6 @@ func fetch(_ url: String, method: String = "GET") async -> (ok: Bool, data: Data
 }
 
 func online() async {
-    let pinned = results.first { $0.name == "scrcpy pin" }?.detail
-    let latest = await fetch("https://api.github.com/repos/Genymobile/scrcpy/releases/latest")
-    let tag = latest.flatMap { first(String(decoding: $0.data, as: UTF8.self), #""tag_name"\s*:\s*"v?([^"]+)""#) }
-    if let tag {
-        report("scrcpy releases", tag == pinned ? "ok" : "moved", tag == pinned ? "pinned is the latest" : "pinned \(pinned ?? "?"), latest \(tag)")
-    } else {
-        report("scrcpy releases", "skipped", "GitHub did not answer")
-    }
-
     let terms = read("\(repo)/apps/mac/Sources/MobileRigSetup/AndroidTerms.swift")
     var gone: [String] = []
     for part in terms.split(separator: "\"") where part.hasPrefix("https:") && part.hasSuffix(".xml") {
@@ -224,16 +226,12 @@ func iphone() {
     DispatchQueue.global().async(group: heard) { said = (try? errors.fileHandleForReading.readToEnd()) ?? Data() }
     let bytes = [UInt8]((try? output.fileHandleForReading.readToEnd()) ?? Data())
     heard.wait()
-    // scrcpy framing: a 68-byte start, then 12-byte headers, each with its length unless it is a size.
+    // Our framing (docs/PROTOCOL.md): "MRV1", then a kind, a length and that many bytes. 3 and 4 are pictures.
     func word(_ at: Int) -> Int { (0..<4).reduce(0) { $0 << 8 | Int(bytes[at + $1]) } }
-    var pictures = 0, at = 68
-    while at + 12 <= bytes.count {
-        if bytes[at] & 0x80 != 0 {
-            at += 12
-        } else {
-            if bytes[at] & 0x40 == 0 { pictures += 1 }
-            at += 12 + word(at + 8)
-        }
+    var pictures = 0, at = 4
+    while at + 5 <= bytes.count {
+        if bytes[at] >= 3 { pictures += 1 }
+        at += 5 + word(at + 1)
     }
     let sentence = String(decoding: said, as: UTF8.self).split(separator: "\n").last { $0.hasSuffix(".") }
         .map { $0.replacingOccurrences(of: "mobilerig-iphone: ", with: "") }

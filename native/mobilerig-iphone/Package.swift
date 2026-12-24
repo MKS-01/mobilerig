@@ -14,7 +14,10 @@ let package = Package(
     targets: [
         // A real iPhone's screen stream as bytes: no private API, so it can be tested.
         .target(name: "PhoneWire", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .testTarget(name: "PhoneWireTests", dependencies: ["PhoneWire"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        // macOS's own negotiator writes the offer (AVConference, private, loaded when it runs).
+        .target(name: "Negotiator"),
+        .testTarget(
+            name: "PhoneWireTests", dependencies: ["PhoneWire", "Negotiator"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )
 
@@ -23,7 +26,7 @@ if coreDevice >= 642 {
         // Runs on your Mac only: the rig's server never links CoreDevice.
         .executableTarget(
             name: "mobilerig-iphone",
-            dependencies: ["PhoneWire"],
+            dependencies: ["PhoneWire", "Negotiator"],
             swiftSettings: [
                 .swiftLanguageMode(.v5),
                 .unsafeFlags(["-I", Context.packageDirectory + "/Interfaces"]),

@@ -57,14 +57,21 @@ if ! grep -qF "<string>$shared/mobilerigd</string>" /Library/LaunchDaemons/io.gi
   echo "server: not updated. Open the app on the rig, press Check every step again and type the password."
   exit 0
 fi
-if cmp -s "$parts/mobilerigd" "$shared/mobilerigd"; then
-  echo "server: already current"
-  exit 0
-fi
-# Written beside its place and moved in, so the rig never starts half a server.
-cp "$parts/mobilerigd" "$shared/.mobilerigd"
-chmod 755 "$shared/.mobilerigd"
-mv "$shared/.mobilerigd" "$shared/mobilerigd"
+# The server and the program it puts on a phone, which an app built without the Android SDK lacks.
+changed=""
+for f in mobilerig-android.jar mobilerigd; do
+  cmp -s "$parts/$f" "$shared/$f" && continue
+  if [ ! -e "$parts/$f" ]; then
+    [ ! -e "$shared/$f" ] || { rm "$shared/$f"; changed=1; }
+    continue
+  fi
+  # Written beside its place and moved in, so the rig never starts half a server.
+  cp "$parts/$f" "$shared/.$f"
+  chmod 755 "$shared/.$f"
+  mv "$shared/.$f" "$shared/$f"
+  changed=1
+done
+if [ -z "$changed" ]; then echo "server: already current"; exit 0; fi
 # launchd starts it again. Devices keep running.
 sudo -n -u _mobilerig pkill -f "$shared/mobilerigd" || true
 for _ in $(seq 40); do

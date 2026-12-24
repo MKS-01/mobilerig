@@ -24,9 +24,8 @@ public actor PhoneEngine: DeviceStream {
         didSet { if snapshot != oldValue { publishTo.yield(snapshot) } }
     }
 
-    private var control: LocalSocket?
+    private var link: LocalSocket?
     private var serial: String?
-    private var screen = (width: 1, height: 1)
     private var isDown = false
     private var decoder: VideoDecoder?
     private var generation = 0
@@ -35,7 +34,7 @@ public actor PhoneEngine: DeviceStream {
     private var hasLogged = false
 
     public init(id: String, adb: String, renderer: AVSampleBufferVideoRenderer) {
-        self.init(id: id, adb: adb, renderer: renderer) { try await ScrcpySession.jar() }
+        self.init(id: id, adb: adb, renderer: renderer) { try PhoneSession.program() }
     }
 
     init(id: String, adb: String, renderer: AVSampleBufferVideoRenderer, jar: @escaping @Sendable () async throws -> URL) {
@@ -60,7 +59,7 @@ public actor PhoneEngine: DeviceStream {
         }
         while !Task.isCancelled {
             var reason: String?
-            do { try await session() } catch let failure as ScrcpySession.Failure {
+            do { try await session() } catch let failure as PhoneSession.Failure {
                 reason = failure.what
             } catch {
                 // Never adb's or the socket's own words: they can name the phone.
@@ -75,7 +74,7 @@ public actor PhoneEngine: DeviceStream {
     private func session() async throws {
         if case .lost = snapshot.status {} else { snapshot.status = .connecting }
         guard let phone = try await Adb.phones(adb).first(where: { $0.id == id }) else { return snapshot.status = .lost(reason: nil) }
-        let session = try await ScrcpySession.start(adb: adb, serial: phone.serial, jar: try await jar())
+        let session = try await PhoneSession.start(adb: adb, serial: phone.serial, jar: try await jar())
         // Cleared once, not on every reconnect: the phone sends only new lines, so the old ones are gone for good.
         if !hasLogged { logsTo.yield(.restarted) }
         hasLogged = true
@@ -86,24 +85,24 @@ public actor PhoneEngine: DeviceStream {
                 await endLog()
                 await session.stop()
             }
-            (control, serial, decoder, isDown) = (nil, nil, nil, false)
+            (link, serial, decoder, isDown) = (nil, nil, nil, false)
             generation += 1
         }
-        (control, serial) = (session.control, phone.serial)
+        (link, serial) = (session.link, phone.serial)
         snapshot.status = .waiting
         snapshot.isOpen = true
-        var video = ScrcpyVideo()
+        var video = PhoneVideo()
         var bytes: Data? = session.first
         while let piece = bytes, !Task.isCancelled {
             for item in try video.push(piece) { try take(item) }
-            bytes = await session.video.receive()
+            bytes = await session.link.receive()
         }
     }
 
-    private func take(_ item: ScrcpyVideo.Item) throws {
+    private func take(_ item: PhoneVideo.Item) throws {
         switch item {
-        case .size(let width, let height):
-            screen = (width, height)
+        case .size:
+            break // the pictures say it too
         case .config(let bytes):
             let sets = AccessUnit(annexB: bytes)
             guard let sps = sets.sps, let pps = sets.pps, let format = VideoDecoder.format(sps: sps, pps: pps), format != decoder?.format
@@ -111,6 +110,7 @@ public actor PhoneEngine: DeviceStream {
             generation += 1
             decoder = try VideoDecoder(format: format)
         case .frame(let bytes):
+            link?.send(PhoneMessage.gotPicture)
             let unit = AccessUnit(annexB: bytes)
             guard let decoder, !unit.lengthPrefixed.isEmpty else { return }
             let mine = generation
@@ -139,23 +139,23 @@ public actor PhoneEngine: DeviceStream {
     }
 
     private func write(_ message: ControlMessage) {
-        guard let control else { return }
+        guard let link else { return }
         switch message {
         case .touch(let x, let y, let down):
             guard down || isDown else { return }
-            let action: ScrcpyControl.Action = !down ? .up : isDown ? .move : .down
+            let phase: PhoneMessage.Phase = !down ? .up : isDown ? .move : .down
             isDown = down
-            control.send(ScrcpyControl.touch(action, x: x, y: y, width: screen.width, height: screen.height))
+            link.send(PhoneMessage.touch(phase, x: x, y: y))
         case .key(let key):
-            if let code = ScrcpyControl.keycodes[key] {
-                control.send(ScrcpyControl.key(.down, code: code))
+            if let code = PhoneMessage.keycodes[key] {
+                link.send(PhoneMessage.key(down: true, code: code))
                 // Samsung's navigation can drop a down and up with one time between them.
                 Task {
                     try? await Task.sleep(for: .milliseconds(50))
-                    control.send(ScrcpyControl.key(.up, code: code))
+                    link.send(PhoneMessage.key(down: false, code: code))
                 }
             } else if key.count == 1 {
-                control.send(ScrcpyControl.text(key))
+                link.send(PhoneMessage.text(key))
             }
         case .rotate(let to):
             Task { await rotate(to) }

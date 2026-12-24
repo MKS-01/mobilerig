@@ -1,5 +1,6 @@
 import CoreDevice
 import Foundation
+import Negotiator
 import PhoneWire
 
 struct Phone {
@@ -27,19 +28,30 @@ struct Phone {
         do { socket = try Socket(on: mac, peer: phone) } catch { throw Failure(what: "The tunnel could not be opened.") }
         let screen = try Devicectl.screen(of: identifier)
 
-        let offer = Offer(receiver: .random(in: 1 ... .max), model: sysctl("hw.model"), build: sysctl("kern.osversion"))
-        let request = try JSONDecoder().decode(
-            DeviceMediaStream.StartRequest.self,
-            from: Session.startRequest(offer: offer.bytes, host: mac, port: socket.port))
-        let answer = try await within(25, "The iPhone did not start its screen. Unlock it.") {
-            try JSONEncoder().encode(try await device.startMediaStream(with: request))
+        guard let negotiator = Negotiator.make(), let offer = Offer.narrowed(negotiator.offer) else {
+            throw Failure(what: "This version of macOS writes a screen offer MobileRig does not know.")
         }
-        guard let session = Session(answer: answer) else { throw Failure(what: "The iPhone's answer was not understood.") }
+        // As Apple's own receiver nests them.
+        var options = negotiator.options
+        options[DeviceMediaStream.kAVCMediaStreamOptionClientSessionID] = UUID().uuidString
+        let request = DeviceMediaStream.StartRequest(
+            timeout: 20, type: .video, direction: .output, negotiatorOffer: offer,
+            clientSupportedFeatures: MediaStreamSupportedFeatures.current.rawValue, receiverIP: mac, receiverPort: socket.port,
+            options: [DeviceMediaStream.kAVCMediaStreamInitOptions: CodableValue(options)].compactMapValues { $0 })
+        let answer = try await within(25, "The iPhone did not start its screen. Unlock it.") {
+            try await device.startMediaStream(with: request)
+        }
+        guard negotiator.accept(answer.negotiatorAnswer), negotiator.payload == Offer.h264 else {
+            throw Failure(what: "The iPhone's answer was not understood.")
+        }
+        let session = Session(
+            payload: negotiator.payload, macSource: negotiator.macSource, phoneSource: negotiator.phoneSource,
+            phonePort: answer.connection.sender.port)
         note("started")
 
-        let touch = Touch(identifier)
+        let hands = Hands(on: identifier)
         Thread.detachNewThread {
-            while let line = readLine() { Command(line).map(touch.send) }
+            while let line = readLine() { Command(line).map(hands.take) }
             Screen.end()
         }
         Screen.run(socket: socket, session: session, size: screen)
@@ -54,14 +66,6 @@ struct Phone {
             if let device = manager.allDevices().first(where: { $0.deviceIdentifier == identifier }) { return device }
             try await Task.sleep(for: .milliseconds(100))
         }
-    }
-
-    private func sysctl(_ name: String) -> String {
-        var size = 0
-        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "" }
-        var bytes = [CChar](repeating: 0, count: size)
-        sysctlbyname(name, &bytes, &size, nil, 0)
-        return String(decoding: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 }
 

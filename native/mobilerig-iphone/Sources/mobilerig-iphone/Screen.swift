@@ -24,10 +24,15 @@ enum Screen {
         var shown = false
         var heard = 0.0
         var config: [UInt8] = []
+        var types = Set<UInt8>(), units = Set<UInt8>()
         while true {
             let now = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
             if !shown, now > 10 {
                 socket.send(bye, port: session.phonePort)
+                // Pictures with no word on how to read them: which kinds of packet came says where to look.
+                if assembler.hasUnreadableKey {
+                    die("The iPhone's pictures can't be read (packets \(list(types)), units \(list(units))).")
+                }
                 die("The iPhone sent no picture. Wake it, then try again.")
             }
             let data = socket.receive()
@@ -36,22 +41,25 @@ enum Screen {
                 socket.send(bye, port: session.phonePort)
                 die("The iPhone stopped sending. Wake it, then try again.")
             }
-            if let data, let packet = Packet(data, from: session.phoneSource) {
-                if let ack = feedback.heard(packet) { socket.send(ack, port: session.phonePort) }
-                for picture in assembler.push(packet) {
-                    if let sets = picture.config, sets != config {
-                        config = sets
-                        write(Frame.config(sets))
-                    }
-                    guard !config.isEmpty else { continue }
-                    write(Frame.picture(picture))
-                    if !shown { note("first picture") }
-                    shown = true
+            if let data, !shown, data.count > 12, data[0] >> 6 == 2 { types.insert(data[1] & 0x7F) }
+            let packet = data.flatMap { Packet($0, of: session) }
+            if !shown, let unit = packet?.payload.first { units.insert(unit & 0x1F) }
+            if let packet { feedback.heard(packet, at: now) } else if let data { feedback.heard(report: data, at: now) }
+            for picture in assembler.push(packet, at: now) {
+                if let sets = picture.config, sets != config {
+                    config = sets
+                    write(Frame.config(sets))
                 }
+                guard !config.isEmpty else { continue }
+                write(Frame.picture(picture))
+                if !shown { note("first picture") }
+                shown = true
             }
-            for report in feedback.due(at: now, needsKey: assembler.needsKey) { socket.send(report, port: session.phonePort) }
+            if let report = feedback.due(at: now, needsKey: assembler.needsKey) { socket.send(report, port: session.phonePort) }
         }
     }
+
+    private static func list(_ numbers: Set<UInt8>) -> String { numbers.sorted().map(String.init).joined(separator: " ") }
 
     private static func write(_ data: Data) {
         data.withUnsafeBytes { raw in

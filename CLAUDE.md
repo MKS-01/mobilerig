@@ -29,15 +29,16 @@ on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the
 
 ## Layout
 
-One stack: Swift. No outside packages, no JavaScript.
+One stack: Swift, with one exception: the program on an Android phone is Kotlin. Never Java. No outside
+packages but Kotlin's own library in it, no JavaScript.
 
 ```
 server/                     mobilerigd, the rig's server: one Swift package
   Sources/mobilerigd/       the entry point: flags, and `mobilerigd sim <udid>`
   Sources/Server/           Daemon (routes, stream, idle, pause), HTTP and WebSocket, TLS pinning, the wire
                             contract (Wire.swift), the device port (Devices.swift), Android emulators (their
-                            gRPC, encoded in-process), USB phones (scrcpy; Phones.swift holds the pinned
-                            version and SHA-256), iOS simulators (simctl, and the mirror child), builds and
+                            gRPC, encoded in-process), USB phones (Phones.swift, through
+                            native/mobilerig-android), iOS simulators (simctl, and the mirror child), builds and
                             the mobilerig.toml reader, the audit log, the rig's memory and hardware
   Sources/SimBridge/        Objective-C over the private simulator APIs
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
@@ -45,16 +46,21 @@ server/                     mobilerigd, the rig's server: one Swift package
 apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/MobileRigStream/  the pinned link to mobilerigd, stream client, VideoToolbox decode, input mapping
   Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
-                            screen and input (scrcpy, the server file and version the rig pins). A real iPhone:
+                            screen and input through native/mobilerig-android. A real iPhone:
                             devicectl for the list and installs, mobilerig-iphone for the screen
   Sources/MobileRigAgent/   the way in for an AI agent: the MCP messages, the tools' checks and the socket
   Sources/MobileRigSetup/   the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
-  Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it and mobilerigd to the .app
+  Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
+                            the Android program to the .app
   Sources/MobileRig/        the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
                             from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
 native/mobilerig-iphone/    Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
-                            with our interfaces for it in Interfaces/ and the testable wire code in PhoneWire
+                            with our interfaces for it in Interfaces/, Apple's own offer maker in Negotiator and the
+                            testable wire code in PhoneWire
+native/mobilerig-android/   what adb starts on a real Android phone, for its screen and input: Kotlin, built by
+                            build.sh with the Android SDK and Android Studio's or Homebrew's Kotlin compiler.
+                            Android's hidden calls live only in Hidden.kt
 design/app-icon/            the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/       NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
 scripts/                    check-private.sh, latency.swift
@@ -145,10 +151,11 @@ make test       # the server's tests
 make app        # the Mac app, as apps/mac/dist/MobileRig.app, with mobilerigd inside
 make app-test   # its Swift tests; builds mobilerigd first and runs it on loopback for the link tests
 make phone-test # the tests of the real iPhone stream's wire code and refusals
+make android-test # the tests of the program on an Android phone: who may connect, bad messages, a slow link
 make latency    # touch to changed frame on a paired rig (boots an emulator there if none runs)
 ```
 
-Swift only. `samples/nitro-sample` is a React Native app and keeps its own Bun files; never npm/npx there.
+Swift only, but for `native/mobilerig-android` (Kotlin). `samples/nitro-sample` is a React Native app and keeps its own Bun files; never npm/npx there.
 Add a command here when the code it runs lands, and keep every line here runnable.
 
 ## Skills (`.claude/skills/`)

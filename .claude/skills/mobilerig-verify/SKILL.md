@@ -16,7 +16,7 @@ reason). Never imply a skipped tier passed.
    extending an existing test where one fits. No case matrices or helper-by-helper tests.
 3. **App:** `make app-test` and `make app` when `apps/mac` changed (pairing included), or when the wire or
    `mobilerigd` did: the app has its own copy of the message shapes and its own refusal tests for the pinned
-   link, run against the real `mobilerigd`. `make phone-test` when `native/mobilerig-iphone` changed. A change to how
+   link, run against the real `mobilerigd`. `make android-test` when `native/mobilerig-android` changed, `make phone-test` when `native/mobilerig-iphone` changed. A change to how
    the app looks also needs **The Mac app's look**, below.
 4. **Run it (manual handoff):** anything touching a device, the link or the stream runs
    on the rig. Update both Macs (`mobilerig-app-update`), then stop and tell the user exactly what to

@@ -48,8 +48,25 @@ struct FrameAssembler {
     }
 }
 
-/// Reads scrcpy's video stream, past its dummy byte and device name: a codec id, then packets with a
-/// 12-byte header. A phone sends it, and so does `mobilerigd sim`. Feed it in any pieces.
+/// MobileRig's own video framing (docs/PROTOCOL.md): `MRV1`, then messages of a kind, a big-endian size and
+/// that many bytes. A phone sends it, and so does `mobilerigd sim`.
+enum VideoKind: UInt8 {
+    /// Two 32-bit numbers, before the first picture and after each turn.
+    case size = 1
+    /// SPS and PPS, Annex B.
+    case config, key, picture
+
+    static let start = Data("MRV1".utf8)
+    static let header = 5
+
+    func message(_ payload: Data) -> Data {
+        var out = Data([rawValue])
+        withUnsafeBytes(of: UInt32(payload.count).bigEndian) { out.append(contentsOf: $0) }
+        return out + payload
+    }
+}
+
+/// Reads that framing, in any pieces.
 struct PacketParser {
     struct Broken: Error {
         let words: String
@@ -58,7 +75,7 @@ struct PacketParser {
     /// Far past what an encoder sends: a longer packet means a bad stream.
     static let longest = 8 * 1024 * 1024
     private var buffer = Data()
-    private var sawCodec = false
+    private var hasStarted = false
     private var assembler = FrameAssembler()
 
     /// Called when a capture session starts (the first frame, a rotation).
@@ -68,35 +85,28 @@ struct PacketParser {
         buffer.append(chunk)
         let bytes = buffer
         var at = bytes.startIndex
-        func word(_ offset: Int) -> Int { (0..<4).reduce(0) { $0 << 8 | Int(bytes[at + offset + $1]) } }
-        if !sawCodec {
-            guard bytes.count >= 4 else { return [] }
-            guard word(0) == 0x6832_3634 else { throw Broken(words: "the phone is not sending H.264") }
-            sawCodec = true
-            at += 4
+        func word(_ from: Int) -> Int { (0..<4).reduce(0) { $0 << 8 | Int(bytes[from + $1]) } }
+        if !hasStarted {
+            guard bytes.count >= VideoKind.start.count else { return [] }
+            guard bytes.prefix(VideoKind.start.count) == VideoKind.start else { throw Broken(words: "that is not a screen's video") }
+            hasStarted = true
+            at += VideoKind.start.count
         }
         var frames: [EncodedFrame] = []
-        while bytes.endIndex - at >= 12 {
-            let flags = bytes[at]
-            if flags & 0x80 != 0 {
-                let (width, height) = (word(4), word(8))
-                // Touches carry the size in 16 bits.
-                guard (1...0xFFFF).contains(width), (1...0xFFFF).contains(height) else {
-                    throw Broken(words: "the phone sent an impossible screen size")
+        while bytes.endIndex - at >= VideoKind.header {
+            let size = word(at + 1), from = at + VideoKind.header
+            guard let kind = VideoKind(rawValue: bytes[at]) else { throw Broken(words: "the video has an unknown message") }
+            guard size <= (kind == .size ? 8 : Self.longest) else { throw Broken(words: "the video has an oversized packet") }
+            guard bytes.endIndex - from >= size else { break }
+            at = from + size
+            switch kind {
+            case .size:
+                guard size == 8, (1...16384).contains(word(from)), (1...16384).contains(word(from + 4)) else {
+                    throw Broken(words: "the video has an impossible screen size")
                 }
-                onSession?(width, height)
-                at += 12
-                continue
-            }
-            let size = word(8)
-            guard size <= Self.longest else { throw Broken(words: "the phone sent an oversized video packet") }
-            guard bytes.endIndex - at - 12 >= size else { break }
-            let payload = Data(bytes[(at + 12)..<(at + 12 + size)])
-            at += 12 + size
-            if flags & 0x40 != 0 {
-                assembler.configure(payload)
-            } else {
-                frames.append(assembler.frame(payload, key: flags & 0x20 != 0))
+                onSession?(word(from), word(from + 4))
+            case .config: assembler.configure(Data(bytes[from..<at]))
+            case .key, .picture: frames.append(assembler.frame(Data(bytes[from..<at]), key: kind == .key))
             }
         }
         buffer = Data(bytes[at...])
