@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/poster.png" alt="A drawing of two Macs joined by a cable. Your Mac shows three pages of the app's menu bar panel, side by side. Devices: what runs on the spare Mac, what is off and your own phones. Add a device: a new Pixel 10 to create, with a second tab to pair a phone. Builds: a project being built, with its output. Your spare Mac shows its own panel, with the linked Mac, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices. It runs the emulators, so your Mac keeps its memory.">
+  <img src="docs/media/poster.png" alt="A drawing of two Macs joined by a cable. Your Mac shows two pages of the app's menu bar panel, side by side. Devices: what runs on the spare Mac, what is off and your own phones. Builds: a project being built, with its output. Your spare Mac shows its own panel, with the linked Mac, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices. It runs the emulators, so your Mac keeps its memory.">
 </p>
 
 ## What it does
