@@ -54,7 +54,7 @@ Never press these buttons for them, or read the code off one screen and type it 
 person doing that is what proves both Macs are theirs.
 
 The rig then installs the tools, the Android emulator with one Pixel 8 device and the server by itself. It takes a while the
-first time; the window can be hidden.
+first time; the panel can be closed.
 
 ## 5. Check and hand over
 
@@ -73,7 +73,7 @@ For more devices, see "Add and delete devices" in `docs/GUIDE.md`; for builds, "
 | You see | Do |
 | --- | --- |
 | `Permission denied (publickey…)` or `Could not resolve hostname rig-alpha` | Not paired. Step 4. |
-| A step marked failed in the rig's window | Read its reason there. **Try again** goes on from there. |
+| A step marked failed in the rig's panel | Read its reason there. **Try again** goes on from there. |
 | `10.0.0.1` stops answering | `rig-ops`, "Reaching the rig". |
 | The rig stopped accepting this Mac | **Person**: Reset in the app on both Macs, then step 4. |
 | Anything else | `rig-ops`, "What the app installs on the rig", for the logs. |

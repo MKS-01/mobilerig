@@ -4,6 +4,10 @@ Build the app first: the [README](../README.md#get-started) has what you need an
 
 ## Pair your phone
 
+The app is a panel under its icon in the menu bar: there is no Dock icon and no main window. It closes when you click
+elsewhere, unless you press the pin. If macOS hides the icon, open the app again from Finder. To quit, right-click the
+icon or use Settings.
+
 With no spare Mac, open the app and choose **Use this Mac with your phone**. If you have one,
 [add it](#add-a-spare-mac) first.
 
@@ -42,24 +46,24 @@ steps that need a person.
 
 Early: tried on one Mac by itself. On a real rig only deleting a simulator has been.
 
-**Add one:** press **+** in the window, then **New device…**. Pick Android, iPhone or iPad, a model, a name and a system, and press
+**Add one:** press **+** in the panel. Pick a model (Android, iPhone or iPad), a system and a name, and press
 **Create**. It shows under **Being added**, then in the list, off.
 
 - An Android version that is not on the spare Mac says how much it downloads, 1.5 to 2.3 GB. **Cancel** ends it. The first boot needs more room:
-  the sheet says about how much disk and memory to expect.
+  the page says about how much disk and memory to expect.
 - iPhones and iPads need Xcode on the spare Mac, and come in the iOS versions it has.
 
-**Delete one:** right-click it and choose **Delete…**. It says what goes and how much room that frees, and asks first. The device's apps and
+**Delete one:** press **…** on its row, or right-click it, and choose **Delete…**. It says what goes and how much room that frees, and asks first. The device's apps and
 data go for good. An Android version goes with the last device that uses it, unless setup installed it.
 
-**On the spare Mac**, open the app's window and choose **Devices**: every device by size on disk, to make room, with the same two actions.
+**On the spare Mac**, open the panel and choose **Devices**: every device by size on disk, to make room, with the same two actions.
 
 While the spare Mac is paused nothing can be added or deleted. Your own phones have no Delete.
 
 ## Update the app
 
 Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac, press
-**Check every step again** so its server is updated too.
+**Check again** so its server is updated too.
 
 ## Build on the spare Mac
 
@@ -84,11 +88,12 @@ The commands can be anything your project builds with. `artifact` is where the A
 prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
 `mobilerig.toml`, or fixes a failed build (early). The app itself runs no AI.
 
-**2. Add the project** in the app: All devices › the Build button › **Add a Project…**, and pick its
-folder.
+**2. Add the project** in the panel: **Builds** › **Choose a folder…** (later **Add a project…**). With no `mobilerig.toml` in it, **Set up with AI**
+opens Claude Code there with the prompt typed in, or copies the prompt for another agent. The panel shows the file once it is written. Read the
+commands, then press **Add project**.
 
-**3. Press Build.** The app sends your latest changes, builds them on the spare Mac and shows the
-output. Press **Install** on a passed build to put it on a running Android device, or on your own
+**3. Press Build** on the project's page. The app sends your latest changes, builds them on the spare Mac and shows the
+output; **Open output** gives it a window of its own. Press **Install** on a passed build to put it on a running Android device, or on your own
 phone. Files git ignores stay on your Mac, and so do signing keys; Android's throwaway
 `debug.keystore` does go.
 

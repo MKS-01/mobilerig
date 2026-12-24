@@ -54,22 +54,8 @@ final class DeviceModel {
         }
         async let streaming: Void = engine.run()
         async let logging: Void = follow(engine.logs)
-        async let picturing: Void = sharePictures(of: engine)
         for await snapshot in engine.snapshots { stream = snapshot }
-        _ = await (streaming, logging, picturing)
-    }
-
-    /// A small one every few seconds, only while a list that shows them is open.
-    private func sharePictures(of engine: any DeviceStream) async {
-        while !Task.isCancelled {
-            if rig.showsPictures {
-                let picture = await engine.thumbnail(height: 208)
-                // The window can close while it is made.
-                guard !Task.isCancelled else { return }
-                rig.pictures[avd] = picture
-            }
-            try? await Task.sleep(for: .seconds(rig.pictures[avd] == nil ? 1 : 3))
-        }
+        _ = await (streaming, logging)
     }
 
     private func follow(_ logs: AsyncStream<LogEvent>) async {

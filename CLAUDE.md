@@ -41,7 +41,7 @@ server/                     mobilerigd, the rig's server: one Swift package
                             native/mobilerig-android), iOS simulators (simctl, and the mirror child), builds and
                             the mobilerig.toml reader, the audit log, the rig's memory and hardware
                             Making and deleting devices: Catalog.swift, AndroidImages.swift (downloads), and DeviceCommand.swift
-                            (`mobilerigd devices`, for the rig's own window)
+                            (`mobilerigd devices`, for the rig's own panel)
   Sources/SimBridge/        Objective-C over the private simulator APIs
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
@@ -55,7 +55,8 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
                             the Android program to the .app
-  Sources/MobileRig/        the SwiftUI app; build-app.sh makes the .app, signed ad hoc. Device bodies are read
+  Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel.swift; every page is a PanelPage), and
+                            windows only for devices, logs and a build's output. No Dock icon. build-app.sh makes the .app, signed ad hoc. Device bodies are read
                             from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
 native/mobilerig-iphone/    Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
                             with our interfaces for it in Interfaces/, Apple's own offer maker in Negotiator and the

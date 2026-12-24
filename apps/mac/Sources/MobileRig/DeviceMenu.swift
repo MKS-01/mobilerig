@@ -2,7 +2,7 @@ import MobileRigStream
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The bar over a device hides, so its buttons are also here. Shortcuts are Simulator's where it has one.
+/// Never seen, as the app has no Dock icon: it is what makes the shortcuts work. They are Simulator's where it has one.
 struct DeviceCommands: Commands {
     @FocusedValue(DeviceModel.self) private var model
 
@@ -11,7 +11,7 @@ struct DeviceCommands: Commands {
     }
 }
 
-/// The Device menu's items, with the icons the bar uses.
+/// Everything a device can be told, as the bar's More menu too.
 struct DeviceMenu: View {
     let model: DeviceModel?
     @Environment(\.openWindow) private var openWindow
@@ -68,7 +68,7 @@ enum AppPicker {
         (panel.canChooseDirectories, panel.canChooseFiles) = (true, false)
         panel.message = message
         panel.prompt = "Choose"
-        return panel.runModal() == .OK ? panel.url : nil
+        return Panel.ask(panel.runModal) == .OK ? panel.url : nil
     }
 
     /// The app file the person chose for a device, or nil.
@@ -78,6 +78,6 @@ enum AppPicker {
         panel.allowedContentTypes = types.compactMap { UTType(filenameExtension: $0) }
         panel.message = "Choose an app to install on \(device.name)"
         panel.prompt = "Install"
-        return panel.runModal() == .OK ? panel.url : nil
+        return Panel.ask(panel.runModal) == .OK ? panel.url : nil
     }
 }

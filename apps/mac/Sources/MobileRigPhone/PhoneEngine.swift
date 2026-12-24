@@ -180,10 +180,4 @@ public actor PhoneEngine: DeviceStream {
         VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
         return image
     }
-
-    public func thumbnail(height: Int) async -> CGImage? {
-        guard let shown else { return nil }
-        nonisolated(unsafe) let picture = shown
-        return await StreamEngine.shrink(picture, to: height)
-    }
 }

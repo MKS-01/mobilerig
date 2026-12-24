@@ -43,6 +43,10 @@ All of it is built and installed on both Macs. None of it has been seen working 
 - [ ] Installing on an Android phone and its logs. A signed `.app` on the iPhone.
 - [ ] The app with Reduce Transparency and Increase Contrast.
 
+**The menu bar only app** (built 2026-12-25, not tried with a rig)
+- [ ] The acceptance list [below](#acceptance-for-what-is-built-and-not-yet-graded), on both Macs.
+- [ ] The panel's glass, in light and dark, and with Reduce Transparency.
+
 ### To build
 
 1. **Google's next Android emulator**, tried beside the present one with an Android 17 device. The user has to accept its preview licence
@@ -136,7 +140,7 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
   (2026-12-24). Seen on the rig, cover and inner screen.
 - **Rotate turns a simulator's picture even when the app stays upright** (the user, 2026-12-24), as Apple's Simulator does.
 - **Android itself is not made lighter** (the user, 2026-12-24): it saved little and made apps slower.
-- **Making and deleting** (the user, 2026-12-24): one sheet from the toolbar's `+`. Delete always asks, and carries a key of the very device, because a simulator's id
+- **Making and deleting** (the user, 2026-12-24): one form from the panel's `+`. Delete always asks, and carries a key of the very device, because a simulator's id
   passes to its namesake. Making is never refused for memory; booting is.
 - **`mobilerigd` downloads Android versions itself**, not `sdkmanager`: the SDK is the owner's, and it would bring a second emulator. Released Play Store images from
   Android 13, one per version. One nobody uses goes with its last device.
@@ -163,14 +167,17 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
 - **Any agent, over MCP, off until switched on** (the user, 2026-12-24). A real phone gets less than an emulator or simulator. No builds, no shell, no making or deleting a
   device: a build is a shell on the rig and needs its own decision.
 - **A Unix socket and macOS's own `nc -U`**, no helper program. An agent uses the device's own window, so the person sees it happen.
-- **The app runs no AI.** Ask AI hands a prompt for `mobilerig.toml` to Claude Code, typed in and not sent, or copies it.
+- **The app runs no AI.** Ask AI hands a prompt for `mobilerig.toml` to Claude Code, typed in and not sent, or copies it. Adding a project always shows its commands first (the user asked for
+  a one-click setup, 2026-12-25).
 
 ### The Mac app's look
 The rules are in the `mobilerig-design-system` skill. Behind them, all the user's:
-- **Menu bar first**, each device in a window of its own, in macOS 27 system glass by Apple's guidelines.
+- **Menu bar only** (the user, 2026-12-25): one panel is the whole app, from the first run to settings. Only devices and their logs have
+  windows, and there is no Dock icon. It is our own status item and panel: a `MenuBarExtra` can't open by itself, stay open or outlive a file picker.
+- **The panel** is in macOS 27 system glass by Apple's guidelines.
 - **Apple's system colours only, and no blue buttons.** Row buttons are symbols on grey rounded squares ("for now").
 - **A device's window is only the device**, with the real body read from Xcode or the Android SDK at run time: that art is not ours to ship.
-- **A short side list** and friendly empty states. **Logs** have their own window, are kept to 5000 lines and never written to disk.
+- **Questions are cards in the panel**, not alerts or sheets, and empty states are friendly. **Logs** have their own window, are kept to 5000 lines and never written to disk.
 - **The icon** is a MacBook, a Mac mini and a phone, black on white; the menu bar has the MacBook and phone (the user, 2026-12-25).
 - **README:** one poster, short sections, long steps in the guide.
 
@@ -201,6 +208,9 @@ Don't propose one of these again unless the user asks.
 - Hinge shading of our own on a half open iPhone Duo (the user, 2026-12-24): Apple's body as it is.
 - Layout: one window with everything; a main window with pop-outs; soft graphite with a type-to-act panel; an instrument look.
 - Colour and buttons: teal, a green of our own, violet or magenta; blue words or filled blue buttons, word capsules, buttons only on hover, clear glass.
+- The main window with its side list, search, Android and iOS pages, activity log page, names typed for each Mac, and toolbar Install and Ask AI menus;
+  clearing every project's builds at once;
+  the Set up and Settings windows; a count beside the menu bar icon (the user, 2026-12-25).
 - Side list: by where a thing runs; a rail of icons. Empty states: a column for each Mac; a drawing of the broken link.
 - Settings: toolbar tabs; sizes per project. New device: a page of drawings; making one from Search.
 - Icon: a phone in a viewfinder, the abstract marks (Lift, Link, Touch), coloured or outline marks, and the other drawings of the three devices.
@@ -240,6 +250,14 @@ Don't propose one of these again unless the user asks.
 
 A stage is graded against exactly its list. The checks are under [Next](#to-try-on-the-rig).
 
+**The menu bar only app**
+1. No main, Set up or Settings window and no Dock icon: the panel, device windows, log windows and a build's output (the user, 2026-12-25) only.
+2. The panel does the first run on both Macs, devices, adding, pairing a phone, builds, the rig's numbers and settings.
+3. The pin keeps it open. Setup, pairing and file picking hold it open without the pin.
+4. It opens by itself on first launch, and when the app is opened again from Finder.
+5. Every trouble state has its page or card, and this Mac's phones stay usable while the rig is away.
+6. What was dropped has no code left, and what was not dropped still works.
+
 **Making and deleting devices**
 1. `+` opens the sheet with models, name, system, memory and disk.
 2. A device on a system that is there appears in the list, off, and boots.
@@ -247,7 +265,7 @@ A stage is graded against exactly its list. The checks are under [Next](#to-try-
    disk are refused in clear words.
 4. Delete always asks, and only the device asked about goes.
 5. While paused both are refused, and audited.
-6. The rig's window lists sizes, deletes and makes devices.
+6. The rig's panel lists sizes, deletes and makes devices.
 7. A real phone has no Delete, and an agent can do neither.
 
 **Emulators counted right**

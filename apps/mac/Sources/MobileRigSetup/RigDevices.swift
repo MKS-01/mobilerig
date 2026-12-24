@@ -1,7 +1,7 @@
 import Foundation
 import MobileRigStream
 
-/// The rig's own window makes and deletes devices through `mobilerigd devices`, run as _mobilerig: this Mac holds no key
+/// The rig's own panel makes and deletes devices through `mobilerigd devices`, run as _mobilerig: this Mac holds no key
 /// to ask the server with. Nothing here goes through a shell, so a typed name stays one word.
 public enum RigDevices {
     public struct Item: Decodable, Sendable, Identifiable, Equatable {
@@ -31,7 +31,7 @@ public enum RigDevices {
         return value
     }
 
-    private static let tooOld = Shell.Failure("The rig server did not answer. Press Check every step again.")
+    private static let tooOld = Shell.Failure("The rig server did not answer. Press Check again.")
 
     public static func list() async throws -> [Item] { try await read(["list"], as: [Item].self) }
     public static func catalog() async throws -> RigCatalog { try await read(["catalog"], as: RigCatalog.self) }

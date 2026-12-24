@@ -29,11 +29,11 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 - Take colours from SwiftUI (`.blue`, `.green`, `.orange`), never as hex: they differ in light and dark.
 - One blue. Icons and bars say `.blue` themselves. The selected row's fill is the accent, which macOS draws.
-- **No blue buttons**, filled or as words: the user found them bad. Never set `.tint` on a root view: it colours
+- **No blue buttons**, filled or as words: the user found them bad. The chosen part of a switch is grey too (`.panelSwitch()`, 2026-12-25). Never set `.tint` on a root view: it colours
   every button under it. An action on a device's row is a `RowButton` (its symbol on a soft grey rounded square,
   named in a tooltip and to VoiceOver); any other is the system's grey button with `.buttonBorderShape(.capsule)`.
-  A way to another window ("All 10") is small grey text with a chevron.
-- A coloured symbol gets `.exactColour()` (`Bars.swift`). Without it a sidebar's material brightens the symbol, and
+  A row that leads to another page (`PanelLink`) ends in a small grey chevron.
+- A coloured symbol gets `.exactColour()` (`Bars.swift`). Without it a glass or sidebar material brightens the symbol, and
   Apple's green comes out neon. Naming the right colour is not enough: measure it (the verify skill says how).
 - Colour the symbol and keep the word grey (`Verdict`). A large fill in dark mode uses the colour's dimmer levels.
 - Grey text is Apple's `.secondary`, also in light mode, where it measures 3.95:1 on white and misses the usual 4.5:1.
@@ -43,28 +43,27 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 **Icons**
 
 - SF Symbols as plain outlines (`.symbolRenderingMode(.monochrome)`). The default fills phone screens in halfway.
-- In the side list, smaller than the system's size and all in one width (`SidebarIcon`): the user found the default too
-  big. Mac symbols are far wider than phones, so they get a smaller size still.
-- The selected row of the active window is filled with blue, so its icon turns white (`backgroundProminence`). A blue
-  icon would vanish there.
 - A power symbol means running, not a play triangle, which the user disliked.
-- The side list stays short: the device pages, the projects, then Spare Mac and Settings at the foot. A new thing
-  about the spare Mac is a tab on its page, not a row.
 
 **Bars and lists**
 
 - Every bar comes from `Bars.swift` (`PartsBar`, `DoneBar`, `WaitingBar`): a 6-point pill with no outline. Never the
   system's linear progress bar.
-- A pane whose rows all arrive at once is a `ScrollView` with a stack, not a `List`, which cuts them to 24 points.
-- In a side list the `.tag` goes last. A `.badge` outside it hides the tag, and the row can't be selected.
-- The side list's foot (Spare Mac, Settings) is a second `List` stacked under the first. Not a `safeAreaInset`, which
-  draws no backdrop so rows show through, and not a `safeAreaBar`, which greys them. Its height follows
-  `sidebarRowSize`. A nil selection is a press on empty space: make the lists again, keep the page. Arrow keys don't
-  cross between the two; Tab does.
+- Lists in the panel are plain stacks inside `PanelPage`, which grows to the screen and then scrolls. Not a `List`.
+
+**The panel**
+
+- It is the whole app (`Panel.swift`): 344 points wide on every page (a wider build page did not fit the menu bar, 2026-12-25). Only devices, logs and a build's output have windows.
+- Its window is clear, as large as a page may be on that screen, and never resized while open: only the glass in it is. Resizing the window
+  showed the content shifted up (2026-12-25). Lists may be 720 points tall, or 70% of a large display, and always end above the screen's edge.
+- Every page is a `PanelPage`: heading, what stays put (tabs, cards), what scrolls, buttons at the foot. Back is at the top left, the pin at the top right.
+- A question or a problem is a `PanelCard` above the list, never an alert or a sheet. macOS's own pickers go through `Panel.ask`.
+- A page that sends the person elsewhere (the other Mac, the phone) says `.holdsPanel()`. Nothing else keeps an unpinned panel open.
+- Its pages exist only while it is open, so their polling stops with it. What must outlive that belongs in a model.
 
 **Adding and deleting**
 
-- What adds something is in the toolbar's `+`, by which Mac it lands on. A new device is one sheet (`NewDeviceSheet`), the same on both Macs.
+- What adds something is behind the panel's `+`. A new device is one form (`NewDevicePages`), the same on both Macs.
 - Delete is in a row's own menu, never a button beside Boot. The rig's Devices page is the exception: making room is what it is for.
 - A delete always asks, in the words of `DeleteWords`: what goes, how much it frees, and that it can't be undone. Never call a device empty
   unless its size was measured.
@@ -72,8 +71,8 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 **Empty and trouble states**
 
-- Every empty page in a window is an `EmptyState` (not the menu bar panel or the pairing window): a symbol, what is missing, one line on what to do, at most one grey button.
-- A spare Mac that is away never takes over a devices page: one banner, then this Mac's phones (`SpareAway.swift`).
+- Every empty page is a `PanelSign` in the panel and an `EmptyState` in a window: a symbol, what is missing, one line on what to do, at most one grey button.
+- A spare Mac that is away never takes the phones with it: one sign, then this Mac's phones.
   Nothing that removes the pairing is offered there.
 - While it is away, speak for this Mac only ("No iPhone on this Mac"): "none" about a list nobody can ask is
   untrue, and nothing is installed from its old list.

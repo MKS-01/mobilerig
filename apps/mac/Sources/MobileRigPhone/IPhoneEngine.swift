@@ -228,10 +228,4 @@ public actor IPhoneEngine: DeviceStream {
         VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
         return image?.cropping(to: CGRect(origin: .zero, size: size))
     }
-
-    public func thumbnail(height: Int) async -> CGImage? {
-        guard let shown, let size else { return nil }
-        nonisolated(unsafe) let picture = shown
-        return await StreamEngine.shrink(picture, to: height, showing: size)
-    }
 }

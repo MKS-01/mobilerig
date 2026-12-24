@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/poster.png" alt="A drawing of two Macs joined by a cable. Your Mac: the menu bar with the app's panel open, the main window with its toolbar listing every device, and a real iPhone 13 mini in its own window over Wi-Fi. Your spare Mac: its own menu bar and panel, with the linked Mac, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices. It runs the emulators, so your Mac keeps its memory.">
+  <img src="docs/media/poster.png" alt="A drawing of two Macs joined by a cable. Your Mac shows three pages of the app's menu bar panel, side by side. Devices: what runs on the spare Mac, what is off and your own phones. Add a device: a new Pixel 10 to create, with a second tab to pair a phone. Builds: a project being built, with its output. Your spare Mac shows its own panel, with the linked Mac, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices. It runs the emulators, so your Mac keeps its memory.">
 </p>
 
 ## What it does
@@ -29,8 +29,8 @@ Testing a mobile app usually means a phone on a cable, emulators eating your Mac
 simulator can hold 8 to 12 GB), and a paid cloud when that is not enough. MobileRig puts the
 devices you already own in one app.
 
-- **One place for every device.** Your real phones, emulators and simulators in one list, each in
-  its own window.
+- **One place for every device.** Your real phones, emulators and simulators in one list in the menu bar, each
+  opening in its own window.
 - **No USB cable for your phones.** Scan a QR code for Android. Pair an iPhone once in Apple's Device Hub.
 - **Your Mac keeps its memory.** Emulators, simulators and builds run on a second Mac, over one Thunderbolt cable.
 - **Your own hardware.** A spare Mac instead of a rented device cloud, with nothing to sign up for.
@@ -45,8 +45,8 @@ No spare Mac needed. The phone connects straight to the Mac you work on.
 - **Use the real device.** Each phone opens in its own window. Tap, swipe and type from your Mac, and
   drop an app on the window to install it.
 - **Its buttons are at the top of the window**, when you point there: Home, Recent apps and Screenshot,
-  and on Android also Back and Rotate. Screenshots go to your Downloads folder, and an Android phone's logs
-  are in the Device menu.
+  and on Android also Back and Rotate. Screenshots go to your Downloads folder. **More** (…) has the rest, such as
+  installing an app and an Android phone's logs.
 
 Early: works on the two phones tried, a Galaxy S22 and an iPhone 13 mini. The [guide](docs/GUIDE.md#what-is-checked-so-far) says what is not
 checked yet.
@@ -61,7 +61,7 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
 - **Make and delete devices** from either Mac: pick a model and an Android or iOS version. An Android version that is
   missing is downloaded for you. Early: making one is not tried on a real rig yet. [How](docs/GUIDE.md#add-and-delete-devices)
 - **Builds** run there too, as a separate user ([below](#builds-and-ai-agents)).
-- **It looks after itself.** The menu bar shows memory and how many devices fit. Early, not tried on a
+- **It looks after itself.** The panel under its menu bar icon shows memory and what is running. Early, not tried on a
   real rig: it warns when memory gets tight and refuses a device that won't fit, idle devices shut down after
   30 minutes (you choose), and you can pause it or stop every device at once.
 
@@ -81,7 +81,7 @@ git clone https://github.com/MKS-01/mobilerig && cd mobilerig
 make app                            # builds apps/mac/dist/MobileRig.app
 ```
 
-**2. Pair your phone.** Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
+**2. Pair your phone.** The app is a panel under its menu bar icon, with no Dock icon and no main window. Press **Pair Android** and scan the QR code from the phone's Wireless debugging, or press
 **Pair iPhone** and pair once in Device Hub. [Every step](docs/GUIDE.md#pair-your-phone)
 
 **3. Add a spare Mac**, now or later. Open the app on both Macs, type the 6 digits yours shows on the spare one, and
@@ -89,8 +89,9 @@ confirm. The rest installs by itself. [Every step](docs/GUIDE.md#add-a-spare-mac
 
 ## Builds and AI agents
 
-- **Build on the spare Mac** (early). Add a `mobilerig.toml` to your project, press Build, and install the APK on a
-  device. Android debug builds only so far. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
+- **Build on the spare Mac** (early). Choose your project's folder. If it has no `mobilerig.toml`, one click hands the job of
+  writing it to Claude Code, or you copy the prompt for another agent. You read the commands, then press **Build** and watch
+  the output. Android debug builds only, and installing one on a device is not tried yet. [How to build](docs/GUIDE.md#build-on-the-spare-mac)
 - **Let an AI agent use your devices** (early). Switch it on in Settings and add the app to Claude Code. It connects and
   lists devices; no action on a device has been tried yet. [How to set it up](docs/GUIDE.md#let-an-ai-agent-use-your-devices)
 

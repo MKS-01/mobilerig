@@ -146,8 +146,6 @@ public struct RigBelongings: Decodable, Sendable, Equatable {
 public struct RigActivity: Decodable, Sendable, Equatable {
     public struct Capacity: Decodable, Sendable, Equatable {
         public let running: Int
-        /// How many leave room for a build beside them.
-        public let comfortable: Int
         public let max: Int
         /// What the running devices take together.
         public let devicesBytes: Int
@@ -194,19 +192,6 @@ public struct RigStatus: Decodable, Sendable, Equatable {
         public let computer: String?
     }
 
-    /// One line of the rig's audit log.
-    public struct Event: Decodable, Sendable, Equatable {
-        let t: String
-        /// The wire's name for it, as "device.boot".
-        public let action: String
-        public let target: String
-        public let ok: Bool
-        /// The Mac that asked.
-        public let by: String?
-
-        public var time: Date? { try? Date(t, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
-    }
-
     /// What a device takes, or would.
     public struct Memory: Decodable, Sendable, Equatable {
         public let avd: String
@@ -223,8 +208,6 @@ public struct RigStatus: Decodable, Sendable, Equatable {
     /// The rig's name in System Settings; an older mobilerigd does not say.
     public let computer: String?
     public let peers: [Peer]
-    /// Newest first.
-    public let activity: [Event]
     public let emulators: [Memory]?
 }
 

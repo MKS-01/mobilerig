@@ -129,13 +129,15 @@ struct DeviceWindow: View {
                     .help("Save a screenshot to Downloads")
                     .disabled(!model.isLive)
             }
-            // A narrow window has it in the Device menu.
-            if fitsTitle, !model.isIPhone {
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItemGroup(placement: .primaryAction) {
+                if fitsTitle, !model.isIPhone {
                     Button("Logs", systemImage: "text.alignleft") { openWindow(id: "logs", value: model.avd) }
                         .help("Show the device's logs")
                 }
+                Menu("More", systemImage: "ellipsis") { DeviceMenu(model: model) }
+                    .menuIndicator(.hidden)
+                    .help("Install an app, logs, stop")
             }
         }
     }

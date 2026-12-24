@@ -40,14 +40,13 @@ Building is not enough: colour, icon and selection faults have passed every test
   has both), so the app's real requests meet the real server code.
 - **A drawing program with the app's own name reads the user's settings**, and so asks the real rig and lists real phones. Empty `RigModel.poll()` in
   the copy, or its made-up list is replaced within a second.
-- Draw dark, light, the smallest window size and the first launch.
+- Draw dark, light and the first launch.
 - **Draw it as the active window too**, with `.environment(\.controlActiveState, .key)` and
   `.environment(\.appearsActive, true)`. Without them a tinted button draws grey here and blue for the user, which
-  let blue buttons through. The selected side row still draws wrong off screen: ask for a screenshot of it.
+  let blue buttons through.
 - **Draw each empty state** (no devices, none running, a silent rig): a scroll view with no rows is only as wide
   as its scroll bar, and a message laid over it wraps a letter at a time.
-- **Draw the side list crowded:** many projects, the smallest window and Large sidebar icons. Text has drawn through
-  its foot, and a fixed height has cut a row.
+- **Draw the panel crowded:** many devices, cards and additions at once, and the wide project page.
 - **Measure colours**, don't judge them by eye:
   `swift .claude/skills/mobilerig-verify/scripts/colours.swift shot.png`. It prints Apple's values, then the picture's.
   One step off is rounding.

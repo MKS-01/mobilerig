@@ -1,110 +1,73 @@
 import MobileRigPhone
 import MobileRigSetup
-import MobileRigStream
 import SwiftUI
 
+/// The panel is the app; only devices, their logs and a build's output have windows.
 @main
 struct MobileRigApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var rig = RigModel()
-    @State private var thisRig = RigFirstRun()
-    @State private var thisMac = MacSetup()
-    /// Read once: which windows open at launch can't change later.
-    private let role = Role.saved
-    @AppStorage("role") private var savedRole: String?
-    @AppStorage(RigFirstRun.openedPairing) private var openedPairing = false
-    /// macOS can hide menu bar icons too, so nothing is only there.
-    @AppStorage("showsMenuBarIcon") private var showsMenuBarIcon = true
 
     var body: some Scene {
-        Window("All devices", id: "all") { AllDevicesView(rig: rig, thisRig: thisRig) }
-            // Square to start with; macOS keeps the size the person gives it.
-            .defaultSize(width: 860, height: 860)
-            .commands {
-                DeviceCommands()
-                // ⌘, goes to the page in this window; only the spare Mac has a Settings window.
-                CommandGroup(replacing: .appSettings) { SettingsCommand(rig: rig, isRig: savedRole == Role.rig.rawValue) }
-            }
-            .defaultLaunchBehavior(role == .mac ? .presented : .suppressed)
-            // Before the first run is over, a window from last time would open over it.
-            .restorationBehavior(role == .mac ? .automatic : .disabled)
-
-        Window("Set up", id: "setup") { SetupWindow(rig: rig, thisRig: thisRig, thisMac: thisMac, role: role == .rig ? .rig : thisMac.page == .finishing || thisMac.turnedAway != nil ? .mac : nil) }
-            .windowStyle(.hiddenTitleBar)
-            .windowResizability(.contentSize)
-            .windowBackgroundDragBehavior(.enabled)
-            .defaultLaunchBehavior(role == .mac ? .suppressed : .presented)
-            .restorationBehavior(.disabled)
-
-        Window("Pair a phone", id: "phone") { PairPhoneView(rig: rig) }
-            .windowResizability(.contentSize)
-            .defaultLaunchBehavior(.suppressed)
-            .restorationBehavior(.disabled)
-
         WindowGroup("Device", id: "device", for: String.self) { $avd in
-            if let avd { DeviceWindow(avd: avd, rig: rig) }
+            if let avd { DeviceWindow(avd: avd, rig: delegate.rig) }
         }
         .defaultSize(width: 400, height: 860)
         .windowResizability(.contentMinSize)
+        .defaultLaunchBehavior(.suppressed)
         // A window from last time would ask for a device that may be off by now.
         .restorationBehavior(.disabled)
+        .commands {
+            // With no Dock icon the menus are never seen, but their shortcuts work.
+            DeviceCommands()
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { if Role.saved == .mac { delegate.panel.show(.settings) } }.keyboardShortcut(",")
+            }
+        }
 
         WindowGroup("Logs", id: "logs", for: String.self) { $avd in
-            if let avd { LogWindow(avd: avd, rig: rig) }
+            if let avd { LogWindow(avd: avd, rig: delegate.rig) }
         }
         .defaultSize(width: 860, height: 520)
+        .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
-        MenuBarExtra(isInserted: $showsMenuBarIcon) {
-            if savedRole == Role.rig.rawValue {
-                RigPanel(model: thisRig)
-            } else if thisMac.page == .finishing || thisMac.turnedAway != nil {
-                SettingUpPanel(model: thisMac)
-            } else {
-                PanelView(rig: rig)
-            }
-        } label: {
-            Image(nsImage: Self.menuBarIcon)
-            if thisMac.page == .finishing {
-                Text(thisMac.steps.short)
-            } else if !rig.running.isEmpty {
-                Text("\(rig.running.count)")
-            }
+        WindowGroup("Build output", id: "output", for: Int.self) { $id in
+            if let id { OutputWindow(id: id, rig: delegate.rig) }
         }
-        .menuBarExtraStyle(.window)
-
-        Settings {
-            SettingsView(rig: rig, thisRig: thisRig, isRig: savedRole == Role.rig.rawValue || savedRole == nil && openedPairing)
-        }
-    }
-
-    private static let menuBarIcon: NSImage = {
-        let icon = Bundle.main.image(forResource: "MenuBarIcon")
-            ?? NSImage(systemSymbolName: "macbook.and.iphone", accessibilityDescription: nil)!
-        icon.isTemplate = true
-        icon.accessibilityDescription = "MobileRig"
-        return icon
-    }()
-}
-
-private struct SettingsCommand: View {
-    let rig: RigModel
-    let isRig: Bool
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
-
-    var body: some View {
-        Button("Settings…") {
-            guard !isRig else { return openSettings() }
-            rig.askedForSettings = true
-            openWindow(id: "all")
-            NSApp.activate()
-        }
-        .keyboardShortcut(",")
+        .defaultSize(width: 860, height: 520)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 }
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {
+    let rig = RigModel()
+    let panel = Panel()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        panel.install(PanelView(rig: rig, thisRig: RigFirstRun(), thisMac: MacSetup()))
+        // Only a view can open a window, so an agent that comes before the panel was ever open opens it first.
+        rig.agent.openWindow = { [rig, panel] id in
+            rig.agent.openWindow = nil
+            panel.show()
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                rig.agent.openWindow?(id)
+            }
+        }
+        // At login it only takes its place in the menu bar.
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let isLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        if !isLogin || Role.saved == nil { panel.showOncePlaced() }
+    }
+
+    /// Opened again from Finder: macOS can hide the icon, so this shows the panel without it.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        panel.show()
+        return false
+    }
+
     /// It lives on in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

@@ -6,7 +6,7 @@ struct WindowChrome: NSViewRepresentable {
     /// Clear space around the body, for its side buttons and its shadow.
     static let margin = 8.0
     /// The narrowest screen whose window still fits the window buttons and the toolbar.
-    static let minShortSide = 216.0
+    static let minShortSide = 248.0
 
     let device: DeviceBody
     @Binding var showsBar: Bool
@@ -33,6 +33,7 @@ final class ChromeView: NSView {
 
     private var observers: [NSKeyValueObservation] = []
     private var resizes: Task<Void, Never>?
+    private var moves: Task<Void, Never>?
     private var hiding: Task<Void, Never>?
     private var isPointerNear = false
     private var isTurning = false
@@ -42,6 +43,7 @@ final class ChromeView: NSView {
         super.viewDidMoveToWindow()
         observers = []
         resizes?.cancel()
+        moves?.cancel()
         guard let window else { return }
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -65,6 +67,16 @@ final class ChromeView: NSView {
             {
                 guard let self, !window.inLiveResize, !self.isTurning, window.frame.size != self.fitted.size else { continue }
                 self.fitWindow()
+            }
+        }
+        // On a smaller display, or after a change of resolution, it may be taller than the screen.
+        moves = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: NSWindow.didChangeScreenNotification, object: window).map({ _ in () }) {
+                // Not under the pointer: a drag goes on until the button is up.
+                while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
+                guard let self, !Task.isCancelled else { return }
+                guard !self.isTurning, let area = window.screen?.visibleFrame.size else { continue }
+                if window.frame.height > area.height || window.frame.width > area.width { self.fitWindow() }
             }
         }
         updateBar(animated: false)

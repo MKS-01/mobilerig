@@ -1,20 +1,17 @@
 import MobileRigStream
 import SwiftUI
 
-/// One device with what can be done to it now, in the panel and in All devices.
+/// One device with what can be done to it now.
 struct DeviceRow: View {
     let rig: RigModel
     let device: RigDevice
-    /// The window has columns for what is off, and a picture for what runs. The panel has less room.
-    var isInPanel = false
     @State private var isTargeted = false
+    @Environment(Panel.self) private var panel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
-        Group {
-            if device.state == .off { off } else if isInPanel { on } else { tile }
-        }
+        Group { if device.state == .off { off } else { on } }
         .lineLimit(1)
         .background(.primary.opacity(isTargeted ? 0.1 : 0), in: .rect(cornerRadius: 10))
         .contentShape(.rect)
@@ -26,45 +23,53 @@ struct DeviceRow: View {
             }
             return true
         } isTargeted: { isTargeted = $0 && device.state == .running }
-        .contextMenu {
-            if device.state == .off, !device.isPhone { Button("Boot", systemImage: "play") { boot() } }
-            if device.state == .off, device.kind == .simulator {
-                Button("Boot with all of iOS", systemImage: "square.stack.3d.up") { boot(whole: true) }
-            }
-            if canStop { Button("Stop \(device.name)", systemImage: "stop.fill", action: stop) }
-            if isConnectedPhone { Button("Disconnect \(device.name)", systemImage: "wifi.slash", action: disconnect) }
-            if !device.isPhone, !isInPanel {
-                Divider()
-                Button("Delete \(device.name)…", systemImage: "trash", role: .destructive) { Task { await rig.askToDelete(device) } }
-                    .disabled(rig.isPaused || device.state == .booting || device.state == .stopping)
-            }
-        }
+        .contextMenu { choices }
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var choices: some View {
+        if device.state == .off, !device.isPhone { Button("Boot", systemImage: "play") { boot() } }
+        if device.state == .off, device.kind == .simulator {
+            Button("Boot with all of iOS", systemImage: "square.stack.3d.up") { boot(whole: true) }
+        }
+        // With no Dock icon, this is how a window under others is found.
+        if rig.shown.contains(device.avd) { Button("Bring to Front", systemImage: "macwindow", action: show) }
+        if canStop { Button("Stop \(device.name)", systemImage: "stop.fill", action: stop) }
+        if isConnectedPhone { Button("Disconnect \(device.name)", systemImage: "wifi.slash", action: disconnect) }
+        if !device.isPhone {
+            Divider()
+            Button("Delete \(device.name)…", systemImage: "trash", role: .destructive) { Task { await rig.askToDelete(device) } }
+                .disabled(rig.isPaused || device.state == .booting || device.state == .stopping)
+        }
     }
 
     private var off: some View {
         HStack(spacing: 12) {
             icon
-            Text(device.name)
-            Spacer(minLength: 8)
-            Text(device.detail ?? device.system).font(.subheadline).foregroundStyle(.secondary)
-                .frame(width: isInPanel || device.detail != nil ? nil : 80, alignment: .leading)
-            if !isInPanel, device.detail == nil {
-                Text(rig.expectedMemory(of: device.avd).map { "~\(Int((Double($0) / 1_073_741_824).rounded())) GB" } ?? "")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(device.name).fontWeight(.semibold)
+                Text(device.detail ?? [device.system, expected].compactMap(\.self).joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .leading)
-                    .help(device.kind == .simulator ? "What it took when it last ran light, or about what to expect" : "What it took when it last ran, or about what to expect")
+                    .help(expected == nil ? "" : "What it took when it last ran, or about what to expect")
             }
+            Spacer(minLength: 8)
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
             } else if device.kind == .wifi {
                 RowButton(symbol: "xmark", label: "Remove \(device.name) from the list") { rig.phones.forget(device.avd) }
                 RowButton(symbol: "wifi", label: "Connect \(device.name)") { Task { await rig.connect(device.avd) } }
             } else if !device.isPhone {
+                Menu { choices } label: { RowSymbol(symbol: "ellipsis") }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .help("More").accessibilityLabel("More for \(device.name)")
                 RowButton(symbol: "play.fill", label: "Boot \(device.name)") { boot() }
             }
         }
-        .frame(minHeight: 32)
+        .frame(minHeight: 40)
+    }
+
+    private var expected: String? {
+        rig.expectedMemory(of: device.avd).map { "~\(Int((Double($0) / 1_073_741_824).rounded())) GB" }
     }
 
     private var on: some View {
@@ -84,44 +89,6 @@ struct DeviceRow: View {
         .frame(minHeight: 44)
     }
 
-    private var tile: some View {
-        HStack(spacing: 14) {
-            picture
-            VStack(alignment: .leading, spacing: 3) {
-                Text(device.name).font(.title3.weight(.semibold))
-                status.font(.subheadline).foregroundStyle(.secondary)
-                Group {
-                    if let install = rig.installs[device.avd] {
-                        InstallProgress(install: install).font(.subheadline)
-                    } else {
-                        if device.state == .booting { WaitingBar().padding(.vertical, 2) }
-                        actions
-                    }
-                }
-                .padding(.top, 5)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(height: 104)
-    }
-
-    /// What is on its screen, when this Mac has its window open: nothing else sends one.
-    @ViewBuilder private var picture: some View {
-        if let picture = rig.pictures[device.avd] {
-            let shape = RoundedRectangle(cornerRadius: 7), scale = min(104 / CGFloat(picture.height), 130 / CGFloat(picture.width))
-            Image(decorative: picture, scale: 1)
-                .resizable()
-                .frame(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(.separator) }
-        } else {
-            RoundedRectangle(cornerRadius: 7).strokeBorder(.separator)
-                .overlay { Image(systemName: symbol).font(.title).foregroundStyle(.secondary) }
-                .frame(width: 78, height: 104)
-                .accessibilityHidden(true)
-        }
-    }
-
     private var icon: some View {
         Image(systemName: symbol)
             .symbolRenderingMode(.monochrome)
@@ -135,7 +102,7 @@ struct DeviceRow: View {
     @ViewBuilder private var status: some View {
         switch device.state {
         case .booting:
-            let words = isInPanel ? "\(device.platform == .ios ? "iOS" : "Android") is booting" : "Booting"
+            let words = "\(device.platform == .ios ? "iOS" : "Android") is booting"
             if let since = rig.startingSince[device.avd] {
                 Text("\(words) · \(Text(since, style: .timer))").monospacedDigit()
             } else {
@@ -144,7 +111,8 @@ struct DeviceRow: View {
         case .stopping: Text("Stopping")
         case .running, .off:
             let memory = rig.memory(of: device.avd).map { Int64($0).formatted(.byteCount(style: .memory)) }
-            Text([isInPanel || memory == nil ? device.system : nil, memory].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
+            // Only a panel that stays open is still there when a file is dragged from another app.
+            Text([device.system, memory, panel.isPinned ? "drop an app here" : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
         }
     }
 
@@ -155,15 +123,13 @@ struct DeviceRow: View {
             if canStop { stopButton }
         } else {
             HStack(spacing: 6) {
-                // At the edge the row lines up on: the right in the panel, the left under a name.
-                if !isInPanel { showOrHide }
+                showOrHide
                 if canStop { stopButton }
                 if isConnectedPhone {
                     RowButton(
                         symbol: "wifi.slash", label: "Disconnect \(device.name)", help: "Stop using it. It stays paired.",
                         action: disconnect)
                 }
-                if isInPanel { showOrHide }
             }
         }
     }
@@ -219,21 +185,27 @@ struct RowButton: View {
     let label: String
     var help: String?
     let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { RowSymbol(symbol: symbol) }
+            .buttonStyle(.plain)
+            .help(help ?? label)
+            .accessibilityLabel(label)
+    }
+}
+
+private struct RowSymbol: View {
+    let symbol: String
     @State private var isPointedAt = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8)
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .background(.primary.opacity(isPointedAt ? 0.2 : 0.1), in: shape)
-                .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .onHover { isPointedAt = $0 }
-        .help(help ?? label)
-        .accessibilityLabel(label)
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .frame(width: 28, height: 28)
+            .background(.primary.opacity(isPointedAt ? 0.2 : 0.1), in: shape)
+            .contentShape(shape)
+            .onHover { isPointedAt = $0 }
     }
 }
 
@@ -262,55 +234,17 @@ struct MessageCard: View {
     let message: RigModel.Message
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(message.text, systemImage: message.asks ? "questionmark.circle" : message.isGood ? "checkmark" : "exclamationmark.triangle")
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                if message.asks {
-                    Button("Boot anyway") { Task { await rig.start(message.avd, whole: message.isWhole, confirmed: true) } }
-                    Button("Cancel") { rig.dismissMessage() }
-                } else {
-                    Button("OK") { rig.dismissMessage() }
-                }
-            }
-            .buttonBorderShape(.capsule)
-        }
-        .font(.callout)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary, in: .rect(cornerRadius: 12))
-    }
-}
-
-/// How many more devices the rig's memory holds.
-struct RoomMeter: View {
-    let capacity: RigActivity.Capacity
-
-    private var left: Int { max(0, capacity.max - capacity.running) }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Text(left == 0 ? "No room for more" : "Room for \(left) more")
-                Spacer()
-                Text("\(capacity.max) at most").foregroundStyle(.secondary)
-            }
-            .font(.subheadline)
-            HStack(spacing: 4) {
-                ForEach(0..<max(capacity.max, 1), id: \.self) { slot in
-                    // Past the line, a build has to wait for memory.
-                    if slot == capacity.comfortable, slot > 0 {
-                        Rectangle().fill(.secondary).frame(width: 1, height: 12)
-                    }
-                    Capsule()
-                        .fill(slot < capacity.running ? AnyShapeStyle(.blue) : AnyShapeStyle(.quaternary))
-                        .frame(height: Bar.height)
-                }
+        PanelCard(
+            text: message.text, symbol: message.isGood ? "checkmark" : "exclamationmark.triangle",
+            colour: message.isGood ? .green : message.asks ? .orange : .red
+        ) {
+            if message.asks {
+                Button("Boot anyway") { Task { await rig.start(message.avd, whole: message.isWhole, confirmed: true) } }
+                Button("Cancel") { rig.dismissMessage() }
+            } else {
+                Button("OK") { rig.dismissMessage() }
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(capacity.running) running, room for \(left) more")
-        .help("\(capacity.comfortable) leave room for a build beside them")
     }
 }
 
@@ -330,28 +264,12 @@ struct Verdict: View {
     }
 }
 
-/// Whether the rig is there.
-struct RigState: View {
-    let rig: RigModel
-
-    var body: some View {
-        switch rig.isAnswering {
-        case _ where rig.needsUpdate: Label("Update needed", systemImage: "exclamationmark.triangle")
-        case _ where rig.problem != nil: Label("Not paired", systemImage: "exclamationmark.triangle")
-        case true? where rig.isPaused: Verdict(word: "paused", symbol: "pause.circle", colour: .yellow)
-        case true?: Verdict(word: "linked", symbol: "checkmark", colour: .green)
-        case false?: Label("Not answering", systemImage: "network.slash")
-        case nil: Text("Connecting")
-        }
-    }
-}
-
 /// Why the rig will take nothing now.
 struct PausedNote: View {
     let rig: RigModel
 
     var body: some View {
-        Label("\(rig.title) is paused. Resume it there.", systemImage: "pause.circle")
-            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Verdict(word: "\(rig.title) is paused. Resume it there.", symbol: "pause.circle", colour: .orange)
+            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
     }
 }

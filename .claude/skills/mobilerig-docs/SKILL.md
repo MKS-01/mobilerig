@@ -46,10 +46,10 @@ one-screen README cut too much). Long steps go in `docs/GUIDE.md`, linked from t
 6. **Builds and AI agents**, one bullet each, then **How it works** with the diagram.
 7. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
 
-The poster, `docs/media/poster.png`, is the canvas's `LabHeroC` board at twice its size, with sample data: your Mac
-(menu bar with the app's panel open, main window, one real iPhone) joined to the spare Mac (its menu bar and panel). The
-user wants those parts always there, nothing overlapping and no emulator or simulator windows (2026-12-24). When a
-part changes, redraw the board and the picture together.
+The poster, `docs/media/poster.png`, is the canvas's `LabHeroCBlack` board at twice its size, with sample data: your Mac
+(three pages of the panel, in this order: Devices, what + opens, Builds) joined to the spare Mac (its own panel). No phone
+window on it (the user, 2026-12-25), nothing overlapping and no emulator or simulator windows. When a page changes,
+redraw the board and the picture together.
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number

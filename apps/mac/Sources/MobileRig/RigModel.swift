@@ -4,7 +4,7 @@ import MobileRigSetup
 import MobileRigStream
 import Observation
 
-/// The rig and its devices, as the menu bar panel and the windows show them.
+/// The rig and its devices, as the panel and the windows show them.
 @Observable
 final class RigModel {
     /// Something the rig said about one device: a refusal, or a question before starting it.
@@ -21,27 +21,12 @@ final class RigModel {
     private(set) var name = savedName
     /// What System Settings calls the rig. The callsign stays its identity, in keys and logs.
     private(set) var computer = UserDefaults.standard.string(forKey: "computer.\(savedName)")
-    var title: String { Self.typed(rigNickname) ?? computer ?? name }
-    /// Set by the gear and ⌘, ; the All devices window takes it and shows its Settings page.
-    var askedForSettings = false
-    /// Set by the panel's Add a project; the window asks for the folder, and says if it did not work.
-    var askedToAddProject = false
-    /// Names typed in Settings, for this Mac's screen only; empty keeps the system's.
-    var rigNickname = UserDefaults.standard.string(forKey: "nickname.rig") ?? "" {
-        didSet { UserDefaults.standard.set(rigNickname, forKey: "nickname.rig") }
-    }
-    var nickname = UserDefaults.standard.string(forKey: "nickname") ?? "" {
-        didSet { UserDefaults.standard.set(nickname, forKey: "nickname") }
-    }
-    /// The newest activity entry at the last Clear, by the rig's clock. The rig's log itself is never cut.
-    var activityClearedUpTo = UserDefaults.standard.double(forKey: "activityClearedUpTo") {
-        didSet { UserDefaults.standard.set(activityClearedUpTo, forKey: "activityClearedUpTo") }
-    }
-
-    static func typed(_ name: String) -> String? {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : name
-    }
+    var title: String { computer ?? name }
+    var canMakeDevices: Bool { hasRig && isAnswering == true && problem == nil && !isPaused }
+    /// How installing a build went, by project.
+    var buildNotes: [String: String] = [:]
+    /// Why a project was not added, built or cleared.
+    var buildProblem: String?
     @ObservationIgnored private var hasAskedName = false
 
     /// A Mac as the screen names it: this one by its own name, another by its callsign.
@@ -50,12 +35,12 @@ final class RigModel {
     }
     /// For words shown where no model is at hand, such as a dialog's.
     static func shownName(of rig: String) -> String {
-        typed(UserDefaults.standard.string(forKey: "nickname.rig") ?? "") ?? UserDefaults.standard.string(forKey: "computer.\(rig)") ?? rig
+        UserDefaults.standard.string(forKey: "computer.\(rig)") ?? rig
     }
     func title(of peer: RigStatus.Peer) -> String {
         peer.name == callsign ? myTitle : peer.computer ?? peer.name
     }
-    var myTitle: String { Self.typed(nickname) ?? Host.current().localizedName ?? "This Mac" }
+    var myTitle: String { Host.current().localizedName ?? "This Mac" }
     static var savedName: String {
         // One named at launch is meant, pinned or not.
         if let named = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] as? String { return named }
@@ -86,7 +71,7 @@ final class RigModel {
     /// The device a delete was asked for, and what would go with it.
     var deleting: (device: RigDevice, takes: RigBelongings)?
     private(set) var activity: RigActivity?
-    private(set) var message: Message?
+    var message: Message?
     /// Which link this Mac is on, and how quick it is.
     private(set) var reach: RigReach?
     private(set) var status: RigStatus?
@@ -100,12 +85,6 @@ final class RigModel {
     private(set) var sending: String?
     /// What the last send of a project left behind.
     private(set) var leftOut: [String: String] = [:]
-    /// The last lines of the build that is going.
-    private(set) var log: [String] = []
-    /// Small pictures of the devices with a window open, by device.
-    var pictures: [String: CGImage] = [:]
-    /// Someone is looking at them.
-    @ObservationIgnored var showsPictures = false
     /// This Mac's name on the rig.
     private(set) var callsign: String?
     /// Devices with a start or stop on its way to the rig.
@@ -126,7 +105,6 @@ final class RigModel {
     @ObservationIgnored var screens: [String: DeviceModel] = [:]
 
     @ObservationIgnored private var link: RigLink?
-    @ObservationIgnored private var logOf = (build: 0, next: 0)
     @ObservationIgnored private var watchers = 0
     /// How to close each open device window.
     @ObservationIgnored private var close: [String: () -> Void] = [:]
@@ -327,15 +305,7 @@ final class RigModel {
     func watchBuilds(every pause: Duration = .seconds(1.5)) async {
         await repeating(every: pause) { link in
             let now = try await link.builds()
-            (self.projects, self.builds) = (now.projects, now.builds)
-            guard let going = self.builds.first(where: { $0.status == .running }) else { return self.log = [] }
-            if self.logOf.build != going.id { (self.logOf, self.log) = ((going.id, 0), []) }
-            let from = self.logOf.next
-            let new = try await link.log(ofBuild: going.id, from: from)
-            // The panel and the window can both be asking; only the first answer counts.
-            guard self.logOf == (going.id, from) else { return }
-            self.logOf.next = new.next
-            self.log = (self.log + new.lines).suffix(4)
+            (self.projects, self.builds, self.hasProjectList) = (now.projects, now.builds, true)
         }
     }
 
@@ -383,22 +353,6 @@ final class RigModel {
         let submodules = try await project.send(to: name)
         leftOut[project.name] = submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", "))."
         if let now = try? await paired().builds() { (projects, builds) = (now.projects, now.builds) }
-    }
-
-    /// Hides what is listed now; nil when done.
-    func clearActivity() async -> String? {
-        guard let status = try? await paired().status() else { return "\(title) is not answering." }
-        activityClearedUpTo = status.activity.compactMap { $0.time?.timeIntervalSince1970 }.max() ?? activityClearedUpTo
-        return nil
-    }
-
-    /// Every project's finished builds; nil when done.
-    func clearAllBuilds() async -> String? {
-        guard let now = try? await paired().builds() else { return "\(title) is not answering." }
-        for project in Set(now.builds.filter { !$0.isGoing }.map(\.project)).sorted() {
-            if let why = await clearBuilds(of: project) { return why }
-        }
-        return nil
     }
 
     /// Nil when they are gone, else why not.
@@ -457,6 +411,37 @@ final class RigModel {
 
     /// A build's lines from one on. A long log takes a few of these.
     func log(of build: Int, from line: Int) async -> RigBuildLog? { try? await paired().log(ofBuild: build, from: line) }
+
+    /// All of a build's output so far, then the new lines while it goes on.
+    func followLog(of id: Int, show: ([String]) -> Void) async {
+        var lines: [String] = [], next = 0
+        while !Task.isCancelled {
+            guard let more = await log(of: id, from: next) else {
+                try? await Task.sleep(for: .seconds(2))
+                continue
+            }
+            guard !Task.isCancelled else { return }
+            if !more.lines.isEmpty {
+                lines = (lines + more.lines).suffix(4000)
+                show(lines)
+            }
+            let isAtEnd = more.next == next || more.lines.isEmpty
+            next = more.next
+            if isAtEnd {
+                guard more.build.isGoing else { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    /// The end of a finished build's output, for a build that is not on screen.
+    func output(of build: Int) async -> [String] {
+        var lines: [String] = [], next = 0
+        while let more = await log(of: build, from: next), !more.lines.isEmpty, more.next > next {
+            (lines, next) = ((lines + more.lines).suffix(4000), more.next)
+        }
+        return lines
+    }
 
     // MARK: Installing an app file
 
@@ -528,11 +513,9 @@ final class RigModel {
         message = Message(avd: avd, text: text, asks: false, isGood: isGood)
     }
 
-    var linkName: String? { reach.map { $0.isThunderbolt ? "Thunderbolt" : "Network" } }
-
     /// "Thunderbolt · 2 ms", once the rig has answered.
     var linkText: String? {
-        reach.map { "\(linkName ?? "") · \(max(1, Int($0.ms.rounded()))) ms" }
+        reach.map { "\($0.isThunderbolt ? "Thunderbolt" : "Network") · \(max(1, Int($0.ms.rounded()))) ms" }
     }
 
     func dismissMessage() { message = nil }
@@ -565,7 +548,6 @@ final class RigModel {
     func windowClosed(_ avd: String) {
         shown.remove(avd)
         close[avd] = nil
-        pictures[avd] = nil
         dropLog(of: avd)
     }
 

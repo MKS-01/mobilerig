@@ -79,45 +79,52 @@ struct RigDevicesPage: View {
     @State private var isAdding = false
 
     var body: some View {
-        SetupPage(title: "Devices", words: words, isCentred: false) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if model.isPaused {
-                        Label("This rig is paused. Resume it to add or delete devices.", systemImage: "pause.circle")
-                            .font(.subheadline).foregroundStyle(.secondary).padding(.bottom, 10)
-                    }
-                    if let problem = list.problem {
-                        Label(problem, systemImage: "exclamationmark.triangle").font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
-                    }
-                    if let adding = list.adding {
-                        Divider()
-                        AdditionRow(addition: adding) { Task { await list.cancel() } } retry: {
-                            list.add(.init(model: adding.model, system: adding.system, name: adding.name))
-                        }
-                    }
-                    ForEach(list.items ?? []) { item in
-                        Divider()
-                        row(item)
-                    }
-                }
-                .padding(.vertical, 16)
+        if isAdding {
+            NewDevicePages(place: "on this Mac", taken: (list.items ?? []).map(\.device.name), back: { isAdding = false }) {
+            } load: {
+                await list.catalog()
+            } create: { new in
+                list.add(new)
+                isAdding = false
+                return nil
             }
-            .padding(.bottom, 14)
-            .overlay {
-                if list.items == nil, list.problem == nil { ProgressView().controlSize(.small) }
-                if list.items?.isEmpty == true, list.adding == nil {
-                    EmptyState(title: "No devices yet", symbol: "iphone", line: "Make one here or on your other Mac.")
-                }
+        } else {
+            devices
+        }
+    }
+
+    private var devices: some View {
+        PanelPage(title: "Devices", detail: words, back: back) {
+            RowButton(symbol: "plus", label: "New device") { isAdding = true }
+                .disabled(model.isPaused || (list.adding != nil && list.adding?.phase != .failed))
+        } fixed: {
+            if model.isPaused {
+                Label("This rig is paused. Resume it to add or delete devices.", systemImage: "pause.circle")
+                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-        } buttons: {
-            Button("Back", action: back)
-            Spacer()
+            if let problem = list.problem { PanelCard(text: problem) { Button("OK") { list.problem = nil } } }
+            if let item = list.deleting {
+                DeleteCard(name: item.device.name, takes: item.belongings, isRunning: item.device.state == .running, place: "on this Mac") {
+                    list.deleting = nil
+                    Task { await list.delete(item) }
+                } cancel: { list.deleting = nil }
+            }
+        } content: {
+            if let adding = list.adding {
+                AdditionRow(addition: adding) { Task { await list.cancel() } } retry: {
+                    list.add(.init(model: adding.model, system: adding.system, name: adding.name))
+                }
+                Divider()
+            }
+            if list.items == nil, list.problem == nil { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
+            if list.items?.isEmpty == true, list.adding == nil {
+                PanelSign(title: "No devices yet", line: "Make one here or on your other Mac.", symbol: "smartphone", colour: .secondary)
+            }
+            ForEach(list.items ?? []) { row($0) }
+        } foot: {
             if list.freeBytes > 0 {
                 Text("\(list.freeBytes.formatted(.byteCount(style: .file, allowedUnits: .gb))) free").foregroundStyle(.secondary).monospacedDigit()
             }
-            Spacer()
-            Button("New device…") { isAdding = true }.disabled(model.isPaused || (list.adding != nil && list.adding?.phase != .failed))
         }
         .task {
             while !Task.isCancelled {
@@ -125,25 +132,10 @@ struct RigDevicesPage: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
-        .sheet(isPresented: $isAdding) {
-            NewDeviceSheet(place: "on this Mac", taken: (list.items ?? []).map(\.device.name)) { await list.catalog() } create: { new in
-                list.add(new)
-                return nil
-            }
-        }
-        .alert(
-            list.deleting.map { DeleteWords.title($0.device.name, isRunning: $0.device.state == .running) } ?? "",
-            isPresented: Binding(get: { list.deleting != nil }, set: { if !$0 { list.deleting = nil } }), presenting: list.deleting
-        ) { item in
-            Button("Delete", role: .destructive) { Task { await list.delete(item) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { item in
-            Text(DeleteWords.line(item.belongings, isRunning: item.device.state == .running, on: "on this Mac"))
-        }
     }
 
     private var words: String {
-        guard let items = list.items else { return "What is on this Mac." }
+        guard let items = list.items else { return "What is on this Mac" }
         return "\(items.count) on this Mac · \(list.bytes.formatted(.byteCount(style: .file)))"
     }
 
@@ -153,11 +145,15 @@ struct RigDevicesPage: View {
             Image(systemName: device.isTablet ? "ipad" : device.platform == .ios ? "iphone" : "smartphone")
                 .symbolRenderingMode(.monochrome).foregroundStyle(device.platform == .ios ? .blue : .green).exactColour()
                 .frame(width: 24).accessibilityHidden(true)
-            Text(device.name)
-            Text(device.state == .off ? device.system : "\(device.system) · \(device.state == .running ? "running" : "busy")")
-                .font(.subheadline).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(device.name).fontWeight(.semibold)
+                Text([
+                    device.system, device.state == .off ? nil : device.state == .running ? "running" : "busy",
+                    item.belongings.bytes?.formatted(.byteCount(style: .file)) ?? "size unknown",
+                ].compactMap(\.self).joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
             Spacer(minLength: 8)
-            Text(item.belongings.bytes?.formatted(.byteCount(style: .file)) ?? "size unknown").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             if list.busy.contains(item.id) {
                 ProgressView().controlSize(.small).frame(width: 28)
             } else {
