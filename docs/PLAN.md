@@ -45,6 +45,7 @@ device's traffic and every request.
 | --- | --- | --- |
 | Software (SwiftShader), as `mmld` started it | 147 ms (181) | 30 |
 | The Mac's GPU (`-gpu host`), three runs | 78 to 92 ms (104 to 118) | 50 to 60 |
+| The Swift server, `-gpu host`, two runs (2026-12-24, `db8060f`) | 51 to 54 ms (68 to 69) | 49 to 57 |
 
 The network round trip is 0.5 ms. **The emulator's GPU, not the server, was the largest cost**: the AVD has
 `hw.gpu.enabled=no`, and `mmld` passed no `-gpu` flag. The Swift server passes `-gpu host`, and is compared with
@@ -61,6 +62,9 @@ the second row. At 60 frames a second with one device, `mmld` peaked near 30% of
 - USB phones plugged into the rig are kept. Bun stays on the rig only as a tool for builds that need it.
 - A rig set up before this needs **Check every step again** and the password once: its service still
   starts the old server, which only root can change.
+- On rig-alpha: the server listens on the Thunderbolt address only, and touch to picture is faster (table
+  above). The hardware readings arrive. Not yet checked by hand: an emulator's keys, rotation and logs, a
+  build, a simulator.
 
 
 ## 2026-12-24 · The app icon: MacBook, Mac mini and phone
