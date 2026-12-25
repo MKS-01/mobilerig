@@ -27,17 +27,23 @@ public enum Caches {
         // Left by a clear that was cut short.
         try? FileManager.default.removeItem(at: gone(home))
         let downloads = "The next build downloads what it needs again"
-        let metro = ((try? FileManager.default.contentsOfDirectory(at: temporary, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix("metro-") || $0.lastPathComponent.hasPrefix("haste-map-") }
+        func inside(_ folder: URL) -> [URL] { (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] }
+        let metro = inside(temporary).filter { $0.lastPathComponent.hasPrefix("metro-") || $0.lastPathComponent.hasPrefix("haste-map-") }
+        // Only the index: the folders beside it hold Local History, which nothing makes again.
+        let studio = inside(home.appending(path: "Library/Caches/Google")).filter { $0.lastPathComponent.hasPrefix("AndroidStudio") }.map { $0.appending(path: "index") }
         func at(_ paths: String...) -> [URL] { paths.map { home.appending(path: $0) } }
         return [
             Cache(id: "gradle", name: "Gradle", cost: downloads, folders: at(".gradle/caches"), users: [.gradle, .kotlin]),
+            Cache(id: "wrapper", name: "Gradle versions", cost: "Each project downloads its Gradle again", folders: at(".gradle/wrapper/dists"), users: [.gradle, .kotlin], programs: "GradleWrapperMain"),
+            Cache(id: "studio", name: "Android Studio index", cost: "Android Studio reads each project again when it opens", folders: studio, users: [], programs: "/Android Studio[^/]*[.]app/Contents/MacOS/studio"),
             Cache(id: "konan", name: "Kotlin/Native", cost: "The next iOS build of a Kotlin app downloads its compiler again", folders: at(".konan"), users: [.gradle, .kotlin]),
             Cache(id: "xcode", name: "Xcode builds", cost: "Every Xcode project builds from the start once", folders: at("Library/Developer/Xcode/DerivedData"), users: [], programs: xcode),
             Cache(id: "support", name: "iPhone symbols", cost: "Xcode copies them from each iPhone again when it connects", folders: at("Library/Developer/Xcode/iOS DeviceSupport"), users: [], programs: xcode),
             Cache(id: "pods", name: "CocoaPods", cost: "The next pod install downloads again", folders: at("Library/Caches/CocoaPods"), users: [], programs: "/pod (install|update)"),
             Cache(id: "swiftpm", name: "Swift packages", cost: downloads, folders: at("Library/Caches/org.swift.swiftpm"), users: [], programs: "\(xcode)|/swift-(build|test|run|package)( |$)"),
             Cache(id: "pub", name: "Flutter packages", cost: "The next flutter pub get downloads again", folders: at(".pub-cache/hosted"), users: [.flutter]),
+            Cache(id: "bun", name: "Bun packages", cost: "The next bun install downloads again", folders: at(".bun/install/cache"), users: [], programs: "(^|/)bunx?( .*)? (install|i|add|update|remove|x)( |$)|(^|/)bunx "),
+            Cache(id: "npm", name: "npm packages", cost: "The next npm install downloads again", folders: at(".npm/_cacache"), users: [], programs: "(^|/)(npm|npx|npm-cli[.]js)( |$)"),
             Cache(id: "metro", name: "Metro", cost: "The next bundle is made from the start", folders: metro, users: [.metro, .expo]),
         ].compactMap { cache in
             let there = cache.folders.filter(isFolder)
@@ -79,7 +85,7 @@ public enum Caches {
         if let programs = cache.programs {
             let found = try await Shell.run("/usr/bin/pgrep", ["-f", programs])
             // 1 is none found; anything else but 0 is no answer.
-            guard found.code == 1 else { throw Problem("Xcode or another tool that uses \(cache.name) is open. Quit it first.") }
+            guard found.code == 1 else { throw Problem("A program that uses \(cache.name) is running. Quit it first.") }
         }
         for folder in cache.folders where !isFolder(folder) { throw Problem("\(cache.name) has changed. Look again before you clear it.") }
         if let project = cache.project {

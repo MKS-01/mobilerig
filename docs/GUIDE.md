@@ -39,7 +39,7 @@ With a spare Mac paired, **This Mac** and **Spare Mac** at the top switch betwee
   updates Google's Android CLI if that is older than 1.1. The app can use the network but not read your files.
 - **Use an emulator** for what droidsim lacks: Google Play services, permission questions, the camera, a home screen, or an Android other than 17.
 - **Ports** shows which program holds which port and for which project, such as Metro on 8081. The square stops it.
-- **Storage** shows what Gradle, Xcode, CocoaPods and the others keep on disk, and what each of your projects has built. It measures once when
+- **Storage** shows what Gradle, Xcode, Android Studio, CocoaPods, Bun, npm and the others keep on disk, and what each of your projects has built. It measures once when
   the app opens; the round arrow measures again. The bin clears one, after saying what the next build has to do again. Emulators and simulators are not touched there.
 
 ## Add a spare Mac

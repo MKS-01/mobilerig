@@ -134,7 +134,7 @@ Dates say when. "The user" marks their own call.
 - **Storage measures once per launch**, in the background, and on Refresh (the user, 2026-12-25): never by opening the tab. The last sizes are kept, with their time.
 - **Storage** clears only what a build or a download makes again. Never through a link, never while Gradle, Metro, Flutter, Xcode or
   CocoaPods runs, and never a project's folder with a file git does not ignore. A `build` beside an Xcode project is left alone: it may be a person's. Emulators, simulators
-  and system images are not in it: they hold apps and data, and have their own Delete.
+  and system images are not in it: they hold apps and data, and have their own Delete. Of Android Studio's folder only the index is: Local History is kept beside it.
 - **No emulator of our own** (2026-12-25): the gain is in Apple's and Google's, run light. CapDroid and `aglose/apksim` run an app without Android, so not what users have.
 
 ### The link
