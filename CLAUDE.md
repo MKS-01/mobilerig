@@ -6,7 +6,7 @@ simulator and build machine, driven live from a native app on the main Mac
 canvas (the app as it is now, older designs archived below) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **pre-alpha.** The GitHub repo is `MKS-01/mobilerig`.
+Status: **0.1.0.** The GitHub repo is `MKS-01/mobilerig`, private for now.
 The Mac app sets up both Macs and is the only client: the command-line tool and the browser viewer were removed
 on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps.
 
@@ -82,7 +82,7 @@ docs/                       GUIDE.md (how to use it), PROTOCOL.md (wire contract
 The server is one library and a thin `mobilerigd` executable; nothing in it imports the app. Tests live next to
 their code (`server/Tests/`, `apps/mac/Tests/`); the server's refusal tests are in
 `server/Tests/ServerTests/RefusalTests.swift`, and pairing's in `apps/mac/Tests/MobileRigSetupTests/`.
-The repo is public: `CONTRIBUTING.md` must stay true to the rules below.
+The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules below, and nothing private goes in it.
 
 ## Rules
 
