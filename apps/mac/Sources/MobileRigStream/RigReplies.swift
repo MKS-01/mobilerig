@@ -149,11 +149,9 @@ public struct RigBelongings: Decodable, Sendable, Equatable {
     public let openOn: [String]
 }
 
-/// `GET /v1/activity`: how many devices the rig's memory holds, and what each takes now.
+/// `GET /v1/activity`: the rig's memory, and what its devices take of it.
 public struct RigActivity: Decodable, Sendable, Equatable {
     public struct Capacity: Decodable, Sendable, Equatable {
-        public let running: Int
-        public let max: Int
         /// What the running devices take together.
         public let devicesBytes: Int
     }

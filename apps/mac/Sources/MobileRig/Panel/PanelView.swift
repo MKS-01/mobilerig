@@ -163,7 +163,7 @@ private struct HomePage: View {
             }
         } foot: {
             if hasTabs, tab == .devices, let activity = model.activity, let memory = activity.memory {
-                MemoryBar(memory: memory, devices: activity.capacity?.devicesBytes ?? 0, capacity: activity.capacity, isShort: true)
+                MemoryBar(memory: memory, devices: activity.capacity?.devicesBytes ?? 0, isShort: true)
             }
         }
     }
