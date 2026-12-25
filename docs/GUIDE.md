@@ -20,12 +20,19 @@ For an iPhone press **Pair iPhone**, which opens Device Hub. There press **+** a
 Device**, with both on the same Wi-Fi, and turn on **Developer Mode** on the iPhone (Settings › Privacy
 & Security). It is then listed in the app.
 
+A phone's buttons are at the top of its window when you point there: Home, Recent apps and Screenshot, and on Android also Back and Rotate.
+Screenshots go to your Downloads folder. **More** (…) has the rest, such as an Android phone's logs. To install an app, drop it on the window.
+
 ## What is checked so far
 
 - **Android** (early): the screen and touch work on a Galaxy S22 over Wi-Fi. Not checked: installing on it, its logs, a phone on
   the spare Mac's USB, and Android 11 to 13, which need an older way to show the screen.
 - **iPhone** (early): needs iOS 27 and Xcode 27. The screen, touch, scrolling, typing, Home and locking work on an
   iPhone 13 mini over Wi-Fi. Installing a signed `.app` is not checked.
+- **Simulators on a spare Mac** (early): only the iPhone 17e, iPhone Air and iPhone Duo have been tried.
+- **The spare Mac looking after itself** (early): not tried on a real rig are its warning when memory gets tight, refusing a device that won't
+  fit, shutting down idle devices after 30 minutes (you choose), pausing it, and stopping every device at once.
+- **This Mac's own devices, droidsim, Ports and Storage** are early too.
 
 ## Use this Mac's own devices
 
@@ -56,6 +63,7 @@ shows its window and the square stops it. **+** makes a new one.
 - The app can use the network, but can't read your files. Use it for apps you built or trust: [what it can reach](../SECURITY.md).
 - **Use an emulator** for what droidsim lacks: Google Play services, permission questions, the camera, a home screen, or an Android other
   than 17. With the phone on its side, the drawn camera can cover a button.
+- The two apps measured held about 315 and 480 MB of memory, with about 100 MB more for Google's launcher.
 - droidsim is experimental at Google, so an update of theirs can break it.
 
 ### Ports
