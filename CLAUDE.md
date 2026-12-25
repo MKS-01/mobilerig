@@ -82,7 +82,7 @@ docs/                       GUIDE.md (how to use it), PROTOCOL.md (wire contract
 The server is one library and a thin `mobilerigd` executable; nothing in it imports the app. Tests live next to
 their code (`server/Tests/`, `apps/mac/Tests/`); the server's refusal tests are in
 `server/Tests/ServerTests/RefusalTests.swift`, and pairing's in `apps/mac/Tests/MobileRigSetupTests/`.
-The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the rules below.
+The repo is public: `CONTRIBUTING.md` must stay true to the rules below.
 
 ## Rules
 
@@ -99,8 +99,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   updates `docs/PROTOCOL.md` in the same commit.
 - **Latency is a feature.** A change to the stream path reports glass-to-glass latency
   before and after, measured, not estimated. No buffering added "to be safe".
-- **Security is a hard invariant** (five layers: reach, identity, containment, limits, trace;
-  the known limits are in `SECURITY.md`). Recipes are shell commands, so controlling `mobilerigd` means a shell on the rig.
+- **Security is a hard invariant** (five layers: reach, identity, containment, limits, trace). Recipes are shell commands, so controlling `mobilerigd` means a shell on the rig.
   Never weaken any of these, even temporarily or behind a debug flag:
   - `mobilerigd` binds to the bridge interface only (and loopback), never Ethernet or `0.0.0.0`. The one exception: while
     Wireless is switched on at the rig, one private IPv4 address of its Wi-Fi card, under the same pinned TLS.

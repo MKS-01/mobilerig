@@ -60,7 +60,7 @@ shows its window and the square stops it. **+** makes a new one.
 - The last three apps stay listed. Running one again picks up a new build and keeps its data. To start as new, right-click it and choose
   **Erase Its Data and Run…**
 - If an app crashes, its row says so and its logs stay there.
-- The app can use the network, but can't read your files. Use it for apps you built or trust: [what it can reach](../SECURITY.md).
+- The app can use the network, but can't read your home folder or other disks. Use it for apps you built or trust.
 - **Use an emulator** for what droidsim lacks: Google Play services, permission questions, the camera, a home screen, or an Android other
   than 17. With the phone on its side, the drawn camera can cover a button.
 - The two apps measured held about 315 and 480 MB of memory, with about 100 MB more for Google's launcher.

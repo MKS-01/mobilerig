@@ -15,7 +15,6 @@ for this repo; use that one's sweep only where this is silent.
 | --- | --- | --- |
 | Why use it, requirements, how it works, and the short setup | `README.md` | CLAUDE.md |
 | Every pairing step, builds, agents, updating, and what is checked on phones | `docs/GUIDE.md` | README, beyond a line |
-| How to report a flaw, and the known limits | `SECURITY.md` | README |
 | How to contribute | `CONTRIBUTING.md` | README |
 | `mobilerigd`'s flags | `server/Sources/mobilerigd/main.swift` | README |
 | Build and verify commands, traps, invariants, the file map | `CLAUDE.md` | README |
@@ -44,8 +43,8 @@ steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. 
    spare Mac and AI agents.
 4. **Get started**: the commands, three steps for one Mac, what some devices also need, and the spare Mac last, as optional.
 5. **How it works**: a line on how the app reaches each kind of device, then the diagram.
-6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links `SECURITY.md`
-   and `CONTRIBUTING.md` itself.
+6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links
+   `CONTRIBUTING.md` itself. There is no `SECURITY.md` (removed 2026-12-26).
 
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroCBlack` board at twice its size, with sample data: your Mac
 (the panel on This Mac's Devices, one panel only: the user dropped + and Builds, 2026-12-25) joined to the spare Mac (its own panel), which its heading calls optional. No phone
@@ -72,7 +71,7 @@ Find the change, then update only the homes it touches:
    **Next** and its list out of the acceptance section.
 5. If the architecture picture changed, update `docs/media/how-it-works.svg` and its alt text.
 6. Sweep: `grep -rn` each old name, flag or number across `README.md`, `docs/GUIDE.md`, `CLAUDE.md`,
-   `SECURITY.md`, `CONTRIBUTING.md`, `docs/`, `.claude/skills/`. Nothing may say what the code no longer does.
+   `CONTRIBUTING.md`, `docs/`, `.claude/skills/`. Nothing may say what the code no longer does.
 
 ## Rules that apply to every doc
 
