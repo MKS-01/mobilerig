@@ -91,6 +91,12 @@ struct ToolsTests {
         #expect(!FileManager.default.fileExists(atPath: alpha.appending(path: "app/build").path))
         #expect(FileManager.default.fileExists(atPath: alpha.appending(path: "docs/build/notes.txt").path))
         #expect(FileManager.default.fileExists(atPath: kept.appending(path: "file").path))
+
+        // Android Studio keeps Local History beside what it can make again.
+        let studio = root.appending(path: "Library/Caches/Google/AndroidStudio1.1")
+        for name in ["index/a", "caches/a", "LocalHistory/a"] { try write("text", studio.appending(path: name)) }
+        let shared = await Caches.shared(home: root, temporary: root)
+        #expect(shared.flatMap(\.folders).map(\.lastPathComponent) == ["index"])
     }
 
     @Test func quickRunReadsWhatItsAppSays() throws {
