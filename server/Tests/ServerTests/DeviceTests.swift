@@ -161,6 +161,28 @@ struct DeviceTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: home).filter { $0.hasPrefix("app-") } == [])
     }
 
+    @Test func `a simulator can be stopped while booting, and a slow simctl holds nobody up`() throws {
+        let home = temporaryFolder()
+        let list = #"{"devices":{"x.iOS-27-0":[{"udid":"0000000A-0000-0000-0000-000000000000","isAvailable":true,"name":"iPhone","state":"Shutdown"}]}}"#
+        write(
+            "#!/bin/sh\necho \"$1\" >> \(home)/calls\ncase $1 in list) echo '\(list)';; bootstatus) sleep 2;; esac\n",
+            to: "\(home)/xcode/usr/bin/simctl", executable: true)
+        let simulators = SimulatorDevices(developerDir: "\(home)/xcode", mirror: "/usr/bin/true", box: 1600)
+        #expect(simulators.boot("ios-iphone-27.0", whole: false).ok)
+        #expect(simulators.stop("ios-iphone-27.0").ok)
+        #expect(eventually { (try? String(contentsOfFile: "\(home)/calls", encoding: .utf8))?.contains("shutdown") == true })
+
+        let reads = Counter()
+        let slow = Shared<Int>(age: 0, patience: 0.05) {
+            let n = reads.next()
+            if n > 1 { Thread.sleep(forTimeInterval: 1) }
+            return n
+        }
+        #expect(slow.get() == 1)
+        let started = Date()
+        #expect(slow.get() == 1 && Date().timeIntervalSince(started) < 0.5)
+    }
+
     @Test func `what a running tool prints arrives while it runs, and is freed as it goes`() throws {
         let child = try Child(["/bin/sh", "-c", "echo one; exec sleep 30"], output: .pipe)
         defer { child.signalGroup(SIGKILL) }
@@ -175,5 +197,16 @@ struct DeviceTests {
         #expect(eventually { lock.withLock { got == Data("one\n".utf8) } })
         // The thread is still reading, so only a pool of its own can have freed it.
         #expect(eventually { lock.withLock { temporary == nil } })
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func next() -> Int {
+        lock.withLock {
+            count += 1
+            return count
+        }
     }
 }
