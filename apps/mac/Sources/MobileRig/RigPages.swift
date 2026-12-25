@@ -99,8 +99,7 @@ private struct RigNeeds: View {
         return PanelPage(title: "Three things, then walk away", detail: "On the spare Mac", back: back) {
             need(
                 .password, "lock", "Your Mac password",
-                "Asked once, by macOS. It adds a user for devices and builds, sets the Thunderbolt address and keeps this Mac awake."
-                    + (model.servesNetwork ? " This rig also serves your local network: setup ends that, so a Mac on Wi-Fi loses it." : ""),
+                "Asked once, by macOS. It adds a user for devices and builds, sets the Thunderbolt address and keeps this Mac awake.",
                 "done"
             ) {
                 if model.isAsking { ProgressView().controlSize(.small) } else { Button("Allow…") { Task { await model.prepareSystem() } } }

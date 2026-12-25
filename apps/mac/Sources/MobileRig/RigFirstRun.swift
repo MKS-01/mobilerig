@@ -37,7 +37,6 @@ final class RigFirstRun {
     var isOpening = false
     /// Set up from start to finish once: what is wrong later is the cable or the server, not the setup.
     var isFinished = false
-    var servesNetwork = false
     var isFileVaultOn = false
     var stats: HostStats?
     var idleMinutes = 30
@@ -73,7 +72,6 @@ final class RigFirstRun {
     /// Keeps looking: Remote Login is switched on in System Settings, not here.
     func watch() async {
         guard looks else { return }
-        if !isFinished { servesNetwork = await RigSetup.servesNetworkNow() }
         var round = 0
         while !Task.isCancelled {
             // Asking Xcode is slow, and it changes rarely.
@@ -240,7 +238,7 @@ final class RigFirstRun {
             let ok = await setup.run(mayAsk: mayAsk) { now in Task { @MainActor in self.steps = now } }
             steering = nil
             guard ok else { return }
-            (isFinished, servesNetwork) = (true, false)
+            isFinished = true
             UserDefaults.standard.set(true, forKey: Self.finished)
             await look()
             page = .home

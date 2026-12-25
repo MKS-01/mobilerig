@@ -31,7 +31,7 @@ public enum Reset {
     /// forget the other. With none, all of `_mobilerig`'s work stops: devices and builds outlive the server.
     static func settleScript(asMobileRig: String = RigTrust.asMobileRig, home: String = RigTrust.rigHome) -> String {
         // pkill's 1 says nothing was running; a refused sudo is caught by the first command.
-        let server = "\(asMobileRig) pkill -f \(Shell.quoted(RigSetup.server)); [ $? -le 1 ] && { \(asMobileRig) pkill -f 'daemon/src/index.ts'; [ $? -le 1 ]; }"
+        let server = "\(asMobileRig) pkill -f \(Shell.quoted(RigSetup.server)); [ $? -le 1 ]"
         let isPaired = Shell.quoted("ls \(Shell.quoted("\(home)/peers"))/*.crt >/dev/null 2>&1")
         // With no Mac left a pause goes too: a rig set up again starts out running.
         let alone = "\(RigSetup.pauseScript(false, asMobileRig: asMobileRig, folder: home)) && { \(stopAllScript(asMobileRig: asMobileRig)); }"

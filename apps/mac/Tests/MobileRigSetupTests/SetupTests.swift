@@ -132,13 +132,6 @@ final class SetupTests {
         }
     }
 
-    @Test func `a rig that serves the local network is noticed before setup replaces its server`() {
-        let byHand = "/opt/homebrew/bin/bun apps/daemon/src/index.ts --bind 10.0.0.1"
-        #expect(!RigSetup.servesNetwork(certificate: "IP:10.0.0.1", commands: byHand))
-        #expect(RigSetup.servesNetwork(certificate: "IP:10.0.0.1,IP:192.0.2.7", commands: ""))
-        #expect(RigSetup.servesNetwork(certificate: "", commands: byHand + " --lan"))
-    }
-
     @Test func `sending a project keeps signing keys here, and removes only what an earlier send put there`() async throws {
         let folder = home.appending(path: "app"), there = home.appending(path: "rig copy")
         for (path, text) in [
