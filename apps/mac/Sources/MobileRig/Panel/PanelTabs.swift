@@ -85,7 +85,7 @@ struct BuildRow<Trailing: View>: View {
     private var detail: Text {
         guard let build else { return Text("Not built yet") }
         switch build.status {
-        case .queued, .running where isAway: return Text(build.status == .queued ? "Was waiting" : "Was building")
+        case .queued where isAway, .running where isAway: return Text(build.status == .queued ? "Was waiting" : "Was building")
         case .queued: return Text("Waiting")
         case .running: return Text("Building · \(Text(build.began, style: .timer))")
         case .passed, .failed, .canceled:
