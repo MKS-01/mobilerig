@@ -106,7 +106,7 @@ the device:
 It is all Swift with no outside packages, except the program on the Android phone, which is Kotlin.
 
 <p align="center">
-  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the MobileRig app, where every device opens in its own window. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi, with no spare Mac needed. Over one Thunderbolt cable your Mac also reaches the rig, your spare Mac, which runs Android emulators, phones on USB, iOS simulators and builds of your project as a separate user.">
+  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the MobileRig app, where every device opens in its own window. It runs its own Android emulators and iOS simulators, and Android apps in droidsim. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi. A spare Mac, called the rig, is optional: over a Thunderbolt cable, or Wi-Fi when the cable is out, it runs Android emulators, phones on USB, iOS simulators and builds of your project with its own memory.">
 </p>
 
 ## Contributing
