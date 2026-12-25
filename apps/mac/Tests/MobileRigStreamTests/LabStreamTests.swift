@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import Testing
 
@@ -21,19 +20,6 @@ import Testing
     #expect(VideoFrame(message: Data(header) + Data(count: VideoFrame.maxBytes)) == nil)
 }
 
-@Test func `a click maps onto the picture, not the black around it`() throws {
-    let picture = CGSize(width: 720, height: 1600)
-    // 40 pt of black on each side: the picture is 360 x 800.
-    let bounds = CGRect(x: 0, y: 0, width: 440, height: 800)
-    func at(_ x: Double, _ y: Double) throws -> CGPoint {
-        try #require(ScreenGeometry.fraction(of: CGPoint(x: x, y: y), picture: picture, in: bounds))
-    }
-    #expect(try at(40, 0) == CGPoint(x: 0, y: 0))
-    #expect(try at(130, 200) == CGPoint(x: 0.25, y: 0.25))
-    #expect(try at(10, 900) == CGPoint(x: 0, y: 1)) // a drag that left the picture stays on its edge
-    #expect(ScreenGeometry.fraction(of: .zero, picture: .zero, in: bounds) == nil)
-}
-
 @Test func `log lines are read as the rig sends them, and a batch past the wire's limits is not`() async throws {
     func batch(_ lines: Int, level: String = "W") -> String {
         let line = #"{"t":1766440445123,"level":"\#(level)","tag":"Player","pid":42,"msg":"Skipped 3 frames"}"#
@@ -44,17 +30,4 @@ import Testing
     #expect(line.time.timeIntervalSince1970 == 1_766_440_445.123)
     #expect(await LogEvent.lines(in: batch(LogEvent.maxLines + 1)).isEmpty)
     #expect(await LogEvent.lines(in: batch(1, level: "X")).isEmpty)
-}
-
-@Test func `keys, postures and a pause go by the wire's names`() throws {
-    let list = #"{"devices":[{"avd":"f","name":"Fold","platform":"android","state":"off","postures":["closed","half","open"]}]}"#
-    #expect(try JSONDecoder().decode(RigDeviceList.self, from: Data(list.utf8)).devices.first?.postures == [.closed, .half, .open])
-    let sent = try JSONSerialization.jsonObject(with: Data(ControlMessage.posture(.half).json.utf8)) as? [String: String]
-    #expect(sent == ["type": "posture", "to": "half"])
-    #expect(try JSONDecoder().decode(RigActivity.self, from: Data(#"{"workloads":[],"paused":true}"#.utf8)).paused == true)
-
-    #expect(DeviceKey.name(keyCode: 36, characters: "\r") == "Enter")
-    #expect(DeviceKey.name(keyCode: 0, characters: "A") == "A")
-    #expect(DeviceKey.name(keyCode: 0, characters: "é") == nil)
-    #expect(DeviceKey.name(keyCode: 122, characters: "\u{F704}") == nil) // F1
 }

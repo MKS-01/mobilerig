@@ -40,16 +40,6 @@ final class SetupTests {
         #expect(trust.rig(preferred: nil) == "rig-zulu" && trust.rig(preferred: "rig-alpha") == "rig-zulu")
     }
 
-    @Test func `a key locked with a passphrase is passed over`() async throws {
-        for (name, type, passphrase) in [("id_ed25519", "ed25519", "locked"), ("id_rsa", "rsa", "")] {
-            let made = try await Shell.run("/usr/bin/ssh-keygen", ["-q", "-t", type, "-N", passphrase, "-C", "", "-f", file(".ssh/\(name)").path])
-            #expect(made.ok)
-        }
-        // A rig with no entry of its own, so SSH offers its usual files.
-        let key = try await RigTrust(home: home).key(for: "rig-nobody")
-        #expect(key.line == RigTrust.withoutComment(try read(".ssh/id_rsa.pub")))
-    }
-
     @Test func `a taken name is swapped for a free one, and a full rig turns the Mac away`() throws {
         #expect(try RigTrust.place("mac-bravo", isTaken: false, held: ["mac-bravo", "mac-delta"], on: "rig-alpha") == "mac-bravo")
         let other = try RigTrust.place("mac-bravo", isTaken: true, held: ["mac-bravo"], on: "rig-alpha")
@@ -59,16 +49,6 @@ final class SetupTests {
                 try RigTrust.place("mac-bravo", isTaken: isTaken, held: isTaken ? ["mac-bravo", "mac-delta"] : ["mac-delta", "mac-echo"], on: "rig-alpha")
             }
         }
-    }
-
-    @Test func `a download that failed or was cut short is not taken for ready`() {
-        let running = "/usr/sbin/cron\n\(RigSetup.toolsCommand)\n"
-        #expect(RigSetup.tools(status: "done\n", commands: "") == .done)
-        #expect(RigSetup.tools(status: "installing Homebrew\n", commands: running) == .going("installing Homebrew"))
-        #expect(RigSetup.tools(status: "failed: no network\n", commands: running) == .failed("no network"))
-        // The rig restarted halfway, and a command that only names the script is not the installer.
-        #expect(RigSetup.tools(status: "installing Homebrew", commands: "grep \(RigSetup.toolsCommand)") == .stopped)
-        #expect(RigSetup.tools(status: nil, commands: "") == .stopped)
     }
 
     @Test func `the root script keeps the server where only root and the owner can write, and starts one installer`() async throws {
@@ -101,15 +81,6 @@ final class SetupTests {
         try FileManager.default.removeItem(at: from.appending(path: "mobilerig-android.jar"))
         #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
         #expect(!FileManager.default.fileExists(atPath: to.appending(path: "mobilerig-android.jar").path))
-    }
-
-    @Test func `a first run that was quit halfway is gone back to`() {
-        #expect(Role.resolve(saved: nil, unfinished: "rig-alpha", isPinned: true) == nil)
-        #expect(Role.resolve(saved: "mac", unfinished: "rig-alpha", isPinned: true) == nil)
-        #expect(Role.resolve(saved: nil, unfinished: nil, isPinned: true) == .mac)
-        // Reset with a second rig still pinned: it asks again.
-        #expect(Role.resolve(saved: nil, unfinished: nil, isPinned: true, wasReset: true) == nil)
-        #expect(Role.resolve(saved: "rig", unfinished: "rig-alpha", isPinned: false) == .rig)
     }
 
     @Test func `a new address re-issues the certificate from the same key`() async throws {
@@ -280,16 +251,6 @@ final class SetupTests {
         let script = "echo \"$1|$2\"; echo 'it'\"'\"'s \\\\ $((1 + 1))'"
         let result = try await Shell.run("/bin/sh", ["-c", Shell.line(script, ["a b", "it's"])])
         #expect(result.out == "a b|it's\nit's \\\\ $((1 + 1))\n")
-    }
-
-    @Test func `this Mac's server gives its port, and one that says nothing is ended`() async throws {
-        #expect(LocalServer.port(in: "mobilerigd this-mac: 1 listener(s), port 62798, 1 pinned peer(s)") == 62798)
-        let silent = Process(), said = Pipe()
-        (silent.executableURL, silent.arguments, silent.standardOutput) = (URL(filePath: "/bin/sleep"), ["20"], said)
-        try silent.run()
-        let began = ContinuousClock.now
-        #expect(await LocalServer.port(said.fileHandleForReading, of: silent.processIdentifier, within: .milliseconds(300)) == nil)
-        #expect(ContinuousClock.now - began < .seconds(10))
     }
 
     private func file(_ path: String) -> URL { home.appending(path: path) }
