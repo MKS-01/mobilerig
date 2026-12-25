@@ -35,7 +35,7 @@ struct ProjectPage: View {
                 }
             }
             .buttonBorderShape(.capsule).controlSize(.large)
-            .disabled(builds.contains(where: \.isGoing) || rig.sending != nil || rig.isPaused || rig.isAnswering != true)
+            .disabled(builds.contains(where: \.isGoing) || rig.sending != nil || rig.removing == project || rig.isPaused || rig.isAnswering != true)
             .help(rig.folders[project] == nil ? "Build the copy \(rig.title) has" : "Send your latest changes to \(rig.title), then build them")
         } fixed: {
             cards
@@ -58,7 +58,7 @@ struct ProjectPage: View {
                     Task { rig.buildProblem = await rig.add(folder, as: project) }
                 }
                 .fixedSize()
-                .disabled(rig.isPaused || isAway)
+                .disabled(rig.isPaused || isAway || rig.removing == project)
                 .help("With the folder on this Mac, Build sends your latest changes first")
             }
             askAI
@@ -67,7 +67,7 @@ struct ProjectPage: View {
                 Button("Clear Builds…", systemImage: "xmark.bin") { (isAskingToClear, isAskingToRemove) = (true, false) }
                     .disabled(!builds.contains { !$0.isGoing })
                 Button("Remove Project…", systemImage: "trash", role: .destructive) { (isAskingToClear, isAskingToRemove) = (false, true) }
-                    .disabled(builds.contains(where: \.isGoing) || rig.sending == project || rig.isPaused)
+                    .disabled(builds.contains(where: \.isGoing) || rig.sending == project || rig.removing != nil || rig.isPaused)
             } label: {
                 RowSymbol(symbol: "ellipsis")
             }
@@ -95,6 +95,12 @@ struct ProjectPage: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("Sending your changes").foregroundStyle(.secondary)
+            }
+        }
+        if rig.removing == project {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Removing from \(rig.title)").foregroundStyle(.secondary)
             }
         }
         if let problem = rig.buildProblem { PanelCard(text: problem) { Button("OK") { rig.buildProblem = nil } } }

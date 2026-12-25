@@ -224,7 +224,7 @@ public final class BuildQueue: @unchecked Sendable {
         }
         // A removal that mobilerigd did not live to finish.
         for name in (try? FileManager.default.contentsOfDirectory(atPath: o.projects)) ?? [] where name.hasPrefix(removing) {
-            try? FileManager.default.removeItem(atPath: "\(o.projects)/\(name)")
+            _ = Self.delete("\(o.projects)/\(name)")
         }
         // A cleared build's number is not given out again: the audit log still names it.
         last = Int((try? String(contentsOfFile: "\(o.store)/last", encoding: .utf8)) ?? "") ?? 0
@@ -493,7 +493,9 @@ public final class BuildQueue: @unchecked Sendable {
     public func removeProject(_ project: String, by: String? = nil) -> (ok: Bool, text: String) {
         let folder = "\(o.projects)/\(project)", gone = "\(o.projects)/\(removing)\(UUID().uuidString)"
         let refused: String? = lock.withLock {
-            guard Name.isProject(project), (try? FileManager.default.attributesOfItem(atPath: folder)) != nil else {
+            // By its listed name: the disk takes "ALPHA" for "alpha", which the checks below would not.
+            let listed = (try? FileManager.default.contentsOfDirectory(atPath: o.projects)) ?? []
+            guard Name.isProject(project), listed.contains(project) else {
                 return "No project \(project) on this rig."
             }
             guard !builds.values.contains(where: { $0.project == project && !$0.isDone }) else {
@@ -504,13 +506,27 @@ public final class BuildQueue: @unchecked Sendable {
             // The list of what was sent goes with it.
             unlink("\(folder).files")
             forget(builds.values.filter { $0.project == project })
+            // Said before the delete, which an update of the rig can cut short.
+            o.audit?.record("project.remove", project, ok: true, by: by)
             return nil
         }
         if let refused { return (false, refused) }
-        // A link in the project's place goes, never what it points to.
-        let deleted = (try? FileManager.default.removeItem(atPath: gone)) != nil
-        o.audit?.record("project.remove", project, ok: deleted, by: by)
-        return deleted ? (true, "Removed \(project).") : (false, "Not all of \(project)’s files could be deleted.")
+        if Self.delete(gone) { return (true, "Removed \(project).") }
+        o.audit?.record("project.remove", "\(project) (files left)", ok: false, by: by)
+        return (false, "Not all of \(project)’s files could be deleted.")
+    }
+
+    /// A build may leave folders that nothing can be taken out of. A link goes, never what it points to.
+    private static func delete(_ path: String) -> Bool {
+        let files = FileManager.default
+        if (try? files.removeItem(atPath: path)) != nil { return true }
+        func unlock(_ folder: String) {
+            guard (try? files.attributesOfItem(atPath: folder))?[.type] as? FileAttributeType == .typeDirectory else { return }
+            chmod(folder, 0o700)
+            for name in (try? files.contentsOfDirectory(atPath: folder)) ?? [] { unlock("\(folder)/\(name)") }
+        }
+        unlock(path)
+        return (try? files.removeItem(atPath: path)) != nil
     }
 
     public func log(_ id: Int, from: Int) -> BuildLog? {

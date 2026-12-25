@@ -164,7 +164,8 @@ if NSUserName() == "_mobilerig" {
     buildOptions.stopLeftovers = { endGradleDaemons() }
     buildOptions.tidy = { clearHalfInstalled(sdk: buildSDK) }
 }
-private let builds = BuildQueue(buildOptions)
+// Not made for --local: opening the queue tidies the projects folder, which there is your own.
+private let builds = isLocal ? nil : BuildQueue(buildOptions)
 
 private var daemonOptions = DaemonOptions(
     bind: binds, port: port, trust: trust, peerNames: peerFiles.map { String($0.dropLast(4)) }, rig: rig, version: version)
@@ -172,7 +173,7 @@ private var daemonOptions = DaemonOptions(
 if let most = Int(value("max-primaries", value("max-macs", String(defaultMaxMacs)))) { daemonOptions.maxMacs = most }
 daemonOptions.audit = audit
 // A build is a shell on the Mac it runs on: only a rig, which has a user for it, builds.
-if !isLocal { daemonOptions.builds = builds }
+daemonOptions.builds = builds
 // Read each time, so a change in the rig's window needs no restart.
 daemonOptions.idleMinutes = {
     let chosen = (try? String(contentsOfFile: "\(home)/idle-minutes", encoding: .utf8))?
@@ -210,7 +211,7 @@ private let stops = [SIGTERM, SIGINT].map { number in
     signal(number, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: number, queue: DispatchQueue(label: "mobilerig.stop"))
     source.setEventHandler {
-        builds.stop()
+        builds?.stop()
         exit(0)
     }
     source.resume()
