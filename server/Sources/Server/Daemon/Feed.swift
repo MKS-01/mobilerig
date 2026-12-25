@@ -45,16 +45,16 @@ final class Viewer: @unchecked Sendable {
 final class Feed: @unchecked Sendable {
     let avd: String
     let session: DeviceSession
-    let lock = NSLock()
-    var viewers: [Viewer] = []
+    private let lock = NSLock()
+    private var viewers: [Viewer] = []
     /// The frames since the last key frame: a new viewer is caught up from this, not made to wait.
     private var gop: [Data] = []
     private var history: [LogLine] = []
-    var pending: [LogLine] = []
+    private var pending: [LogLine] = []
     /// Bytes and time of the frames of the last 2 s, for the Activity page's stream column.
     private var sent: [(at: Date, bytes: Int)] = []
-    var open = true
-    var asked = Tuning()
+    private var open = true
+    private var asked = Tuning()
     private var askedKey = Date.distantPast
 
     init(avd: String, session: DeviceSession) { (self.avd, self.session) = (avd, session) }
@@ -120,7 +120,7 @@ final class Feed: @unchecked Sendable {
         say(error: true, "The rig stopped sending video for \(avd): \(why)")
     }
 
-    func add(_ line: LogLine) {
+    private func add(_ line: LogLine) {
         lock.withLock {
             guard open else { return }
             history.append(line)

@@ -125,7 +125,7 @@ extension Daemon {
     }
 
     /// With the lock held: says why, and what the viewer is still shown.
-    func refuse(_ viewer: Viewer, _ why: String) {
+    private func refuse(_ viewer: Viewer, _ why: String) {
         viewer.sink.send(text: Outgoing.notice(error: true, why))
         tell(viewer, device: viewer.feed?.avd)
     }

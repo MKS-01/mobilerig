@@ -1,8 +1,6 @@
 // The server: routes, the stream, one feed per watched device, the idle timer and the rig's pause.
 // Lock order: daemon, then feed. A frame takes only its feed's lock, and nothing slow runs under either.
 import Darwin
-
-import Darwin
 import Foundation
 
 /// The most addresses one mobilerigd listens on.
@@ -87,7 +85,7 @@ public final class Daemon: @unchecked Sendable {
         noteState()
     }
 
-    func every(_ seconds: TimeInterval, _ work: @escaping (Daemon) -> Void) {
+    private func every(_ seconds: TimeInterval, _ work: @escaping (Daemon) -> Void) {
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mobilerig.timer"))
         timer.schedule(deadline: .now() + seconds, repeating: seconds)
         timer.setEventHandler { [weak self] in
@@ -106,7 +104,7 @@ public final class Daemon: @unchecked Sendable {
         for feed in lock.withLock({ Array(feeds.values) }) { close(feed) }
     }
 
-    func flush() {
+    private func flush() {
         for feed in lock.withLock({ Array(feeds.values) }) { feed.flush() }
     }
 }
