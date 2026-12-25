@@ -2,13 +2,13 @@
 
 Open-source (Apache-2.0) tool that turns a spare Mac (**the rig**) into an emulator,
 simulator and build machine, driven live from a native app on the main Mac
-(**the Mac**). The app also runs the Mac's own simulators, its emulators, and Android apps in Google's droidsim, with no second Mac. Decisions and the roadmap are in `docs/PLAN.md`. The
+(**the Mac**). The app also runs the Mac's own simulators, its emulators, and Android apps in Google's droidsim, with no second Mac. The
 canvas (the app as it is now, older designs archived below) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
 Status: **pre-alpha.** The GitHub repo is `MKS-01/mobilerig`.
 The Mac app sets up both Macs and is the only client: the command-line tool and the browser viewer were removed
-on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps; what is next is at the top of `docs/PLAN.md`.
+on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps.
 
 ## Machines
 
@@ -35,13 +35,17 @@ packages but Kotlin's own library in it, no JavaScript.
 ```
 server/                     mobilerigd, the rig's server: one Swift package
   Sources/mobilerigd/       the entry point: flags, and `mobilerigd sim <udid>`
-  Sources/Server/           Daemon (routes, stream, idle, pause), HTTP and WebSocket, TLS pinning, the wire
-                            contract (Wire.swift), the device port (Devices.swift), Android emulators (their
-                            gRPC, encoded in-process), USB phones (Phones.swift, through
-                            native/mobilerig-android), iOS simulators (simctl, and the mirror child), builds and
-                            the mobilerig.toml reader, the audit log, the rig's memory and hardware
-                            Making and deleting devices: Catalog.swift, AndroidImages.swift (downloads), and DeviceCommand.swift
-                            (`mobilerigd devices`, for the rig's own panel)
+  Sources/Server/           one folder per part:
+    Daemon/                 routes, stream, feeds, idle, pause (Daemon.swift and its Daemon+*.swift), HTTP and
+                            WebSocket, TLS pinning, the wire contract (Wire.swift)
+    Devices/                the device port (Devices.swift), making and deleting devices (Catalog.swift), and
+                            DeviceCommand.swift (`mobilerigd devices`, for the rig's own panel)
+    Android/                emulators (their gRPC, encoded in-process), image downloads (AndroidImages.swift), USB
+                            phones (Phones.swift, through native/mobilerig-android)
+    Simulators/             iOS simulators (simctl, and the mirror child)
+    Video/                  the H.264 encoder and packets
+    Builds/                 builds and the mobilerig.toml reader
+    Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log
   Sources/SimBridge/        Objective-C over the private simulator APIs
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
@@ -57,9 +61,10 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
                             the Android program to the .app
-  Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel.swift; every page is a PanelPage), and
+  Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel/Panel.swift; every page is a PanelPage), and
                             windows only for devices, logs and a build's output. No Dock icon. build-app.sh makes the .app, signed ad hoc. Device bodies are read
-                            from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
+                            from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo.
+                            Folders: App, Panel, Devices, Windows, Setup, Tools (Ports and Storage)
 native/mobilerig-iphone/    Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
                             with our interfaces for it in Interfaces/, Apple's own offer maker in Negotiator and the
                             testable wire code in PhoneWire
@@ -68,8 +73,9 @@ native/mobilerig-android/   what adb starts on a real Android phone, for its scr
                             Android's hidden calls live only in Hidden.kt
 design/app-icon/            the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/       NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
-scripts/                    check-private.sh, latency.swift
-docs/                       GUIDE.md (how to use it), PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (pictures)
+scripts/                    check-private.sh, latency.swift, uninstall-rig.sh (takes the rig setup off again,
+                            run on the rig by a person with sudo)
+docs/                       GUIDE.md (how to use it), PROTOCOL.md (wire contract), media/ (pictures)
 .claude/skills/             project skills (below)
 ```
 
@@ -83,18 +89,18 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - **Framework-blind.** (The app's Ports and Storage pages name tools such as Metro and Gradle, and only name them.) The rig runs devices and shell recipes from `mobilerig.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI is
   only the sample app.
-- **Ports and adapters.** The device contract is `server/Sources/Server/Devices.swift`. Private Apple
+- **Ports and adapters.** The device contract is `server/Sources/Server/Devices/Devices.swift`. Private Apple
   APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `server/Sources/SimBridge`
   and `native/mobilerig-iphone`, never elsewhere in the server or in the app.
 - **No shared bottleneck.** No thread, queue or lock on one device's video path is shared with another
-  device's, and a slow `simctl` or `adb` holds up no other request (the order of locks is in `Daemon.swift`).
+  device's, and a slow `simctl` or `adb` holds up no other request (the order of locks is in `Daemon/Daemon.swift`).
 - **The wire contract is additive-only** within a protocol version. Every change to
-  `server/Sources/Server/Wire.swift`, or to the pairing messages (`apps/mac/Sources/MobileRigSetup/PairMessages.swift`),
+  `server/Sources/Server/Daemon/Wire.swift`, or to the pairing messages (`apps/mac/Sources/MobileRigSetup/PairMessages.swift`),
   updates `docs/PROTOCOL.md` in the same commit.
 - **Latency is a feature.** A change to the stream path reports glass-to-glass latency
   before and after, measured, not estimated. No buffering added "to be safe".
-- **Security is a hard invariant** (model in `docs/PLAN.md` and the canvas's Security
-  board). Recipes are shell commands, so controlling `mobilerigd` means a shell on the rig.
+- **Security is a hard invariant** (five layers: reach, identity, containment, limits, trace;
+  the known limits are in `SECURITY.md`). Recipes are shell commands, so controlling `mobilerigd` means a shell on the rig.
   Never weaken any of these, even temporarily or behind a debug flag:
   - `mobilerigd` binds to the bridge interface only (and loopback), never Ethernet or `0.0.0.0`. The one exception: while
     Wireless is switched on at the rig, one private IPv4 address of its Wi-Fi card, under the same pinned TLS.
@@ -145,13 +151,36 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - Keep tests lean: one test per behaviour or refusal, in the file that already covers
   that area. No case matrices, no tests of what the type checker or a schema already
   proves, no test per helper. Merge assertions into an existing test before adding one.
-- **Real devices** (`docs/PLAN.md`, 2026-12-23): an Android phone paired by QR code and a real iPhone
+- **Real devices:** an Android phone paired by QR code and a real iPhone
   paired in Device Hub, both straight to the Mac you work on. Don't propose `.ipa` or device signing.
 - Sample names use NATO callsigns (`rig-alpha`, `rig-bravo`), never real names.
 - Apple's system colours only, everywhere: no hue of our own (the user's call, 2026-12-23).
-- The Mac app follows Apple's guidelines and system glass, not Ghost (rules in `docs/PLAN.md`).
+- The Mac app follows Apple's guidelines and system glass, not Ghost (rules in the `mobilerig-design-system` skill).
 - The version is `CFBundleShortVersionString` in `apps/mac/Info.plist`; `build-app.sh` stamps the build number and
   commit hashes. No git tags, releases or npm publishes until asked.
+
+## Decisions that stand
+
+- The Mac app is the only client, native SwiftUI: no CLI, browser viewer, webview or cross-platform shell. HTTP, WebSocket
+  and MCP are our own: no SwiftNIO, grpc-swift or `ffmpeg`.
+- This Mac's own devices come from the same `mobilerigd`: one device port, one stream, one set of tests. No local builds,
+  and nothing idle is shut down there.
+- Video is H.264 over the pinned WebSocket. Nothing is queued: a late viewer drops to the next key frame, and over Wi-Fi
+  the rig skips before the encoder. QUIC and datagrams were measured and lost. One session and one encoder per device.
+- A simulator's screen runs in a child process, so a change in Apple's private frameworks ends one stream, not the server.
+- Builds are debug only, iOS for simulators only. Source goes by rsync over pairing's SSH link, never a `mobilerigd` route.
+  Commands come from the synced `mobilerig.toml`, never from a request. One build at a time.
+- Pause is a file the rig's own app writes: no route sets or clears it.
+- Nothing boots by itself, and watching a device is not using it. Memory limits booting, never making a device.
+- Measure an emulator's memory with `footprint` only: `ps` and the kernel's counter have Android's RAM in twice.
+- Simulators boot light: services are stopped after `bootstatus`, at every boot. `sleepd` stays: without it Health loops.
+- `mobilerigd` downloads Android versions itself, not with `sdkmanager`. Android itself is not made lighter.
+- A real phone connects straight to the Mac you work on, with our own code for its screen. CoreDevice wants a UUID session
+  ID and the display named, and an enum in a hand-written interface lists all its cases or release builds crash.
+- The app runs no AI. Menu bar only: our own status item and panel, since `MenuBarExtra` can't stay open or open itself.
+
+What is next, measurements and turned-down ideas are kept out of the repo, in `.mobilerig/PLAN.md` where a checkout has
+it. Read it before proposing something new, and record there what does not belong in the public repo.
 
 ## Commands
 
@@ -183,6 +212,6 @@ Add a command here when the code it runs lands, and keep every line here runnabl
 
 - Anything that touches a device or the link is a **manual handoff**: update the app on both Macs
   (`mobilerig-app-update`), then say exactly what the user should see and how to measure.
-- Acceptance lists are in `docs/PLAN.md`; grade a stage against exactly its own.
+- Grade a stage against exactly its own acceptance list.
 - Keep emulator boots and cold Gradle/Xcode builds to the minimum needed. They are slow
   on the rig too.

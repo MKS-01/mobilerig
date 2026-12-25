@@ -6,7 +6,8 @@ description: MobileRig's visual rules for the Mac app (apps/mac), with Apple's s
 # MobileRig design system
 
 **Apple's system colours only**, everywhere: no hue of our own. The app is system glass and follows Apple's
-guidelines, not Ghost. The decisions, and what was turned down, are in `docs/PLAN.md`.
+guidelines, not Ghost. The reasons, and what was turned down, are in the private plan, `.mobilerig/PLAN.md`,
+where a checkout has it.
 
 ## Icon
 
@@ -22,7 +23,7 @@ Code in `apps/mac/Sources/MobileRig/`. Build to the boards under **Now** on the 
 beside the board before saying it matches.
 
 **Before you propose a design**, read the canvas's **Archive** section and the "Turned down" section of
-`docs/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
+`.mobilerig/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
 board and move the round's boards to **Archive**, titled built or turned down. Delete none.
 
 **Colour**
@@ -53,7 +54,7 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 **The panel**
 
-- It is the whole app (`Panel.swift`): 344 points wide on every page (a wider build page did not fit the menu bar, 2026-12-25). Only devices, logs and a build's output have windows.
+- It is the whole app (`Panel/Panel.swift`): 344 points wide on every page (a wider build page did not fit the menu bar, 2026-12-25). Only devices, logs and a build's output have windows.
 - Its window is clear, as large as a page may be on that screen, and never resized while open: only the glass in it is. Resizing the window
   showed the content shifted up (2026-12-25). Lists may be 720 points tall, or 70% of a large display, and always end above the screen's edge.
 - Every page is a `PanelPage`: heading, what stays put (tabs, cards), what scrolls, buttons at the foot. Back is at the top left, the pin at the top right.

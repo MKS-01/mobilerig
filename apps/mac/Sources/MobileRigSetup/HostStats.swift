@@ -15,7 +15,7 @@ public struct HostStats: Sendable, Equatable {
     public let load: Double
     public let devices: [Device]
 
-    /// As server/Sources/Server/Host.swift splits it, so the rig and the Mac show the same number.
+    /// As server/Sources/Server/Host/Host.swift splits it, so the rig and the Mac show the same number.
     static func memory(vmStat: String, pressure: String, total: Int) -> RigActivity.Memory? {
         guard let size = vmStat.firstMatch(of: /page size of (\d+) bytes/).flatMap({ Int($0.1) }) else { return nil }
         var pages: [String: Int] = [:]
@@ -53,7 +53,7 @@ public struct HostStats: Sendable, Equatable {
         return emulators.sorted { $0.name < $1.name } + booted
     }
 
-    /// From `footprint -f bytes`, as server/Sources/Server/Host.swift reads it: "name [495]: 64-bit    Footprint: 2770769320 B (…)".
+    /// From `footprint -f bytes`, as server/Sources/Server/Host/Host.swift reads it: "name [495]: 64-bit    Footprint: 2770769320 B (…)".
     private static func footprints(_ text: String) -> [Int: Int] {
         text.matches(of: /\[(\d+)\]:.*Footprint: (\d+) B/).reduce(into: [:]) { out, match in
             if let pid = Int(match.1), let bytes = Int(match.2) { out[pid] = bytes }

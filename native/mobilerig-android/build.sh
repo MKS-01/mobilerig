@@ -7,8 +7,8 @@ cd "$(dirname "$0")"
 
 for sdk in "${ANDROID_HOME:-}" "$HOME/Library/Android/sdk" /opt/homebrew/share/android-commandlinetools; do
   [ -n "$sdk" ] || continue
-  platform="$(ls -d "$sdk"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
-  r8="$(ls "$sdk"/build-tools/*/lib/d8.jar 2>/dev/null | sort -V | tail -1)"
+  platform="$(ls -d "$sdk"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1 || true)"
+  r8="$(ls "$sdk"/build-tools/*/lib/d8.jar 2>/dev/null | sort -V | tail -1 || true)"
   [ -n "$platform" ] && [ -n "$r8" ] && break
 done
 [ -n "${platform:-}" ] && [ -n "${r8:-}" ] || { echo "no Android SDK with a platform and build-tools" >&2; exit 3; }

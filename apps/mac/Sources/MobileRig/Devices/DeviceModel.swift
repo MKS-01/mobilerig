@@ -137,7 +137,7 @@ final class DeviceModel {
         say(outcome.text, isError: !outcome.ok)
     }
 
-    /// The picture in the device's own pixels, saved where the browser viewer saves it.
+    /// The picture in the device's own pixels.
     func takeScreenshot() async {
         guard let picture = await engine?.screenshot() else { return }
         let stamp = Date.now.formatted(.verbatim(

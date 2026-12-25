@@ -23,6 +23,7 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 
 ## What the app installs on the rig
 
+- `scripts/uninstall-rig.sh`, run on the rig, takes all of this off again. It deletes devices and builds: the person runs it.
 - Once, as root, `apps/mac/Rig/system.sh`: the `_mobilerig` user, `/etc/sudoers.d/mobilerig` (the owner may run
   things as `_mobilerig`, nothing as root), no sleep on power, the cable's address, the launchd service,
   the command line tools and Homebrew.
@@ -51,56 +52,6 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 - **Reset…** in the app makes the two Macs forget each other. The tools, the devices and `_mobilerig` stay.
 
 Never script around a macOS privacy prompt (TCC); tell the user which switch to flip.
-
-## Moving a rig from mac-mobile-lab (renamed 2026-12-24)
-
-The new app knows nothing of the old install: different user, service, folders, keys and bundle ID. It is a
-fresh setup, not an update (`mobilerig-app-update` can't do it). Emulators and the data in them,
-simulators, the Android SDK and build records start over.
-
-1. **On the rig, with the old app still installed**, press **Reset…**. That takes every paired Mac's key off the
-   rig (Reset on another Mac removes only that one), so the old server has no one to let in. The new app's Reset
-   can't remove the old keys.
-2. On the rig, before the new setup: stop the old service for good, stop what it leaves running (its adb server
-   holds port 5037), and keep what can't be made again. A phone on the rig's USB trusts `_mml`'s adb key, and its
-   screen can't be used to accept a new one.
-   ```bash
-   sudo launchctl disable system/io.github.mks-01.mac-mobile-lab.mmld
-   sudo launchctl bootout system/io.github.mks-01.mac-mobile-lab.mmld
-   sudo pkill -u _mml
-   sudo sh -c 'umask 077; mkdir -p /var/root/adbkey-backup-mml && cp -p /var/mml/.android/adbkey* /var/root/adbkey-backup-mml/'
-   sudo cp -p /var/mml/.mml/audit.log /var/root/mml-audit.log
-   ```
-3. `make app`, install `MobileRig.app` on both Macs, and set the rig up and pair as new (`mobilerig-setup`).
-4. For the phone on the rig's USB, give `_mobilerig` the key and restart its adb and server:
-   ```bash
-   sudo sh -c 'mkdir -p /var/mobilerig/.android && cp -p /var/root/adbkey-backup-mml/adbkey* /var/mobilerig/.android/ && chown -R _mobilerig:_mobilerig /var/mobilerig/.android'
-   sudo pkill -u _mobilerig adb
-   sudo launchctl kickstart -k system/io.github.mks-01.mobilerig.mobilerigd
-   ```
-5. Once the devices open, the person removes the old things. On the rig: the `_mml` user and group,
-   `/var/mml`, `/etc/sudoers.d/mml`, the old service's plist in `/Library/LaunchDaemons`,
-   `/Library/Application Support/mac-mobile-lab`, `/opt/homebrew/share/mml` and the old app. On each Mac:
-   `~/.mml` and its `Include` line in `~/.ssh/config`, the old app and its folder in Application Support.
-   Never remove the adb key backups in `/var/root`.
-
-An agent added to the old app is removed (`claude mcp remove mac-mobile-lab`) and added again as `mobilerig`.
-
-## Leftovers from localSim (rig-alpha, 2026-12-20)
-
-The project was localSim: user `_lsim`, home `/var/lsim`. Before removing anything of it, all of
-these must hold:
-
-- The phone on USB still opens after a restart of the rig. Its screen can't be used to accept a new
-  adb key, so back up the key first: `sudo sh -c 'umask 077; mkdir -p /var/root/adbkey-backup &&
-  cp -p /var/lsim/.android/adbkey* /var/root/adbkey-backup/'`.
-- Each AVD has booted cold once: its snapshots and `hardware-qemu.ini` can still point at `/var/lsim`.
-- A simulator opens.
-- `ssh rig-alpha true` works with any `~/.lsim` `Include` line commented out of `~/.ssh/config`.
-- The old audit log is kept: `sudo cp -p /var/lsim/.lsim/audit.log /var/root/lsim-audit.log`.
-
-Then the user removes `_lsim`, `/var/lsim`, `/etc/sudoers.d/lsim` and `/Users/Shared/localsim` on the
-rig, and `~/.lsim` on each Mac. Never remove `/var/root/adbkey-backup`.
 
 ## Builds
 

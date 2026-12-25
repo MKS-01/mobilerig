@@ -130,7 +130,7 @@ public struct RigNewDevice: Encodable, Sendable, Equatable {
     public let model, system, name: String
     public init(model: String, system: String, name: String) { (self.model, self.system, self.name) = (model, system, name) }
 
-    /// The rig's rule for a name (server/Sources/Server/Catalog.swift).
+    /// The rig's rule for a name (server/Sources/Server/Devices/Catalog.swift).
     public static func isName(_ text: String) -> Bool {
         text.utf16.count <= 40 && text.last != " "
             && text.wholeMatch(of: /[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()'’\-]*/.matchingSemantics(.unicodeScalar)) != nil
@@ -149,11 +149,9 @@ public struct RigBelongings: Decodable, Sendable, Equatable {
     public let openOn: [String]
 }
 
-/// `GET /v1/activity`: how many devices the rig's memory holds, and what each takes now.
+/// `GET /v1/activity`: the rig's memory, and what its devices take of it.
 public struct RigActivity: Decodable, Sendable, Equatable {
     public struct Capacity: Decodable, Sendable, Equatable {
-        public let running: Int
-        public let max: Int
         /// What the running devices take together.
         public let devicesBytes: Int
     }
@@ -204,7 +202,7 @@ public struct RigStatus: Decodable, Sendable, Equatable {
         public let avd: String
         let configuredBytes, expectedBytes: Int?
 
-        /// The same sum as the rig's own (server/Sources/Server/Host.swift): an emulator takes more than its RAM.
+        /// The same sum as the rig's own (server/Sources/Server/Host/Host.swift): an emulator takes more than its RAM.
         public var expected: Int? { expectedBytes ?? configuredBytes.map { $0 + 1_395_864_371 } }
     }
 

@@ -83,6 +83,9 @@ final class SetupTests {
         let guardLine = "if ps -axww -o command= | grep -xF \"/bin/bash $SUPPORT/tools.sh\" >/dev/null; then exit 0; fi"
         let stop = try #require(script.range(of: guardLine)), write = try #require(script.range(of: "cat >\"$SUPPORT/tools.sh\""))
         #expect(stop.upperBound < write.lowerBound)
+        // Uninstalling takes off the same folder and service.
+        let uninstall = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../../../scripts/uninstall-rig.sh").standardizedFileURL, encoding: .utf8)
+        #expect(uninstall.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && uninstall.contains("SERVICE=\(RigSetup.service)\n"))
 
         // The folder has a space in its name, and a file that can't be copied stops the rest.
         let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
@@ -127,13 +130,6 @@ final class SetupTests {
         await #expect(processExitsWith: .failure) {
             _ = RigTrust.identityScript("/nowhere", name: "rig-alpha", addresses: ["10.0.0.1; rm -rf ~"])
         }
-    }
-
-    @Test func `a rig that serves the local network is noticed before setup replaces its server`() {
-        let byHand = "/opt/homebrew/bin/bun apps/daemon/src/index.ts --bind 10.0.0.1"
-        #expect(!RigSetup.servesNetwork(certificate: "IP:10.0.0.1", commands: byHand))
-        #expect(RigSetup.servesNetwork(certificate: "IP:10.0.0.1,IP:192.0.2.7", commands: ""))
-        #expect(RigSetup.servesNetwork(certificate: "", commands: byHand + " --lan"))
     }
 
     @Test func `sending a project keeps signing keys here, and removes only what an earlier send put there`() async throws {

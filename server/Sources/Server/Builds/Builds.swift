@@ -468,7 +468,7 @@ public final class BuildQueue: @unchecked Sendable {
         lock.withLock {
             let done = builds.values.filter { $0.project == project && $0.isDone }
             if done.isEmpty { return (false, "No finished builds of \(project).") }
-            // A store from before this file has no number yet: keep it before the builds go.
+            // Written before the builds go, so that a number is never given twice.
             last = max(last, builds.keys.max() ?? 0)
             try? Data(String(last).utf8).write(to: URL(filePath: "\(o.store)/last"))
             for b in done { remove(b.id) }

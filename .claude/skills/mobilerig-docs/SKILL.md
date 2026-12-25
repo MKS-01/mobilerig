@@ -20,13 +20,13 @@ for this repo; use that one's sweep only where this is silent.
 | `mobilerigd`'s flags | `server/Sources/mobilerigd/main.swift` | README |
 | Build and verify commands, traps, invariants, the file map | `CLAUDE.md` | README |
 | A wire message, route, field, size limit or version rule | `docs/PROTOCOL.md`, in the same commit as the code | README |
-| Why, what was rejected, what supersedes what | `docs/PLAN.md` (by subject, what is next on top) | README, CLAUDE.md |
+| Why, what was rejected, what supersedes what | What stands: `CLAUDE.md`. History, turned down, next: `.mobilerig/PLAN.md` (not in git) | README, `docs/` |
 | Reaching the rig, setup steps, macOS traps | `.claude/skills/rig-ops/SKILL.md` | README |
 | First-time setup as an AI assistant runs it | `.claude/skills/mobilerig-setup/SKILL.md` | README, beyond pointing to it |
-| How the Mac app looks | `.claude/skills/mobilerig-design-system/SKILL.md`; the reasons in `docs/PLAN.md` | README, CLAUDE.md beyond one line |
+| How the Mac app looks | `.claude/skills/mobilerig-design-system/SKILL.md`; the reasons in `.mobilerig/PLAN.md` | README, CLAUDE.md beyond one line |
 | How to verify a change | `.claude/skills/mobilerig-verify/SKILL.md` | README |
 
-A claim about the future (a roadmap, "next", "planned") goes in `docs/PLAN.md` only. The
+A claim about the future (a roadmap, "next", "planned") goes in `.mobilerig/PLAN.md` only. The
 README and the guide say what works now, and mark anything built but not yet tried on real hardware with
 the word **Early** and what is unchecked. Drop the word only
 once the user says they checked it on hardware.
@@ -53,7 +53,7 @@ redraw the board and the picture together.
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number
-is measured and in `docs/PLAN.md`, and a feature that isn't built (iOS builds, for now) isn't promised.
+is measured and in `.mobilerig/PLAN.md`, and a feature that isn't built (iOS builds, for now) isn't promised.
 
 ## When something changes
 
@@ -63,10 +63,10 @@ Find the change, then update only the homes it touches:
    (a command, flag, default, number, screen, message, limit, name).
 2. Re-derive, don't recall. The app's wording: its views in `apps/mac/Sources`.
    Daemon flags: `server/Sources/mobilerigd/main.swift`. Defaults and limits: the constant in code
-   (for example `defaultMaxMacs`). Wire: `server/Sources/Server/Wire.swift`,
+   (for example `defaultMaxMacs`). Wire: `server/Sources/Server/Daemon/Wire.swift`,
    and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for pairing.
 3. Edit each home. If the wire changed, `docs/PROTOCOL.md` is part of the same commit.
-4. If a decision was made or reversed, change its line in `docs/PLAN.md`, with the date and whose call it was. Replace what it
+4. If a decision was made or reversed, change its line in `.mobilerig/PLAN.md` (and in `CLAUDE.md`'s Decisions, if it changes how code is written), with the date and whose call it was. Replace what it
    supersedes and move what lost to **Turned down**. How a thing was built goes in the commit, not the plan. Once checked on the rig, take its item off
    **Next** and its list out of the acceptance section.
 5. If the architecture picture changed, update `docs/media/how-it-works.svg` and its alt text.
@@ -86,7 +86,7 @@ Find the change, then update only the homes it touches:
   measured. A skipped check is reported as skipped.
 - Commands must be runnable as written.
 - No Mermaid for diagrams people look at: inline SVG or HTML in the project's tokens.
-- Comments in docs say why, and detail belongs in the commit or `docs/PLAN.md`.
+- Comments in docs say why, and detail belongs in the commit.
 
 ## Before committing
 

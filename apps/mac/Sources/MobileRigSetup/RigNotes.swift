@@ -74,17 +74,4 @@ extension RigSetup {
         let runtimes = (try? await Shell.script("\(set) /usr/bin/xcrun simctl list runtimes").out) ?? ""
         return runtimes.split(separator: "\n").contains { $0.hasPrefix("iOS ") } ? .ready : .noSimulator
     }
-
-    /// A server started by hand may listen on the local network too. The one launchd runs does not.
-    static func servesNetwork(certificate names: String, commands: String) -> Bool {
-        let beyond = names.split(separator: ",").contains { $0.hasPrefix("IP:") && $0.dropFirst(3) != Bridge.rigAddress }
-        return beyond || commands.split(separator: "\n").contains { $0.contains("apps/daemon/src/index.ts") && $0.contains(" --lan") }
-    }
-
-    public static func servesNetworkNow() async -> Bool {
-        let commands = (try? await Shell.run("/bin/ps", ["-axww", "-o", "command="]).out) ?? ""
-        // Only where the build user is there already: a refused sudo goes into the system's log.
-        let names = (try? await Shell.script("id -u _mobilerig >/dev/null && \(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/identity.san").out) ?? ""
-        return servesNetwork(certificate: names.trimmingCharacters(in: .whitespacesAndNewlines), commands: commands)
-    }
 }

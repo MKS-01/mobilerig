@@ -1,7 +1,7 @@
 import Foundation
 
 /// MobileRig's video framing (docs/PROTOCOL.md), as the program on an Android phone and `mobilerig-iphone` send
-/// it. The rig reads the same one (server/Sources/Server/H264.swift).
+/// it. The rig reads the same one (server/Sources/Server/Video/H264.swift).
 struct PhoneVideo {
     enum Item: Equatable {
         /// The first picture's size, and after each turn of the phone.

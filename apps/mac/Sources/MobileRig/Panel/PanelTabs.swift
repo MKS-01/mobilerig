@@ -184,7 +184,6 @@ struct MacRow: View {
 struct MemoryBar: View {
     let memory: RigActivity.Memory
     let devices: Int
-    var capacity: RigActivity.Capacity?
     /// The bar alone, at the foot of the devices.
     var isShort = false
     @Environment(\.colorScheme) private var scheme
@@ -196,7 +195,7 @@ struct MemoryBar: View {
             HStack {
                 Text("Memory").fontWeight(.semibold)
                 Spacer()
-                Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB\(room)").foregroundStyle(.secondary)
+                Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB").foregroundStyle(.secondary)
             }
             PartsBar(parts: [
                 .init(id: "Devices", amount: Double(ours), fill: devicesFill),
@@ -216,14 +215,8 @@ struct MemoryBar: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices, \(word) pressure\(room)")
+        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices, \(word) pressure")
         .animation(.easeOut(duration: 0.2), value: memory.pressure)
-    }
-
-    /// How many more devices fit.
-    private var room: String {
-        guard let capacity else { return "" }
-        return capacity.running >= capacity.max ? " · full" : " · room for \(capacity.max - capacity.running)"
     }
 
     /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.

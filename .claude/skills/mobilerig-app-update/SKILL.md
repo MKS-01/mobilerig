@@ -24,7 +24,6 @@ One build serves both: the app on each Mac, and the rig's server inside it (`mob
 
 ## What it does not do
 
-- **A first install over `mac-mobile-lab`** (renamed 2026-12-24) is a fresh setup: follow `rig-ops`.
 - **A changed `apps/mac/Rig/system.sh`** runs as root, once. Only the person can approve that: they
   press **Check again** in the rig's panel and type the password.
 - It does not push, tag or release.

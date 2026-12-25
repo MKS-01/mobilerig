@@ -1,7 +1,7 @@
 # MobileRig wire protocol
 
 The contract between a Mac (the MobileRig app) and `mobilerigd` (the rig). Source of truth:
-`server/Sources/Server/Wire.swift`, and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for
+`server/Sources/Server/Daemon/Wire.swift`, and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for
 [pairing](#pairing). Within a protocol version every change is additive-only.
 
 **Version 1.**
@@ -133,12 +133,7 @@ Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, w
   `select` is sent only by the viewer.
 - A change that cannot be additive makes version 2, and `hello.protocol` says which. The app
   checks it, and asks for both Macs to be updated.
-- Two exceptions, both before any release, when the project was renamed. On 2026-12-20 (from `lsim` to
-  `mml`): `hello.daemon`, the `x-mml-from` header, the Bonjour services (since removed) and the pairing
-  labels. On 2026-12-24 (from `mml` to `mobilerig`): `hello.daemon`, the `x-mobilerig-from` and
-  `x-mobilerig-computer` headers and the pairing labels. Nothing bridges old and new, so update both
-  Macs together and pair them again.
-- `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Wire.swift`, or as the pairing
+- `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Daemon/Wire.swift`, or as the pairing
   messages in `apps/mac/Sources/MobileRigSetup/PairMessages.swift`.
 
 ## Limits
@@ -291,7 +286,7 @@ on screen and every 15 s otherwise. `rig`, then:
 - `paused` (optional): `true` while the rig is [paused](#pause), absent otherwise.
 - `capacity`: `running`, `comfortable`, `max` devices (emulators and simulators), and the numbers behind them
   (`footprintBytes`, `baselineBytes`, `reserveBytes`, `devicesBytes`, `totalBytes`). The sum
-  is in `docs/PLAN.md`.
+  is in `server/Sources/Server/Host/Host.swift`.
 - `workloads` (at most 32): `id`, `name`, `kind` (`emulator`, `simulator`, `usb`, `build`, `system`),
   `state`, `memBytes`, `cpuPct` (of one core), `gpuPct`, `stream` (`fps`, `mbps`, only
   for the device on the stream), `upS`. Only MobileRig's own workloads are named; everything
