@@ -468,6 +468,17 @@ final class RigModel {
         return reply.ok ? nil : reply.text
     }
 
+    /// Nil when it is gone from the rig, else why not. The folder on this Mac is not touched.
+    func removeProject(_ project: String) async -> String? {
+        guard sending != project else { return "\(project) is still being sent." }
+        guard let reply = try? await paired().removeProject(project) else { return noAnswer }
+        guard reply.ok else { return reply.text }
+        (folders[project], leftOut[project], buildNotes[project]) = (nil, nil, nil)
+        UserDefaults.standard.set(folders, forKey: "projectFolders")
+        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        return nil
+    }
+
     /// Nil when it is queued, else why not. A project added here sends its latest changes first.
     func build(_ project: String, for platform: RigDevice.Platform) async -> String? {
         if let folder = folders[project] {

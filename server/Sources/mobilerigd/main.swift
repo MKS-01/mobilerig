@@ -232,6 +232,12 @@ if isLocal {
     }
 }
 
+// On a rig stdout and stderr are launchd's log file; run by hand or by the app, neither is a file.
+private let logCap = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mobilerig.log"))
+logCap.schedule(deadline: .now(), repeating: 60)
+logCap.setEventHandler { for fd in [STDOUT_FILENO, STDERR_FILENO] { trimLog(fd) } }
+logCap.resume()
+
 // Callsign and counts only: no usernames, hostnames or paths in logs.
 print("mobilerigd \(rig): \(daemon.ports.count) listener(s), port \(daemon.ports.first ?? port), \(peerFiles.count) pinned peer(s)")
 fflush(stdout)

@@ -10,6 +10,7 @@ struct ProjectPage: View {
     @State private var chosen: Int?
     @State private var lines: [String] = []
     @State private var isAskingToClear = false
+    @State private var isAskingToRemove = false
     @Environment(Panel.self) private var panel
     @Environment(\.openWindow) private var openWindow
 
@@ -62,10 +63,17 @@ struct ProjectPage: View {
             }
             askAI
             Spacer(minLength: 0)
-            Button("Clear…") { isAskingToClear = true }
-                .fixedSize()
-                .disabled(isAway || !builds.contains { !$0.isGoing })
-                .help("Delete the finished builds from \(rig.title)")
+            Menu {
+                Button("Clear Builds…", systemImage: "xmark.bin") { (isAskingToClear, isAskingToRemove) = (true, false) }
+                    .disabled(!builds.contains { !$0.isGoing })
+                Button("Remove Project…", systemImage: "trash", role: .destructive) { (isAskingToClear, isAskingToRemove) = (false, true) }
+                    .disabled(builds.contains(where: \.isGoing) || rig.sending == project || rig.isPaused)
+            } label: {
+                RowSymbol(symbol: "ellipsis")
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .disabled(isAway)
+            .help("More").accessibilityLabel("More for \(project)")
         }
         .task { await rig.watchBuilds() }
         .task(id: shown?.id) {
@@ -100,6 +108,21 @@ struct ProjectPage: View {
                     Task { rig.buildProblem = await rig.clearBuilds(of: project) }
                 }
                 Button("Cancel", role: .cancel) { isAskingToClear = false }
+            }
+        }
+        if isAskingToRemove {
+            PanelCard(
+                text: "Remove \(project) from \(rig.title)?\nIts source there, what was installed beside it and its builds are deleted. This can’t be undone. The folder on your Mac stays.",
+                symbol: "trash"
+            ) {
+                Button("Remove", role: .destructive) {
+                    isAskingToRemove = false
+                    Task {
+                        rig.buildProblem = await rig.removeProject(project)
+                        if rig.buildProblem == nil, panel.page == .project(project) { (panel.page, panel.tab) = (.home, .builds) }
+                    }
+                }
+                Button("Cancel", role: .cancel) { isAskingToRemove = false }
             }
         }
         if let note = rig.buildNotes[project] { Text(note).foregroundStyle(.secondary) }

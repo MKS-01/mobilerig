@@ -160,6 +160,11 @@ public struct RigLink: Sendable {
         try await post("/v1/builds/clear", body: JSONEncoder().encode(["project": project]))
     }
 
+    /// Deletes a project from the rig: its source there and its builds.
+    public func removeProject(_ project: String) async throws -> ActionReply {
+        try await post("/v1/projects/remove", body: JSONEncoder().encode(["project": project]), timeout: 300)
+    }
+
     /// Installs a passed build on one of the rig's devices and opens it.
     public func install(build id: Int, on avd: String) async throws -> ActionReply {
         try await post("/v1/builds/\(id)/install/\(avd)", timeout: 240)

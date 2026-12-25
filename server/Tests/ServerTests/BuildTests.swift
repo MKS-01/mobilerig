@@ -85,6 +85,36 @@ struct BuildTests {
         #expect(eventually { kill(pid, 0) != 0 })
     }
 
+    @Test func `a removed project takes its source and builds, but not while it is being built`() throws {
+        let home = temporaryFolder()
+        let audit = AuditLog(path: "\(home)/audit.log")
+        let builds = queue(home, "[project]\nname = \"NAME\"\n[android]\ndebug = \"sleep 1; printf PK > app.apk\"\nartifact = \"*.apk\"\n", audit: audit)
+        write("app.apk", to: "\(home)/projects/alpha.files")
+        write("keep", to: "\(home)/outside/keep")
+        try FileManager.default.createSymbolicLink(atPath: "\(home)/projects/alpha/link", withDestinationPath: "\(home)/outside")
+        _ = builds.start("alpha")
+        #expect(!builds.removeProject("alpha").ok)
+        #expect(eventually(20) { status(builds, 1) == .passed })
+        #expect(!builds.removeProject("..").ok && !builds.removeProject("charlie").ok)
+        #expect(builds.removeProject("alpha").ok)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: "\(home)/projects") == ["bravo"])
+        #expect(builds.list().builds.isEmpty && FileManager.default.fileExists(atPath: "\(home)/outside/keep"))
+        #expect(audit.recent(9).contains { $0.action == "project.remove" && $0.target == "alpha" })
+        #expect(builds.start("bravo").id == 2)
+    }
+
+    @Test func `a log past its size keeps its last lines and is written on at the end`() throws {
+        let path = "\(temporaryFolder())/mobilerigd.log"
+        write((1...100).map { "line \($0)\n" }.joined(), to: path)
+        // Opened without O_APPEND, as the worst case.
+        let fd = open(path, O_WRONLY)
+        defer { close(fd) }
+        lseek(fd, 0, SEEK_END)
+        trimLog(fd, over: 100, keeping: 20)
+        _ = "next\n".withCString { Darwin.write(fd, $0, 5) }
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "line 99\nline 100\nnext\n")
+    }
+
     @Test func `only a half-installed SDK package is cleared`() throws {
         let sdk = temporaryFolder()
         write("note", to: "\(sdk)/ndk/29/.installer/.installData")

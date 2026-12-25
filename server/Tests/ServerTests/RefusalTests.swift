@@ -140,13 +140,18 @@ struct RefusalTests {
     }
 
     @Test func `a build request names a project and nothing else, and is small`() throws {
+        var paused = false
         let rig = try TestRig { options, home in
+            options.paused = { paused }
             options.builds = BuildQueue(BuildOptions(projects: "\(home)/projects", store: "\(home)/builds", home: home, env: [:], rig: "rig-alpha"))
         }
         #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"../etc"}"#.utf8))?.status == 400)
         #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"alpha","platform":"web"}"#.utf8))?.status == 400)
         #expect(send("POST", "/v1/builds", port: rig.port, body: Data(count: 70_000))?.status == 413)
         #expect(send("POST", "/v1/builds", port: rig.port)?.status == 411)
+        #expect(send("POST", "/v1/projects/remove", port: rig.port, body: Data(#"{"project":"../etc"}"#.utf8))?.status == 400)
+        paused = true
+        #expect(send("POST", "/v1/projects/remove", port: rig.port, body: Data(#"{"project":"alpha"}"#.utf8))?.body.contains("is paused") == true)
         #expect(send("GET", "/v1/shell", port: rig.port)?.status == 404)
     }
 

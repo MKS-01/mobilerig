@@ -115,7 +115,7 @@ handshake fails.
 
 The rig's own app can pause it. While paused `mobilerigd` cancels builds, shuts down emulators and
 simulators and closes every device's session, saying why in a `notice`. `boot`, both installs and
-`POST /v1/builds` answer `409` and are audited, and `select` is refused in words. `stop`, reading and
+`POST /v1/builds` and `/v1/projects/remove` answer `409` and are audited, and `select` is refused in words. `stop`, reading and
 the lists still work. No route sets or clears it.
 
 Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, which holds no key to ask it:
@@ -257,6 +257,7 @@ a command or a path. Debug builds: an Android APK, or an iOS app for simulators.
 | `POST /v1/builds` `{ "project": "<name>", "platform"? }` | Queues a build of the copy the rig has, for `android` or `ios`; without `platform`, Android if the project has it. `{ ok, text, id }`. A project already waiting for that platform keeps its place | `build.start`, then `build.end` |
 | `GET /v1/builds/:id/log?from=<n>` | `{ build, from, next, lines }`: at most 500 lines of 1000 characters, from line `n` | no |
 | `POST /v1/builds/clear` `{ "project": "<name>" }` | Deletes that project's finished builds, with their output and apps; waiting and running ones stay. `{ ok, text }`, `409` when there is none. Build numbers are not reused | `build.clear` |
+| `POST /v1/projects/remove` `{ "project": "<name>" }` | Deletes the project from the rig: its source, what was installed beside it and its builds. `{ ok, text }`, `409` for an unknown project, one that is being built or files that would not go, and while paused. The body follows the same rules as `POST /v1/builds`. Sending the folder again brings it back | `project.remove` |
 | `POST /v1/builds/:id/cancel` | Cancels a waiting build, or stops the running one's process group (Gradle's daemon is not in it: it cancels its build, then exits after 10 idle minutes) | `build.cancel` |
 | `POST /v1/builds/:id/install/:avd` | Installs a passed build on a running device of its platform and opens it. `409` for a device of the other platform | `build.install` |
 | `GET /v1/builds/:id/artifact` | A passed build's APK, for a phone the Mac reaches itself. `404` for any other build, an iOS one included | `build.download` |

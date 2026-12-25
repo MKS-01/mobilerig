@@ -12,6 +12,8 @@ private let page = 500
 private let drainSeconds = 1.0
 /// How long the group gets to end by itself before it is killed.
 private let graceSeconds = 3.0
+/// What a project's folder is renamed to on its way out. No project's name starts with a dot.
+private let removing = ".removing-"
 
 /// Asked to stop: by a person, or by mobilerigd leaving, when there is no time for a polite stop.
 public final class Cancel: @unchecked Sendable {
@@ -220,6 +222,10 @@ public final class BuildQueue: @unchecked Sendable {
             }
             builds[b.id] = b
         }
+        // A removal that mobilerigd did not live to finish.
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: o.projects)) ?? [] where name.hasPrefix(removing) {
+            try? FileManager.default.removeItem(atPath: "\(o.projects)/\(name)")
+        }
         // A cleared build's number is not given out again: the audit log still names it.
         last = Int((try? String(contentsOfFile: "\(o.store)/last", encoding: .utf8)) ?? "") ?? 0
     }
@@ -418,11 +424,11 @@ public final class BuildQueue: @unchecked Sendable {
 
     /// With no platform, Android when the project has it.
     public func start(_ project: String, for asked: Device.Platform? = nil, by: String? = nil) -> BuildReply {
-        guard projects.contains(project) else {
-            return BuildReply(ok: false, text: "No project \(project) on this rig: add its folder in the app, then build again.")
-        }
         let platform = asked ?? platforms(of: project)?.first ?? .android
         return lock.withLock {
+            guard projects.contains(project) else {
+                return BuildReply(ok: false, text: "No project \(project) on this rig: add its folder in the app, then build again.")
+            }
             let waiting = newest.filter { $0.status == .queued }
             if let same = waiting.first(where: { $0.project == project && ($0.platform ?? .android) == platform }) {
                 return BuildReply(ok: true, text: "Already queued as #\(same.id).", id: same.id)
@@ -468,14 +474,43 @@ public final class BuildQueue: @unchecked Sendable {
         lock.withLock {
             let done = builds.values.filter { $0.project == project && $0.isDone }
             if done.isEmpty { return (false, "No finished builds of \(project).") }
-            // Written before the builds go, so that a number is never given twice.
-            last = max(last, builds.keys.max() ?? 0)
-            try? Data(String(last).utf8).write(to: URL(filePath: "\(o.store)/last"))
-            for b in done { remove(b.id) }
+            forget(done)
             let count = "\(done.count) build\(done.count == 1 ? "" : "s")"
             o.audit?.record("build.clear", "\(project) (\(count))", ok: true, by: by)
             return (true, "Cleared \(count) of \(project).")
         }
+    }
+
+    /// With the lock held.
+    private func forget(_ done: [Build]) {
+        // Written before the builds go, so that a number is never given twice.
+        last = max(last, builds.keys.max() ?? 0)
+        try? Data(String(last).utf8).write(to: URL(filePath: "\(o.store)/last"))
+        for b in done { remove(b.id) }
+    }
+
+    /// Deletes a project from the rig: its source, what was installed beside it, and its builds.
+    public func removeProject(_ project: String, by: String? = nil) -> (ok: Bool, text: String) {
+        let folder = "\(o.projects)/\(project)", gone = "\(o.projects)/\(removing)\(UUID().uuidString)"
+        let refused: String? = lock.withLock {
+            guard Name.isProject(project), (try? FileManager.default.attributesOfItem(atPath: folder)) != nil else {
+                return "No project \(project) on this rig."
+            }
+            guard !builds.values.contains(where: { $0.project == project && !$0.isDone }) else {
+                return "\(project) is being built. Wait for it, or stop it."
+            }
+            // Renamed here and deleted below: a large project takes a while, and the lock is not held for that.
+            guard rename(folder, gone) == 0 else { return "\(project) could not be removed." }
+            // The list of what was sent goes with it.
+            unlink("\(folder).files")
+            forget(builds.values.filter { $0.project == project })
+            return nil
+        }
+        if let refused { return (false, refused) }
+        // A link in the project's place goes, never what it points to.
+        let deleted = (try? FileManager.default.removeItem(atPath: gone)) != nil
+        o.audit?.record("project.remove", project, ok: deleted, by: by)
+        return deleted ? (true, "Removed \(project).") : (false, "Not all of \(project)’s files could be deleted.")
     }
 
     public func log(_ id: Int, from: Int) -> BuildLog? {

@@ -134,7 +134,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   - Every message is schema-validated with size limits; unknown types are rejected.
   - Signing keys live only in `_mobilerig`'s keychain, are redacted from logs, and are never
     synced or committed.
-  - Every privileged action (build, install, making or deleting a device, pair, unpair, secrets) is written to the
+  - Every privileged action (build, install, making or deleting a device, removing a project, pair, unpair, secrets) is written to the
     rig's audit log. A Wi-Fi phone or a real iPhone never touches
     the rig, so pairing one and installing on it are not.
   - Memory is the device limit, enforced in `mobilerigd` (warn past comfortable, refuse at the
