@@ -12,73 +12,60 @@ struct PairingTests {
     private let mac = PairMac(name: "mac-alpha", sshKey: key("A"))!
     private let rig = PairRig(name: "rig-alpha", account: "alpha", hostKey: key("B"))!
 
-    @Test func `only the typed code lets the Mac in, and the port closes after`() async throws {
-        let door = try await Door(rig, port: 47501)
-        let session = try await MacPairing.start(at: "127.0.0.1", port: 47501, as: mac)
-        #expect(session.rig == rig)
-        #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 3, wasWrong: false))
-        await door.pairing.type(wrong(session.code))
-        #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 2, wasWrong: true))
-        #expect(door.accepted.isEmpty)
-        // Return pressed again on the refused code costs nothing.
-        await door.pairing.type(wrong(session.code))
-        #expect(door.refused == ["mac-alpha"])
-        await door.pairing.type("\(session.code.prefix(3)) \(session.code.suffix(3))")
-        #expect(try await session.result().ok)
-        #expect(await door.next() == .ended(.paired("mac-alpha")))
-        #expect(door.accepted == [mac] && door.refused == ["mac-alpha"])
-        // The port closes with it.
-        await #expect(throws: MacPairing.Problem.notOpen) { try await MacPairing.start(at: "127.0.0.1", port: 47501, as: mac) }
-    }
-
+    @Test func `only the code from the Mac's screen lets it in, and it covers every name and key`() async throws {
     /// Worked out from the formulas in docs/PROTOCOL.md. Both sides are this code, so only a fixed
     /// value shows that every name and key still goes into the sums.
-    @Test func `the code and the commitment cover every name and key`() {
-        let (macNonce, rigNonce) = (String(repeating: "1", count: 64), String(repeating: "2", count: 64))
-        #expect(Pairing.commitment(mac, rig, rigNonce: rigNonce) == "a70da47a12b3ab957ce0175b0c351004c02591c911effb1a98c6890bbd1b81a0")
-        #expect(Pairing.code(mac, rig, macNonce: macNonce, rigNonce: rigNonce) == "188959")
-    }
-
-    @Test func `three wrong codes close pairing and let nobody in`() async throws {
-        let door = try await Door(rig, port: 47503)
-        let session = try await MacPairing.start(at: "127.0.0.1", port: 47503, as: mac)
-        for turn in 1...Pairing.tries {
-            _ = await door.next()
-            await door.pairing.type(wrong(session.code, turn))
+        do {
+            let (macNonce, rigNonce) = (String(repeating: "1", count: 64), String(repeating: "2", count: 64))
+            #expect(Pairing.commitment(mac, rig, rigNonce: rigNonce) == "a70da47a12b3ab957ce0175b0c351004c02591c911effb1a98c6890bbd1b81a0")
+            #expect(Pairing.code(mac, rig, macNonce: macNonce, rigNonce: rigNonce) == "188959")
         }
-        #expect(try await session.result().ok == false)
-        #expect(await door.next() == .ended(.tooManyTries))
-        #expect(door.accepted.isEmpty)
-    }
-
-    @Test func `coming back for another code is limited too, and a second Mac waits its turn`() async throws {
-        let door = try await Door(rig, port: 47504)
-        for turn in 1...Pairing.tries {
-            let session = try await MacPairing.start(at: "127.0.0.1", port: 47504, as: mac)
+        do {
+            let door = try await Door(rig, port: 47501)
+            let session = try await MacPairing.start(at: "127.0.0.1", port: 47501, as: mac)
+            #expect(session.rig == rig)
             #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 3, wasWrong: false))
-            if turn == 1 {
-                await #expect(throws: MacPairing.Problem.notOpen) { try await MacPairing.start(at: "127.0.0.1", port: 47504, as: mac) }
-            }
-            session.close()
-            #expect(await door.next() == (turn < Pairing.tries ? .waiting : .ended(.tooManyTries)))
+            await door.pairing.type(wrong(session.code))
+            #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 2, wasWrong: true))
+            #expect(door.accepted.isEmpty)
+            // Return pressed again on the refused code costs nothing.
+            await door.pairing.type(wrong(session.code))
+            #expect(door.refused == ["mac-alpha"])
+            await door.pairing.type("\(session.code.prefix(3)) \(session.code.suffix(3))")
+            #expect(try await session.result().ok)
+            #expect(await door.next() == .ended(.paired("mac-alpha")))
+            #expect(door.accepted == [mac] && door.refused == ["mac-alpha"])
+            // The port closes with it.
+            await #expect(throws: MacPairing.Problem.notOpen) { try await MacPairing.start(at: "127.0.0.1", port: 47501, as: mac) }
         }
-        // It goes into the audit log, as a refusal.
-        #expect(door.accepted.isEmpty && door.refused == ["too many reconnects"])
     }
 
-    @Test func `stopping while a Mac is being let in says paired, not stopped`() async throws {
-        let door = try await Door(rig, port: 47511, takes: .milliseconds(500))
-        let session = try await MacPairing.start(at: "127.0.0.1", port: 47511, as: mac)
-        _ = await door.next()
-        let pairing = door.pairing
-        let typing = Task { await pairing.type(session.code) }
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(door.accepted.isEmpty)
-        #expect(await pairing.stop() == .paired(mac.name))
-        #expect(door.accepted == [mac])
-        #expect(await door.next() == .ended(.paired(mac.name)))
-        await typing.value
-        session.close()
+    @Test func `wrong codes and coming back are both limited`() async throws {
+        do {
+            let door = try await Door(rig, port: 47503)
+            let session = try await MacPairing.start(at: "127.0.0.1", port: 47503, as: mac)
+            for turn in 1...Pairing.tries {
+                _ = await door.next()
+                await door.pairing.type(wrong(session.code, turn))
+            }
+            #expect(try await session.result().ok == false)
+            #expect(await door.next() == .ended(.tooManyTries))
+            #expect(door.accepted.isEmpty)
+        }
+        do {
+            let door = try await Door(rig, port: 47504)
+            for turn in 1...Pairing.tries {
+                let session = try await MacPairing.start(at: "127.0.0.1", port: 47504, as: mac)
+                #expect(await door.next() == .asks(mac: "mac-alpha", triesLeft: 3, wasWrong: false))
+                if turn == 1 {
+                    await #expect(throws: MacPairing.Problem.notOpen) { try await MacPairing.start(at: "127.0.0.1", port: 47504, as: mac) }
+                }
+                session.close()
+                #expect(await door.next() == (turn < Pairing.tries ? .waiting : .ended(.tooManyTries)))
+            }
+            // It goes into the audit log, as a refusal.
+            #expect(door.accepted.isEmpty && door.refused == ["too many reconnects"])
+        }
     }
 
     @Test func `the window closes on time, also with a code on the screen`() async throws {

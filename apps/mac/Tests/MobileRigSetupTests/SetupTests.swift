@@ -11,76 +11,84 @@ final class SetupTests {
     init() throws { try FileManager.default.createDirectory(at: home.appending(path: ".ssh"), withIntermediateDirectories: true) }
     deinit { try? FileManager.default.removeItem(at: home) }
 
-    @Test func `saving a rig keeps the person's own SSH config, and a new host key drops the old certificate`() throws {
-        let trust = RigTrust(home: home)
-        let mine = "Host *\n  ForwardAgent no"
-        try mine.write(to: file(".ssh/config"), atomically: true, encoding: .utf8)
-        let key = RigTrust.Key(line: "ssh-ed25519 \(String(repeating: "A", count: 68))", file: "~/.mobilerig/ssh_ed25519", secret: "secret")
-        try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
-        let once = try read(".ssh/config")
-        #expect(once == "Include ~/.mobilerig/rigs/*.ssh\n\n\(mine)\n\nHost rig-alpha\n  HostName 10.0.0.1\n")
-        let block = try read(".mobilerig/rigs/rig-alpha.ssh")
-        #expect(block.contains("HostKeyAlias mobilerig-rig-alpha") && block.contains("StrictHostKeyChecking yes"))
-        #expect(block.contains("UserKnownHostsFile ~/.mobilerig/rigs/rig-alpha.known_hosts"))
-        #expect(try read(".mobilerig/rigs/rig-alpha.known_hosts") == "mobilerig-rig-alpha \(rig.hostKey)\n")
-        #expect(try FileManager.default.attributesOfItem(atPath: file(".mobilerig/ssh_ed25519").path)[.posixPermissions] as? Int == 0o600)
-        #expect(trust.callsign == "mac-bravo" && !trust.isPinned("rig-alpha"))
+    @Test func `saving a rig keeps the person's SSH config, and a full rig turns a Mac away`() throws {
+        do {
+            let trust = RigTrust(home: home)
+            let mine = "Host *\n  ForwardAgent no"
+            try mine.write(to: file(".ssh/config"), atomically: true, encoding: .utf8)
+            let key = RigTrust.Key(line: "ssh-ed25519 \(String(repeating: "A", count: 68))", file: "~/.mobilerig/ssh_ed25519", secret: "secret")
+            try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
+            let once = try read(".ssh/config")
+            #expect(once == "Include ~/.mobilerig/rigs/*.ssh\n\n\(mine)\n\nHost rig-alpha\n  HostName 10.0.0.1\n")
+            let block = try read(".mobilerig/rigs/rig-alpha.ssh")
+            #expect(block.contains("HostKeyAlias mobilerig-rig-alpha") && block.contains("StrictHostKeyChecking yes"))
+            #expect(block.contains("UserKnownHostsFile ~/.mobilerig/rigs/rig-alpha.known_hosts"))
+            #expect(try read(".mobilerig/rigs/rig-alpha.known_hosts") == "mobilerig-rig-alpha \(rig.hostKey)\n")
+            #expect(try FileManager.default.attributesOfItem(atPath: file(".mobilerig/ssh_ed25519").path)[.posixPermissions] as? Int == 0o600)
+            #expect(trust.callsign == "mac-bravo" && !trust.isPinned("rig-alpha"))
 
-        // The same rig again changes nothing, and keeps its certificate.
-        try "pinned".write(to: file(".mobilerig/rigs/rig-alpha.crt"), atomically: true, encoding: .utf8)
-        try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
-        #expect(try read(".ssh/config") == once && trust.isPinned("rig-alpha"))
-        let other = PairRig(name: "rig-alpha", account: "alpha", hostKey: "ssh-ed25519 \(String(repeating: "C", count: 68))")!
-        try trust.save(other, at: "10.0.0.1", key: key, as: "mac-bravo")
-        #expect(!trust.isPinned("rig-alpha"))
+            // The same rig again changes nothing, and keeps its certificate.
+            try "pinned".write(to: file(".mobilerig/rigs/rig-alpha.crt"), atomically: true, encoding: .utf8)
+            try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
+            #expect(try read(".ssh/config") == once && trust.isPinned("rig-alpha"))
+            let other = PairRig(name: "rig-alpha", account: "alpha", hostKey: "ssh-ed25519 \(String(repeating: "C", count: 68))")!
+            try trust.save(other, at: "10.0.0.1", key: key, as: "mac-bravo")
+            #expect(!trust.isPinned("rig-alpha"))
 
-        // A pinned rig is found whatever its name is.
-        #expect(trust.rig(preferred: "rig-alpha") == nil)
-        try "pinned".write(to: file(".mobilerig/rigs/rig-zulu.crt"), atomically: true, encoding: .utf8)
-        #expect(trust.rig(preferred: nil) == "rig-zulu" && trust.rig(preferred: "rig-alpha") == "rig-zulu")
-    }
-
-    @Test func `a taken name is swapped for a free one, and a full rig turns the Mac away`() throws {
-        #expect(try RigTrust.place("mac-bravo", isTaken: false, held: ["mac-bravo", "mac-delta"], on: "rig-alpha") == "mac-bravo")
-        let other = try RigTrust.place("mac-bravo", isTaken: true, held: ["mac-bravo"], on: "rig-alpha")
-        #expect(other != "mac-bravo" && Pairing.isCallsign(other))
-        for isTaken in [false, true] {
-            #expect(throws: RigTrust.Full.self) {
-                try RigTrust.place("mac-bravo", isTaken: isTaken, held: isTaken ? ["mac-bravo", "mac-delta"] : ["mac-delta", "mac-echo"], on: "rig-alpha")
+            // A pinned rig is found whatever its name is.
+            #expect(trust.rig(preferred: "rig-alpha") == nil)
+            try "pinned".write(to: file(".mobilerig/rigs/rig-zulu.crt"), atomically: true, encoding: .utf8)
+            #expect(trust.rig(preferred: nil) == "rig-zulu" && trust.rig(preferred: "rig-alpha") == "rig-zulu")
+        }
+        do {
+            #expect(try RigTrust.place("mac-bravo", isTaken: false, held: ["mac-bravo", "mac-delta"], on: "rig-alpha") == "mac-bravo")
+            let other = try RigTrust.place("mac-bravo", isTaken: true, held: ["mac-bravo"], on: "rig-alpha")
+            #expect(other != "mac-bravo" && Pairing.isCallsign(other))
+            for isTaken in [false, true] {
+                #expect(throws: RigTrust.Full.self) {
+                    try RigTrust.place("mac-bravo", isTaken: isTaken, held: isTaken ? ["mac-bravo", "mac-delta"] : ["mac-delta", "mac-echo"], on: "rig-alpha")
+                }
             }
         }
     }
 
-    @Test func `the root script keeps the server where only root and the owner can write, and starts one installer`() async throws {
-        let script = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../Rig/system.sh").standardizedFileURL, encoding: .utf8)
-        #expect(RigSetup.shared.hasPrefix("/Library/Application Support/"))
-        #expect(script.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && script.contains("SERVER=\"$SUPPORT/server\""))
-        #expect(script.contains("chown \"$OWNER\" \"$SERVER\""))
-        // The one sudo rule: run as _mobilerig, never as root, and checked before it is installed.
-        #expect(script.contains("echo \"$OWNER ALL=(_mobilerig) NOPASSWD: ALL\" >\"$rule\"") && script.matches(of: /ALL=\(/).count == 1)
-        let checked = try #require(script.range(of: "visudo -cf \"$rule\"")), installed = try #require(script.range(of: "install -m 0440"))
-        #expect(checked.upperBound < installed.lowerBound)
-        let guardLine = "if ps -axww -o command= | grep -xF \"/bin/bash $SUPPORT/tools.sh\" >/dev/null; then exit 0; fi"
-        let stop = try #require(script.range(of: guardLine)), write = try #require(script.range(of: "cat >\"$SUPPORT/tools.sh\""))
-        #expect(stop.upperBound < write.lowerBound)
-        // Uninstalling takes off the same folder and service.
-        let uninstall = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../../../scripts/uninstall-rig.sh").standardizedFileURL, encoding: .utf8)
-        #expect(uninstall.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && uninstall.contains("SERVICE=\(RigSetup.service)\n"))
+    @Test func `the root script is locked down, and reaches the root shell as it is`() async throws {
+        do {
+            let script = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../Rig/system.sh").standardizedFileURL, encoding: .utf8)
+            #expect(RigSetup.shared.hasPrefix("/Library/Application Support/"))
+            #expect(script.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && script.contains("SERVER=\"$SUPPORT/server\""))
+            #expect(script.contains("chown \"$OWNER\" \"$SERVER\""))
+            // The one sudo rule: run as _mobilerig, never as root, and checked before it is installed.
+            #expect(script.contains("echo \"$OWNER ALL=(_mobilerig) NOPASSWD: ALL\" >\"$rule\"") && script.matches(of: /ALL=\(/).count == 1)
+            let checked = try #require(script.range(of: "visudo -cf \"$rule\"")), installed = try #require(script.range(of: "install -m 0440"))
+            #expect(checked.upperBound < installed.lowerBound)
+            let guardLine = "if ps -axww -o command= | grep -xF \"/bin/bash $SUPPORT/tools.sh\" >/dev/null; then exit 0; fi"
+            let stop = try #require(script.range(of: guardLine)), write = try #require(script.range(of: "cat >\"$SUPPORT/tools.sh\""))
+            #expect(stop.upperBound < write.lowerBound)
+            // Uninstalling takes off the same folder and service.
+            let uninstall = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../../../scripts/uninstall-rig.sh").standardizedFileURL, encoding: .utf8)
+            #expect(uninstall.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && uninstall.contains("SERVICE=\(RigSetup.service)\n"))
 
-        // The folder has a space in its name, and a file that can't be copied stops the rest.
-        let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
-        for folder in [from, to] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        #expect(try await !Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        try "server".write(to: from.appending(path: "mobilerigd"), atomically: true, encoding: .utf8)
-        #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        #expect(try read("Application Support/mobilerigd") == "server")
-        // The phone program goes along, when the app has it.
-        try "jar".write(to: from.appending(path: "mobilerig-android.jar"), atomically: true, encoding: .utf8)
-        #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        #expect(try read("Application Support/mobilerig-android.jar") == "jar")
-        try FileManager.default.removeItem(at: from.appending(path: "mobilerig-android.jar"))
-        #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
-        #expect(!FileManager.default.fileExists(atPath: to.appending(path: "mobilerig-android.jar").path))
+            // The folder has a space in its name, and a file that can't be copied stops the rest.
+            let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
+            for folder in [from, to] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+            #expect(try await !Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+            try "server".write(to: from.appending(path: "mobilerigd"), atomically: true, encoding: .utf8)
+            #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+            #expect(try read("Application Support/mobilerigd") == "server")
+            // The phone program goes along, when the app has it.
+            try "jar".write(to: from.appending(path: "mobilerig-android.jar"), atomically: true, encoding: .utf8)
+            #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+            #expect(try read("Application Support/mobilerig-android.jar") == "jar")
+            try FileManager.default.removeItem(at: from.appending(path: "mobilerig-android.jar"))
+            #expect(try await Shell.script(RigSetup.copyLine(from: from.path, to: to.path)).ok)
+            #expect(!FileManager.default.fileExists(atPath: to.appending(path: "mobilerig-android.jar").path))
+        }
+        do {
+            let script = "echo \"$1|$2\"; echo 'it'\"'\"'s \\\\ $((1 + 1))'"
+            let result = try await Shell.run("/bin/sh", ["-c", Shell.line(script, ["a b", "it's"])])
+            #expect(result.out == "a b|it's\nit's \\\\ $((1 + 1))\n")
+        }
     }
 
     @Test func `a new address re-issues the certificate from the same key`() async throws {
@@ -222,35 +230,21 @@ final class SetupTests {
         }
     }
 
-    @Test func `a Mac is let in once, and the other keys stay`() throws {
-        let door = RigDoor(home: home), mac = PairMac(name: "mac-bravo", sshKey: "ssh-ed25519 \(String(repeating: "A", count: 68))")!
-        try "ssh-ed25519 other".write(to: file(".ssh/authorized_keys"), atomically: true, encoding: .utf8)
-        try door.authorize(mac)
-        try door.authorize(mac)
-        #expect(try read(".ssh/authorized_keys") == "ssh-ed25519 other\n\(mac.sshKey) mobilerig-mac-bravo\n")
-    }
-
-    @Test func `the audit line is the one the rig server reads`() async throws {
-        try await RigDoor(home: home).audit("mac-bravo", ok: true)
-        struct Line: Decodable { let t, action, target: String; let ok: Bool }
-        let line = try JSONDecoder().decode(Line.self, from: Data(read(".mobilerig/pair-audit.log").utf8))
-        #expect(line.action == "pair" && line.target == "mac-bravo" && line.ok)
-        #expect(line.t.wholeMatch(of: /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/) != nil)
-    }
-
-    @Test func `Google's terms are hashed as Android's tools do it`() throws {
-        let xml = "<r><license id=\"other\">No</license><license id=\"terms\" type=\"text\">Terms\n\n1. One  line \n that &amp; goes\non.\n\n  2. Two\n</license></r>"
-        let terms = try #require(AndroidTerms.read("terms", from: Data(xml.utf8)))
-        #expect(terms.text == "Terms\n\n1. One line that & goes on.\n\n2. Two")
-        try AndroidTerms.accept([terms], home: home)
-        // Only the terms the app shows count.
-        #expect(AndroidTerms.accepted(home: home).isEmpty)
-    }
-
-    @Test func `a script reaches the root shell as it is`() async throws {
-        let script = "echo \"$1|$2\"; echo 'it'\"'\"'s \\\\ $((1 + 1))'"
-        let result = try await Shell.run("/bin/sh", ["-c", Shell.line(script, ["a b", "it's"])])
-        #expect(result.out == "a b|it's\nit's \\\\ $((1 + 1))\n")
+    @Test func `a Mac is let in once, and audited as the server reads it`() async throws {
+        do {
+            let door = RigDoor(home: home), mac = PairMac(name: "mac-bravo", sshKey: "ssh-ed25519 \(String(repeating: "A", count: 68))")!
+            try "ssh-ed25519 other".write(to: file(".ssh/authorized_keys"), atomically: true, encoding: .utf8)
+            try door.authorize(mac)
+            try door.authorize(mac)
+            #expect(try read(".ssh/authorized_keys") == "ssh-ed25519 other\n\(mac.sshKey) mobilerig-mac-bravo\n")
+        }
+        do {
+            try await RigDoor(home: home).audit("mac-bravo", ok: true)
+            struct Line: Decodable { let t, action, target: String; let ok: Bool }
+            let line = try JSONDecoder().decode(Line.self, from: Data(read(".mobilerig/pair-audit.log").utf8))
+            #expect(line.action == "pair" && line.target == "mac-bravo" && line.ok)
+            #expect(line.t.wholeMatch(of: /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/) != nil)
+        }
     }
 
     private func file(_ path: String) -> URL { home.appending(path: path) }

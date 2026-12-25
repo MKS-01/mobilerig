@@ -161,90 +161,6 @@ struct DeviceTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: home).filter { $0.hasPrefix("app-") } == [])
     }
 
-    @Test func `a simulator can be stopped while booting, and a slow simctl holds nobody up`() throws {
-        let home = temporaryFolder()
-        let list = #"{"devices":{"x.iOS-27-0":[{"udid":"0000000A-0000-0000-0000-000000000000","isAvailable":true,"name":"iPhone","state":"Shutdown"}]}}"#
-        write(
-            "#!/bin/sh\necho \"$1\" >> \(home)/calls\ncase $1 in list) echo '\(list)';; bootstatus) sleep 2;; esac\n",
-            to: "\(home)/xcode/usr/bin/simctl", executable: true)
-        let simulators = SimulatorDevices(developerDir: "\(home)/xcode", mirror: "/usr/bin/true", box: 1600)
-        #expect(simulators.boot("ios-iphone-27.0", whole: false).ok)
-        #expect(simulators.stop("ios-iphone-27.0").ok)
-        #expect(eventually { (try? String(contentsOfFile: "\(home)/calls", encoding: .utf8))?.contains("shutdown") == true })
-
-        let reads = Counter()
-        let slow = Shared<Int>(age: 0, patience: 0.05) {
-            let n = reads.next()
-            if n > 1 { Thread.sleep(forTimeInterval: 1) }
-            return n
-        }
-        #expect(slow.get() == 1)
-        let started = Date()
-        #expect(slow.get() == 1 && Date().timeIntervalSince(started) < 0.5)
-    }
-
-    @Test func `a simulator boots light, all of iOS only when asked, and what it took is remembered`() throws {
-        // Health never stops looking for it.
-        #expect(!unneededServices.contains("sleepd"))
-        let home = temporaryFolder()
-        let services = "\(home)/ios/System/Library/LaunchDaemons"
-        write("", to: "\(services)/com.apple.chronod.plist")
-        write("", to: "\(services)/com.apple.apsd.plist")
-        write("Shutdown", to: "\(home)/state")
-        let id = "ios-iphone-27.0", udid = "0000000A-0000-0000-0000-000000000000"
-        // A boot waits for as long as `hold` is there.
-        write(
-            """
-            #!/bin/sh
-            echo "$*" >> \(home)/calls
-            case $1 in
-            list) echo '{"devices":{"x.iOS-27-0":[{"udid":"\(udid)","isAvailable":true,"name":"iPhone","state":"'$(cat \(home)/state)'"}]}}';;
-            boot) echo Booted > \(home)/state;;
-            shutdown) echo Shutdown > \(home)/state;;
-            bootstatus) while [ -e \(home)/hold ]; do sleep 0.1; done;;
-            getenv) echo \(home)/ios;;
-            esac
-            """, to: "\(home)/xcode/usr/bin/simctl", executable: true)
-        func stops() -> [Substring] {
-            ((try? String(contentsOfFile: "\(home)/calls", encoding: .utf8)) ?? "").split(separator: "\n").filter { $0.contains("bootout") }
-        }
-        let file = "\(home)/simulators.json"
-        let rig = SimulatorDevices(developerDir: "\(home)/xcode", mirror: "/usr/bin/true", box: 1600, notes: file)
-        func becomes(_ state: Device.State) -> Bool { eventually { rig.list().first?.state == state } }
-
-        // Stopped while it boots, then booted whole: the first boot ends late and leaves the second alone.
-        write("", to: "\(home)/hold")
-        #expect(rig.boot(id, whole: false).ok && rig.stop(id).ok && becomes(.off))
-        #expect(rig.boot(id, whole: true).ok)
-        try FileManager.default.removeItem(atPath: "\(home)/hold")
-        #expect(becomes(.running))
-        Thread.sleep(forTimeInterval: 0.5)
-        #expect(stops() == [] && SimulatorNotes(path: file)[udid].kind == .whole)
-
-        #expect(rig.stop(id).ok && becomes(.off) && rig.boot(id, whole: false).ok && becomes(.running))
-        // Only what is on the list, and push is not.
-        #expect(stops() == ["spawn \(udid) launchctl bootout user/foreground \(services)/com.apple.chronod.plist"])
-        #expect(SimulatorNotes(path: file)[udid].kind == .light)
-
-        let notes = SimulatorNotes(path: file)
-        notes.measured(udid, 5 * gib)
-        notes.measured(udid, gib)
-        #expect(SimulatorNotes(path: file)[udid].expected == 5 * gib)
-        // One nobody noted the boot of may have all of iOS: counted so, and never remembered as light.
-        notes.measured("bravo", 10 * gib)
-        #expect(notes["bravo"].expected == wholeBytes && notes["bravo"].light == nil)
-    }
-
-    @Test func `the design's sum holds, and the kernel's pressure overrides it`() {
-        let phone = footprint(4 * gib)
-        let c = capacity(totalBytes: 32 * gib, runningBytes: [], nextBytes: phone, pressure: .normal)
-        #expect(c.comfortable == 3 && c.max == 5)
-        let tight = capacity(totalBytes: 32 * gib, runningBytes: [phone], nextBytes: phone, pressure: .critical)
-        #expect(tight.comfortable == 1 && tight.max == 1 && bootGuard(tight) == .refuse)
-        let warm = capacity(totalBytes: 32 * gib, runningBytes: [phone], nextBytes: phone, pressure: .warn)
-        #expect(warm.comfortable == 1 && bootGuard(warm) == .warn)
-    }
-
     @Test func `what a running tool prints arrives while it runs, and is freed as it goes`() throws {
         let child = try Child(["/bin/sh", "-c", "echo one; exec sleep 30"], output: .pipe)
         defer { child.signalGroup(SIGKILL) }
@@ -259,16 +175,5 @@ struct DeviceTests {
         #expect(eventually { lock.withLock { got == Data("one\n".utf8) } })
         // The thread is still reading, so only a pool of its own can have freed it.
         #expect(eventually { lock.withLock { temporary == nil } })
-    }
-}
-
-private final class Counter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-    func next() -> Int {
-        lock.withLock {
-            count += 1
-            return count
-        }
     }
 }

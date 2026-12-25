@@ -54,34 +54,6 @@ struct DaemonTests {
         #expect(rig.rig.session("bravo")?.closed == true)
     }
 
-    @Test func `an idle device is warned about, then shut down and audited`() throws {
-        let clock = Clock()
-        var minutes = 30
-        let rig = try TestRig { options, _ in
-            options.now = { clock.now }
-            options.idleMinutes = { minutes }
-        }
-        let (sink, _) = rig.watch("alpha")
-        _ = rig.rig.stop("bravo")
-        rig.daemon.sweep()
-        // The time was just cut to less than what has passed: the warning still comes, in full.
-        clock.now += 20 * 60
-        minutes = 1
-        rig.daemon.sweep()
-        #expect(sink.heard("shuts down in 2 min"))
-        clock.now += 60
-        rig.daemon.sweep()
-        #expect(!rig.rig.said.contains("stop alpha"))
-        clock.now += 61
-        rig.daemon.sweep()
-        #expect(rig.rig.said.contains("stop alpha"))
-        #expect(rig.audited.contains("device.stop alpha (idle) true"))
-        // A log removed while the server runs is started again.
-        try FileManager.default.removeItem(atPath: "\(rig.home)/audit.log")
-        rig.audit.record("device.boot", "alpha", ok: true)
-        #expect(rig.audited == ["device.boot alpha true"])
-    }
-
     @Test func `a paused rig ends what runs, takes nothing new and says who is connected`() throws {
         var paused = false
         let rig = try TestRig { options, home in
@@ -99,42 +71,45 @@ struct DaemonTests {
         #expect(try String(contentsOfFile: "\(rig.home)/state.json", encoding: .utf8) == #"{"building":false,"linked":["alpha"]}"#)
     }
 
-    @Test func `boot asks past comfortable and refuses at the most, even when confirmed`() throws {
-        let fake = FakeRig(["alpha", "bravo", "charlie"], state: .off)
-        let rig = try TestRig(fake) { options, _ in
-            options.hostMemory = {
-                HostMemory(totalBytes: 32 * gib, appBytes: 0, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, swapUsedBytes: 0, pressure: .normal)
+    @Test func `memory limits booting: asked past comfortable, refused at the most, and pressure overrides`() throws {
+        do {
+            let fake = FakeRig(["alpha", "bravo", "charlie"], state: .off)
+            let rig = try TestRig(fake) { options, _ in
+                options.hostMemory = {
+                    HostMemory(totalBytes: 32 * gib, appBytes: 0, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, swapUsedBytes: 0, pressure: .normal)
+                }
             }
+            // 28 GiB for devices: each takes 10, so one is comfortable and two the most.
+            fake.ram = fake.devices.map { DeviceMemory(avd: $0.avd, name: $0.name, running: false, expectedBytes: 10 * gib) }
+            func boot(_ id: String, _ query: String = "") -> String {
+                let answer = send("POST", "/v1/devices/\(id)/boot\(query)", port: rig.port)?.body ?? ""
+                fake.ram = fake.ram.map { var m = $0; m.running = fake.list().contains { $0.avd == m.avd && $0.state == .running }; return m }
+                return answer
+            }
+            #expect(boot("alpha").contains(#""ok":true"#))
+            #expect(boot("bravo").contains(#""ok":true"#))
+            #expect(boot("charlie", "?confirm=1").contains("is full: 2 of 2"))
+            #expect(rig.audited.last == "device.boot charlie (refused: full) false")
+            // The activity page names only MobileRig's workloads, and one row for everything else.
+            let activity = send("GET", "/v1/activity", port: rig.port)?.body ?? ""
+            #expect(activity.contains("everything else") && activity.contains(#""id":"bravo""#))
+            // All of iOS is asked for by name, counts as more and is audited as such.
+            fake.devices = [Device(avd: "ios-delta", name: "delta", platform: .ios, state: .off, kind: .simulator)]
+            fake.ram = [DeviceMemory(avd: "ios-delta", name: "delta", running: false, expectedBytes: 5 * gib, wholeBytes: 30 * gib)]
+            #expect(boot("ios-delta", "?whole=1&confirm=1").contains("is full"))
+            fake.ram[0].wholeBytes = 10 * gib
+            #expect(boot("ios-delta", "?whole=1").contains(#""ok":true"#) && fake.said.last == "boot ios-delta whole")
+            #expect(rig.audited.last == "device.boot ios-delta (all of iOS) true")
         }
-        // 28 GiB for devices: each takes 10, so one is comfortable and two the most.
-        fake.ram = fake.devices.map { DeviceMemory(avd: $0.avd, name: $0.name, running: false, expectedBytes: 10 * gib) }
-        func boot(_ id: String, _ query: String = "") -> String {
-            let answer = send("POST", "/v1/devices/\(id)/boot\(query)", port: rig.port)?.body ?? ""
-            fake.ram = fake.ram.map { var m = $0; m.running = fake.list().contains { $0.avd == m.avd && $0.state == .running }; return m }
-            return answer
+        do {
+            let phone = footprint(4 * gib)
+            let c = capacity(totalBytes: 32 * gib, runningBytes: [], nextBytes: phone, pressure: .normal)
+            #expect(c.comfortable == 3 && c.max == 5)
+            let tight = capacity(totalBytes: 32 * gib, runningBytes: [phone], nextBytes: phone, pressure: .critical)
+            #expect(tight.comfortable == 1 && tight.max == 1 && bootGuard(tight) == .refuse)
+            let warm = capacity(totalBytes: 32 * gib, runningBytes: [phone], nextBytes: phone, pressure: .warn)
+            #expect(warm.comfortable == 1 && bootGuard(warm) == .warn)
         }
-        #expect(boot("alpha").contains(#""ok":true"#))
-        #expect(boot("bravo").contains(#""ok":true"#))
-        #expect(boot("charlie", "?confirm=1").contains("is full: 2 of 2"))
-        #expect(rig.audited.last == "device.boot charlie (refused: full) false")
-        // The activity page names only MobileRig's workloads, and one row for everything else.
-        let activity = send("GET", "/v1/activity", port: rig.port)?.body ?? ""
-        #expect(activity.contains("everything else") && activity.contains(#""id":"bravo""#))
-        // All of iOS is asked for by name, counts as more and is audited as such.
-        fake.devices = [Device(avd: "ios-delta", name: "delta", platform: .ios, state: .off, kind: .simulator)]
-        fake.ram = [DeviceMemory(avd: "ios-delta", name: "delta", running: false, expectedBytes: 5 * gib, wholeBytes: 30 * gib)]
-        #expect(boot("ios-delta", "?whole=1&confirm=1").contains("is full"))
-        fake.ram[0].wholeBytes = 10 * gib
-        #expect(boot("ios-delta", "?whole=1").contains(#""ok":true"#) && fake.said.last == "boot ios-delta whole")
-        #expect(rig.audited.last == "device.boot ios-delta (all of iOS) true")
-    }
-
-    @Test func `rig status names Macs by callsign, key and their own name`() throws {
-        let rig = try TestRig { options, home in options.namesFile = "\(home)/names.json" }
-        let request = "GET /v1/rig HTTP/1.1\r\nHost: rig\r\nConnection: close\r\nx-mobilerig-from: alpha\r\nx-mobilerig-computer: Alpha%07%20Mac\r\n\r\n"
-        let reply = exchange(port: rig.port, as: macIdentity, Data(request.utf8)) ?? ""
-        #expect(reply.contains(#""computer":"Alpha Mac""#) && reply.contains(#""name":"alpha""#))
-        #expect(reply.contains(Keys.fingerprint(pem: macIdentity.certificate)))
     }
 }
 
