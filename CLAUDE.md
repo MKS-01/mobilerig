@@ -35,13 +35,17 @@ packages but Kotlin's own library in it, no JavaScript.
 ```
 server/                     mobilerigd, the rig's server: one Swift package
   Sources/mobilerigd/       the entry point: flags, and `mobilerigd sim <udid>`
-  Sources/Server/           Daemon (routes, stream, idle, pause), HTTP and WebSocket, TLS pinning, the wire
-                            contract (Wire.swift), the device port (Devices.swift), Android emulators (their
-                            gRPC, encoded in-process), USB phones (Phones.swift, through
-                            native/mobilerig-android), iOS simulators (simctl, and the mirror child), builds and
-                            the mobilerig.toml reader, the audit log, the rig's memory and hardware
-                            Making and deleting devices: Catalog.swift, AndroidImages.swift (downloads), and DeviceCommand.swift
-                            (`mobilerigd devices`, for the rig's own panel)
+  Sources/Server/           one folder per part:
+    Daemon/                 routes, stream, feeds, idle, pause (Daemon.swift and its Daemon+*.swift), HTTP and
+                            WebSocket, TLS pinning, the wire contract (Wire.swift)
+    Devices/                the device port (Devices.swift), making and deleting devices (Catalog.swift), and
+                            DeviceCommand.swift (`mobilerigd devices`, for the rig's own panel)
+    Android/                emulators (their gRPC, encoded in-process), image downloads (AndroidImages.swift), USB
+                            phones (Phones.swift, through native/mobilerig-android)
+    Simulators/             iOS simulators (simctl, and the mirror child)
+    Video/                  the H.264 encoder and packets
+    Builds/                 builds and the mobilerig.toml reader
+    Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log
   Sources/SimBridge/        Objective-C over the private simulator APIs
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
@@ -57,9 +61,10 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
                             the Android program to the .app
-  Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel.swift; every page is a PanelPage), and
+  Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel/Panel.swift; every page is a PanelPage), and
                             windows only for devices, logs and a build's output. No Dock icon. build-app.sh makes the .app, signed ad hoc. Device bodies are read
-                            from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
+                            from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo.
+                            Folders: App, Panel, Devices, Windows, Setup, Tools (Ports and Storage)
 native/mobilerig-iphone/    Swift package, your Mac's only: a real iPhone's screen and input through CoreDevice,
                             with our interfaces for it in Interfaces/, Apple's own offer maker in Negotiator and the
                             testable wire code in PhoneWire
@@ -84,13 +89,13 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 - **Framework-blind.** (The app's Ports and Storage pages name tools such as Metro and Gradle, and only name them.) The rig runs devices and shell recipes from `mobilerig.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI is
   only the sample app.
-- **Ports and adapters.** The device contract is `server/Sources/Server/Devices.swift`. Private Apple
+- **Ports and adapters.** The device contract is `server/Sources/Server/Devices/Devices.swift`. Private Apple
   APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `server/Sources/SimBridge`
   and `native/mobilerig-iphone`, never elsewhere in the server or in the app.
 - **No shared bottleneck.** No thread, queue or lock on one device's video path is shared with another
-  device's, and a slow `simctl` or `adb` holds up no other request (the order of locks is in `Daemon.swift`).
+  device's, and a slow `simctl` or `adb` holds up no other request (the order of locks is in `Daemon/Daemon.swift`).
 - **The wire contract is additive-only** within a protocol version. Every change to
-  `server/Sources/Server/Wire.swift`, or to the pairing messages (`apps/mac/Sources/MobileRigSetup/PairMessages.swift`),
+  `server/Sources/Server/Daemon/Wire.swift`, or to the pairing messages (`apps/mac/Sources/MobileRigSetup/PairMessages.swift`),
   updates `docs/PROTOCOL.md` in the same commit.
 - **Latency is a feature.** A change to the stream path reports glass-to-glass latency
   before and after, measured, not estimated. No buffering added "to be safe".

@@ -1,7 +1,7 @@
 # MobileRig wire protocol
 
 The contract between a Mac (the MobileRig app) and `mobilerigd` (the rig). Source of truth:
-`server/Sources/Server/Wire.swift`, and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for
+`server/Sources/Server/Daemon/Wire.swift`, and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for
 [pairing](#pairing). Within a protocol version every change is additive-only.
 
 **Version 1.**
@@ -133,7 +133,7 @@ Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, w
   `select` is sent only by the viewer.
 - A change that cannot be additive makes version 2, and `hello.protocol` says which. The app
   checks it, and asks for both Macs to be updated.
-- `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Wire.swift`, or as the pairing
+- `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Daemon/Wire.swift`, or as the pairing
   messages in `apps/mac/Sources/MobileRigSetup/PairMessages.swift`.
 
 ## Limits

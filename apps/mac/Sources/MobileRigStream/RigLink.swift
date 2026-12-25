@@ -25,7 +25,7 @@ public struct RigLink: Sendable {
         }
     }
 
-    /// The wire contract's version, as server/Sources/Server/Wire.swift has it.
+    /// The wire contract's version, as server/Sources/Server/Daemon/Wire.swift has it.
     static let protocolVersion = 1
     /// mobilerigd's port on the rig.
     private static let port = 7412

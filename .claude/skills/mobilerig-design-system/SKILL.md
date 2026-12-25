@@ -53,7 +53,7 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 **The panel**
 
-- It is the whole app (`Panel.swift`): 344 points wide on every page (a wider build page did not fit the menu bar, 2026-12-25). Only devices, logs and a build's output have windows.
+- It is the whole app (`Panel/Panel.swift`): 344 points wide on every page (a wider build page did not fit the menu bar, 2026-12-25). Only devices, logs and a build's output have windows.
 - Its window is clear, as large as a page may be on that screen, and never resized while open: only the glass in it is. Resizing the window
   showed the content shifted up (2026-12-25). Lists may be 720 points tall, or 70% of a large display, and always end above the screen's edge.
 - Every page is a `PanelPage`: heading, what stays put (tabs, cards), what scrolls, buttons at the foot. Back is at the top left, the pin at the top right.
