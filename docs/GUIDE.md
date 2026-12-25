@@ -133,10 +133,11 @@ Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac
 
 ## Remove it from the spare Mac
 
-**Reset…** only makes the two Macs forget each other. To take the setup off as well, quit the app on the spare Mac and run:
+**Reset…** only makes the two Macs forget each other. To take the setup off as well, quit the app on the spare Mac and run this
+there, from a clone of the repo:
 
 ```bash
-sudo bash /Applications/MobileRig.app/Contents/Resources/Rig/uninstall.sh
+sudo bash scripts/uninstall-rig.sh
 ```
 
 It asks first. The server, its user with its emulators, projects and builds, the sudo rule, the paired keys, the

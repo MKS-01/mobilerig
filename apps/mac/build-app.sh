@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# What the app puts on a rig: the server, one program, and the scripts that set the rig up and take it off.
+# What the app puts on a rig: the server, one program, and the script that sets the rig up.
 RIG="$(mktemp -d)"
 trap 'rm -rf "$RIG"' EXIT
 # The number is Info.plist's; commits come from git, with "+" for work not committed. The server is stamped
@@ -28,7 +28,7 @@ swift build -c release --product MobileRig
 # What droidsim draws through, loaded by Google's program and not by the app.
 swift build -c release --product DroidScreen
 wait $SERVER
-cp "$(swift build -c release --package-path ../../server --show-bin-path)/mobilerigd" Rig/system.sh Rig/uninstall.sh "$RIG/"
+cp "$(swift build -c release --package-path ../../server --show-bin-path)/mobilerigd" Rig/system.sh "$RIG/"
 rm "$RIG/mobilerigd.plist"
 # What adb starts on a real Android phone, from this Mac or the rig. Without the SDK the app builds, but shows none.
 if ../../native/mobilerig-android/build.sh; then

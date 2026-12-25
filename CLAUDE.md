@@ -55,9 +55,8 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/DroidScreen/      the library `apksim` draws through in place of SDL, loaded into the app under test: trust nothing it says
   Sources/MobileRigSetup/   LocalServer (this Mac's own `mobilerigd`), and the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
-  Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, uninstall.sh,
-                            mobilerigd and the Android program to the .app
-  Rig/uninstall.sh          takes it off a rig again, run by a person with sudo
+  Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
+                            the Android program to the .app
   Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel.swift; every page is a PanelPage), and
                             windows only for devices, logs and a build's output. No Dock icon. build-app.sh makes the .app, signed ad hoc. Device bodies are read
                             from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo
@@ -69,7 +68,8 @@ native/mobilerig-android/   what adb starts on a real Android phone, for its scr
                             Android's hidden calls live only in Hidden.kt
 design/app-icon/            the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/       NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
-scripts/                    check-private.sh, latency.swift
+scripts/                    check-private.sh, latency.swift, uninstall-rig.sh (takes the rig setup off again,
+                            run on the rig by a person with sudo)
 docs/                       GUIDE.md (how to use it), PLAN.md (decision log), PROTOCOL.md (wire contract), media/ (pictures)
 .claude/skills/             project skills (below)
 ```

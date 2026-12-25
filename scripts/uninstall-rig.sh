@@ -1,10 +1,10 @@
 #!/bin/bash
-# Takes off a rig what system.sh put there. Run it on the rig, with the app quit:
-#   sudo bash uninstall.sh          asks first
-#   sudo bash uninstall.sh --yes
+# Takes off a rig what apps/mac/Rig/system.sh put there. Run it on the rig, with the app quit:
+#   sudo bash uninstall-rig.sh          asks first
+#   sudo bash uninstall-rig.sh --yes
 # Apple's command line tools, Homebrew and what it installed, Remote Login and the app stay.
 set -euo pipefail
-[[ $# -eq 0 || ( $# -eq 1 && "$1" == --yes ) ]] || { echo "Usage: sudo bash uninstall.sh [--yes]" >&2; exit 2; }
+[[ $# -eq 0 || ( $# -eq 1 && "$1" == --yes ) ]] || { echo "Usage: sudo bash uninstall-rig.sh [--yes]" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo." >&2; exit 1; }
 HOME_OF_MOBILERIG=/var/mobilerig
 SERVICE=io.github.mks-01.mobilerig.mobilerigd

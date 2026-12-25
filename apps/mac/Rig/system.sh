@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prepares this Mac to be a rig. MobileRig runs it once, as root, after macOS has asked for your
-# password. Safe to run again: it only changes what is not set yet. uninstall.sh takes it off again. It
+# password. Safe to run again: it only changes what is not set yet. scripts/uninstall-rig.sh takes it off again. It
 #   1. adds _mobilerig, a hidden user without a password, which runs devices and builds instead of you
 #   2. lets you start things as _mobilerig, and nothing as root
 #   3. stops this Mac sleeping: on power, and with the lid closed, which holds on battery too
