@@ -14,14 +14,17 @@ let package = Package(
         .target(name: "MobileRigPhone", dependencies: ["MobileRigSetup", "MobileRigStream"]),
         // The way in for an AI agent: its protocol, its checks and its socket. No phones in here.
         .target(name: "MobileRigAgent"),
+        // Who holds which port, and what builds leave on disk. No windows in here.
+        .target(name: "MobileRigTools", dependencies: ["MobileRigSetup"]),
         .executableTarget(
             name: "MobileRig",
-            dependencies: ["MobileRigAgent", "MobileRigPhone", "MobileRigSetup", "MobileRigStream"],
+            dependencies: ["MobileRigAgent", "MobileRigPhone", "MobileRigSetup", "MobileRigStream", "MobileRigTools"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "MobileRigAgentTests", dependencies: ["MobileRigAgent"]),
         .testTarget(name: "MobileRigStreamTests", dependencies: ["MobileRigStream"]),
         .testTarget(name: "MobileRigSetupTests", dependencies: ["MobileRigSetup"]),
         .testTarget(name: "MobileRigPhoneTests", dependencies: ["MobileRigPhone"]),
+        .testTarget(name: "MobileRigToolsTests", dependencies: ["MobileRigTools"]),
     ]
 )

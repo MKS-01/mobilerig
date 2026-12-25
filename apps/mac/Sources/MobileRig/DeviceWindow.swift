@@ -86,8 +86,8 @@ struct DeviceWindow: View {
         .task(id: attempt) { await model.run(on: display.sampleBufferRenderer) }
         .focusedSceneValue(model)
         .onAppear {
-            let avd = model.avd
-            model.rig.windowOpened(avd) { dismissWindow(id: "device", value: avd) }
+            let window = model.rig.windowID(model.avd)
+            model.rig.windowOpened(model.avd) { dismissWindow(id: "device", value: window) }
         }
         .onDisappear { model.rig.windowClosed(model.avd) }
         // While there is no picture the rig's list says why.
@@ -133,7 +133,7 @@ struct DeviceWindow: View {
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
                 if fitsTitle, !model.isIPhone {
-                    Button("Logs", systemImage: "text.alignleft") { openWindow(id: "logs", value: model.avd) }
+                    Button("Logs", systemImage: "text.alignleft") { openWindow(id: "logs", value: model.rig.windowID(model.avd)) }
                         .help("Show the device's logs")
                 }
                 Menu("More", systemImage: "ellipsis") { DeviceMenu(model: model) }
@@ -364,7 +364,7 @@ private struct EmptyScreen: View {
                     EmptyState(
                         title: reason == nil ? "\(model.rig.title) isn’t answering" : "No picture from \(model.name)",
                         symbol: reason == nil ? "moon.zzz" : "exclamationmark.triangle",
-                        line: reason ?? "Check that it is awake and connected. This window keeps trying."
+                        line: reason ?? (model.rig.isHere ? model.rig.noAnswer : "Check that it is awake and connected. This window keeps trying.")
                     ) {
                         Button("Try again", action: retry)
                     }

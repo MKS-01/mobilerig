@@ -47,8 +47,18 @@ All of it is built and installed on both Macs. None of it has been seen working 
 - [ ] The acceptance list [below](#acceptance-for-what-is-built-and-not-yet-graded), on both Macs.
 - [ ] The panel's glass, in light and dark, and with Reduce Transparency.
 
+**This Mac's own devices, Ports and Storage** (built 2026-12-25, on the branch `local-devices`)
+- [ ] An emulator and a simulator of this Mac boot from the panel, open in a window, take touch and typing, and stop.
+- [ ] An emulator open in Android Studio says so, and can't be booted or deleted here.
+- [ ] The same simulator open on both Macs: two windows, each with its own picture.
+- [ ] Quitting the app ends its `mobilerigd`. Its devices go on running, and are listed again when it opens.
+- [ ] Ports names the project of a running Metro, and Stop frees 8081.
+- [ ] Storage clears one project's build files, and that project builds again.
+
 ### To build
 
+0. **Quick run** (agreed 2026-12-25, after Ports and Storage): one APK in Google's own `apksim`, as an experiment and for apps you trust, since the app
+   runs with your rights. It needs Android CLI 1.1 or later (`android update`, about 277 MB).
 1. **Google's next Android emulator**, tried beside the present one with an Android 17 device. The user has to accept its preview licence
    first. See [Dropping today's emulator](#dropping-todays-android-emulator).
 2. **Before a second rig or a second Mac on Thunderbolt:** a Mac has one name for all its rigs, and the app gives every Mac `10.0.0.2`.
@@ -97,7 +107,18 @@ Dates say when. "The user" marks their own call.
   Kotlin, never Java. `macmon`, Xcode, the Android SDK, `adb` and Java stay as tools.
 - **Framework-blind.** NitroUI is only the test fixture.
 - **Apache-2.0**, with nothing personal in the repo. No Apple developer account for now, so the app is signed ad hoc.
-- **Your Mac also works by itself** (the user, 2026-12-23): "Use this Mac with your phone" skips the rig.
+- **Your Mac also works by itself** (the user, 2026-12-23 for phones; 2026-12-25 for its own emulators and simulators): "I only have this one" skips the rig.
+- **This Mac's devices come from the same `mobilerigd`**, started by the app (2026-12-25). One server means one device port, one stream and one set of tests. They run as you, not
+  as `_mobilerig`: they are your devices, and Xcode and Android Studio run them so too. No local builds: a build is a shell, and your own terminal does that. Nothing idle is
+  shut down there, as Xcode may be using it.
+- **A This Mac / Spare Mac switch** shows once a spare Mac is paired. This Mac has Devices, Ports and Storage; the spare one Devices, Builds and Rig.
+- **Ports** lists the programs of yours that listen, by asking macOS and not `lsof` (15 ms). A project is the nearest project folder above the program's own; for a Gradle
+  daemon it is the last build in its log. Arguments are read to tell the tool and never shown: they can hold secrets.
+- **Storage measures once per launch**, in the background, and on Refresh (the user, 2026-12-25): never by opening the tab. The last sizes are kept, with their time.
+- **Storage** clears only what a build or a download makes again. Never through a link, never while Gradle, Metro, Flutter, Xcode or
+  CocoaPods runs, and never a project's folder with a file git does not ignore. A `build` beside an Xcode project is left alone: it may be a person's. Emulators, simulators
+  and system images are not in it: they hold apps and data, and have their own Delete.
+- **No emulator of our own** (2026-12-25): the gain is in Apple's and Google's, run light. CapDroid and `aglose/apksim` run an app without Android, so not what users have.
 
 ### The link
 - **Thunderbolt 4 or newer only** (the user, 2026-12-19), at fixed addresses, `10.0.0.1` for the rig: automatic ones change on restart and can land on different subnets.
@@ -205,7 +226,7 @@ Don't propose one of these again unless the user asks.
 - Names: Bench, Patchbay, Outboard, MacRig, Handful, Cradle, sparerig, devicehost, farboot, tugalong, mac-device-lab, sparemac, simcast, Deskfarm, Simrig, Pitwall.
 - A CLI, a browser viewer, a webview, Tauri, Electron, Electrobun.
 - SwiftNIO, grpc-swift, `swift-sdk` for MCP, `ffmpeg`.
-- `apksim`: the same idea from someone else, and we don't build on similar tools.
+- `aglose/apksim` and CapDroid: the same idea from someone else, and we don't build on similar tools. Google's own `apksim` is another matter (To build).
 
 **The link and security**
 - Pairing over the local network, Ethernet, QUIC or datagrams for the picture (measured 2026-12-25: no quicker, and lossy), a relay over Apple's peer-to-peer Wi-Fi (the same delay spikes), a protocol of our own on Thunderbolt. WebRTC only if Wi-Fi comes back.
@@ -251,6 +272,9 @@ Don't propose one of these again unless the user asks.
 - On a link slowed to 3 Mbit/s a picture from an Android phone arrives 20 ms old, and with `scrcpy` over a second.
 
 **Memory**
+
+A simulator can take about four times its memory where macOS does not share Apple's libraries with it (reported for macOS 27.2 with iOS 27). `sharingd` in the simulator tells:
+12 MB is well, about 104 MB is not. The Mac worked on (27.3) is well, 2026-12-25; the rig is not checked yet.
 
 | | Held |
 |---|---|

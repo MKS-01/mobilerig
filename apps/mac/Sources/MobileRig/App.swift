@@ -9,7 +9,7 @@ struct MobileRigApp: App {
 
     var body: some Scene {
         WindowGroup("Device", id: "device", for: String.self) { $avd in
-            if let avd { DeviceWindow(avd: avd, rig: delegate.rig) }
+            if let avd { DeviceWindow(avd: delegate.device(avd), rig: delegate.model(of: avd)) }
         }
         .defaultSize(width: 400, height: 860)
         .windowResizability(.contentMinSize)
@@ -26,7 +26,7 @@ struct MobileRigApp: App {
         }
 
         WindowGroup("Logs", id: "logs", for: String.self) { $avd in
-            if let avd { LogWindow(avd: avd, rig: delegate.rig) }
+            if let avd { LogWindow(avd: delegate.device(avd), rig: delegate.model(of: avd)) }
         }
         .defaultSize(width: 860, height: 520)
         .defaultLaunchBehavior(.suppressed)
@@ -43,10 +43,18 @@ struct MobileRigApp: App {
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     let rig = RigModel()
+    /// This Mac's own simulators and emulators.
+    private(set) lazy var here = RigModel(besides: rig)
     let panel = Panel()
+    private let storage = StorageModel()
+
+    func model(of window: String) -> RigModel { window.hasPrefix(RigModel.hereMark) ? here : rig }
+    func device(_ window: String) -> String { window.hasPrefix(RigModel.hereMark) ? String(window.dropFirst(RigModel.hereMark.count)) : window }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        panel.install(PanelView(rig: rig, thisRig: RigFirstRun(), thisMac: MacSetup()))
+        if Role.saved != .rig { rig.agent.start(with: rig, and: here) }
+        if Role.saved == .mac { storage.start() }
+        panel.install(PanelView(rig: rig, here: here, thisRig: RigFirstRun(), thisMac: MacSetup()).environment(storage))
         // Only a view can open a window, so an agent that comes before the panel was ever open opens it first.
         rig.agent.openWindow = { [rig, panel] id in
             rig.agent.openWindow = nil

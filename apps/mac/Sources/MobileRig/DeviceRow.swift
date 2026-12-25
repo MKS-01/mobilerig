@@ -58,7 +58,7 @@ struct DeviceRow: View {
             } else if device.kind == .wifi {
                 RowButton(symbol: "xmark", label: "Remove \(device.name) from the list") { rig.phones.forget(device.avd) }
                 RowButton(symbol: "wifi", label: "Connect \(device.name)") { Task { await rig.connect(device.avd) } }
-            } else if !device.isPhone {
+            } else if !device.isPhone, device.detail == nil {
                 Menu { choices } label: { RowSymbol(symbol: "ellipsis") }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     .help("More").accessibilityLabel("More for \(device.name)")
@@ -137,7 +137,7 @@ struct DeviceRow: View {
     @ViewBuilder private var showOrHide: some View {
         if rig.shown.contains(device.avd) {
             RowButton(symbol: "eye.slash", label: "Hide \(device.name)", help: "Hide its window. \(device.name) keeps running.") {
-                dismissWindow(id: "device", value: device.avd)
+                dismissWindow(id: "device", value: rig.windowID(device.avd))
             }
         } else {
             RowButton(symbol: "eye", label: "Show \(device.name)", action: show)
@@ -162,7 +162,7 @@ struct DeviceRow: View {
     private func disconnect() { Task { await rig.disconnect(device.avd) } }
 
     private func show() {
-        openWindow(id: "device", value: device.avd)
+        openWindow(id: "device", value: rig.windowID(device.avd))
         // From the menu bar another app is in front.
         NSApp.activate()
     }

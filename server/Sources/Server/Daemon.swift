@@ -77,6 +77,8 @@ public struct DaemonOptions {
     public var port: Int
     /// Starts without an address that is not there yet, and listens once it is.
     public var waitsForCable = false
+    /// The app's own server for the devices of the Mac it runs on: loopback only, whatever else is asked.
+    public var isLocal = false
     public var trust: Trust
     /// Names of the pinned peers, by index: also the names a Mac may sign its requests with.
     public var peerNames: [String]
@@ -361,6 +363,9 @@ public final class Daemon: @unchecked Sendable {
         guard (1...maxListeners).contains(binds.count) else {
             throw BindError(why: "between 1 and \(maxListeners) bind addresses, got \(binds.count)")
         }
+        guard !o.isLocal || binds.allSatisfy({ $0 == "127.0.0.1" }) else {
+            throw BindError(why: "a local server listens on 127.0.0.1 only")
+        }
         for bind in binds {
             do { try checkBind(bind) } catch let error as BindError where error.isMissing && o.waitsForCable { missing.append(bind) }
         }
@@ -403,6 +408,8 @@ public final class Daemon: @unchecked Sendable {
     }
 
     public func stop() {
+        // Their downloads are processes of their own, which would go on alone.
+        additions.cancelAll()
         for timer in timers { timer.cancel() }
         for listener in lock.withLock({ listeners }) { listener.stop() }
         lock.withLock { radio }?.listener.stop()
@@ -420,7 +427,7 @@ public final class Daemon: @unchecked Sendable {
 
     /// On, off, or on another address since the last look. Only this timer's queue calls it.
     func followWireless() {
-        let host = o.wireless() ? o.wirelessAddress() : nil
+        let host = !o.isLocal && o.wireless() ? o.wirelessAddress() : nil
         let now = lock.withLock { radio }
         guard host != now?.host || now?.listener.isBroken == true else { return }
         lock.withLock { radio = nil }

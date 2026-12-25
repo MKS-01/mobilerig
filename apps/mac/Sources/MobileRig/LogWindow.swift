@@ -63,7 +63,7 @@ struct LogWindow: View {
             }
         } else if !log.isFollowing {
             EmptyState(title: "No logs yet", symbol: "text.alignleft", line: "Lines arrive while \(name)’s window is open and the device is running.") {
-                Button("Open the window") { openWindow(id: "device", value: avd) }
+                Button("Open the window") { openWindow(id: "device", value: rig.windowID(avd)) }
             }
         } else {
             EmptyState(title: "Waiting for logs", symbol: "text.alignleft", line: rig.device(avd)?.platform == .ios

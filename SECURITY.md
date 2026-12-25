@@ -27,13 +27,16 @@ shell on that Mac**. These are the promises to break:
 - The Mac app connects to the rig it was paired with and, if you pair one, to your phone. For an
   Android phone it runs your Mac's `adb`, which takes commands on loopback only but listens for mDNS
   (UDP 5353) on your local network to find the phone.
-- On the Mac you work on, the app opens no port on your network. The one port it opens is while a real iPhone's window is
+- On the Mac you work on, the app opens no port on your network. For that Mac's own emulators and simulators it starts
+  `mobilerigd` on loopback, which takes only the app, with pinned keys of its own, builds nothing and ends with the app.
+  The other port it opens is while a real iPhone's window is
   open: UDP on your Mac's end of Apple's own encrypted tunnel to that phone, hearing only the phone.
 - adb and emulator ports stay on the rig's loopback.
 - AI agents reach the app only through a Unix socket that only your user account can open, never a network
   port, and only while you have switched it on. A real phone gets no logs, rotation, start or stop through
   it, and no tool makes or deletes a device, or runs a build or a command.
-- Devices and builds run as a separate user, never as the owner or root.
+- On the rig, devices and builds run as a separate user, never as the owner or root. On the Mac you work on, its own
+  devices run as you, as they do from Xcode and Android Studio.
 - Messages over the wire are checked for shape and size.
 - An Android version is downloaded from Google only, over HTTPS, checked against the checksum in Google's list, and only
   under terms accepted at the rig.

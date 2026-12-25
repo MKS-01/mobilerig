@@ -89,7 +89,7 @@ public enum AgentTool: String, CaseIterable, Sendable {
 
     var about: String {
         switch self {
-        case .list_devices: "The devices this Mac can reach: real phones, and the spare Mac's emulators and simulators."
+        case .list_devices: "The devices this Mac can reach: real phones, and the emulators and simulators on this Mac and on a spare Mac."
         case .screenshot: "The device's screen. tap and swipe use this picture's pixels. Opens the device's window if needed."
         case .tap: "Taps the screen once."
         case .swipe: "Drags one finger across the screen."
@@ -160,8 +160,8 @@ public enum AgentTool: String, CaseIterable, Sendable {
             return CGPoint(x: x, y: y)
         }
         if self == .list_devices { return .list }
-        // The rig's own rule for a device's name; the app then looks for it in what it has.
-        guard let device = text(.device, /[A-Za-z0-9][A-Za-z0-9._\-]{0,63}/) else { return nil }
+        // The rig's own rule for a device's name, marked for one on this Mac; the app then looks for it in what it has.
+        guard let device = text(.device, /(?:here\.)?[A-Za-z0-9][A-Za-z0-9._\-]{0,63}/) else { return nil }
         switch self {
         case .list_devices: return nil
         case .screenshot: return .screenshot(device: device)

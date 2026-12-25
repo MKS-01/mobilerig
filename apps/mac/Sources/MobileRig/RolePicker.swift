@@ -24,18 +24,17 @@ struct RolePicker: View {
     @State private var cable = Bridge.State()
 
     var body: some View {
-        PanelPage(title: "Which Mac is this?", detail: "Open the app on both Macs", symbol: "laptopcomputer", back: back) {
+        PanelPage(title: "Which Mac is this?", detail: "With a spare Mac, open the app on both", symbol: "laptopcomputer", back: back) {
             RoleCard(symbol: "laptopcomputer", title: "The one I work on", words: "Devices show up here") { pick(.mac) }
             RoleCard(symbol: "macmini", title: "The spare one", words: "It runs devices and builds") { pick(.rig) }
+            if back == nil { RoleCard(symbol: "laptopcomputer.and.iphone", title: "I only have this one", words: "Its own devices, and your phones", pick: useAlone) }
             Divider()
             if cable.isConnected {
                 Verdict(word: "Another Mac is on Thunderbolt", symbol: "checkmark", colour: .green).font(.subheadline)
             } else {
                 Label("Connect the two Macs with a Thunderbolt 4 cable", systemImage: "cable.connector").font(.subheadline).foregroundStyle(.secondary)
             }
-        } foot: {
-            if back == nil { Button("Use this Mac with your phone", action: useAlone) }
-        }
+        } foot: {}
         .holdsPanel()
         .task {
             while !Task.isCancelled {

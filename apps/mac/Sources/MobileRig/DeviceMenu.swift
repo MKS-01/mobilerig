@@ -44,7 +44,7 @@ struct DeviceMenu: View {
         Button("Install App…", systemImage: "square.and.arrow.down") { if let model { pickApp(for: model) } }
             .keyboardShortcut("o")
             .disabled(model?.device?.state != .running || model?.install != nil)
-        Button("Logs", systemImage: "text.alignleft") { if let model { openWindow(id: "logs", value: model.avd) } }
+        Button("Logs", systemImage: "text.alignleft") { if let model { openWindow(id: "logs", value: model.rig.windowID(model.avd)) } }
             .keyboardShortcut("l")
             .disabled(model == nil || model?.isIPhone == true)
         // Nothing follows it for an iPhone.

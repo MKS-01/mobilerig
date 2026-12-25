@@ -288,7 +288,8 @@ struct RunningEmulator {
 func parseDiscovery(_ text: String) -> RunningEmulator? {
     let values = ini(text)
     guard let port = values["grpc.port"].flatMap({ Int($0) }), port > 0, let token = values["grpc.token"], !token.isEmpty,
-        let avd = values["avd.name"] ?? values["avd.id"]
+        // Its id is what the SDK calls it. The name is for people: "Pixel 8a" for Pixel_8a.
+        let avd = values["avd.id"] ?? values["avd.name"]
     else { return nil }
     let serial = values["port.serial"].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
     return RunningEmulator(avd: avd, grpcPort: port, grpcToken: token, consolePort: serial)
@@ -305,6 +306,19 @@ func runningEmulators(_ home: String) -> [RunningEmulator] {
         else { return nil }
         found.pid = pid
         return found
+    }
+}
+
+/// AVDs that run without a token for us, as Android Studio starts them: they are used there, and left alone here.
+func emulatorsElsewhere(_ home: String) -> Set<String> {
+    let folder = "\(home)/Library/Caches/TemporaryItems/avd/running"
+    let files = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    return files.reduce(into: []) { found, file in
+        guard let m = file.wholeMatch(of: #/pid_(\d+)\.ini/#), let pid = pid_t(m.1), kill(pid, 0) == 0 || errno == EPERM,
+            let text = try? String(contentsOfFile: "\(folder)/\(file)", encoding: .utf8), parseDiscovery(text) == nil
+        else { return }
+        let values = ini(text)
+        found.formUnion([values["avd.name"], values["avd.id"]].compactMap(\.self))
     }
 }
 
@@ -325,25 +339,28 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private let lock = NSLock()
     /// Only what mobilerigd is in the middle of; everything else is read from the system.
     private var transient: [String: Device.State] = [:]
+    /// Emulators started here that are not up yet, so that they can be stopped before they say they are there.
+    private var starting: [String: Child] = [:]
 
     private var adb: String { "\(sdk)/platform-tools/adb" }
 
     /// `notes` is the file that keeps what each emulator took, by its key: a new one with an old name starts afresh.
     public convenience init(
         home: String, sdk: String, box: Int, notes: String? = nil, java: String = "", bootTimeout: TimeInterval = 180,
-        stopTimeout: TimeInterval = 30
+        stopTimeout: TimeInterval = 30, images: String? = nil
     ) {
         self.init(
-            home: home, sdk: sdk, box: box, notes: notes, java: java, bootTimeout: bootTimeout, stopTimeout: stopTimeout, fetch: curl)
+            home: home, sdk: sdk, box: box, notes: notes, java: java, bootTimeout: bootTimeout, stopTimeout: stopTimeout,
+            images: images, fetch: curl)
     }
 
     init(
         home: String, sdk: String, box: Int, notes: String?, java: String, bootTimeout: TimeInterval, stopTimeout: TimeInterval,
-        fetch: @escaping Fetch
+        images folder: String? = nil, fetch: @escaping Fetch
     ) {
         self.notes = Kept(path: notes)
         self.java = java
-        images = AndroidImages(sdk: sdk, folder: "\(home)/android-images", fetch: fetch)
+        images = AndroidImages(sdk: sdk, folder: folder ?? "\(home)/android-images", fetch: fetch)
         changing = ChangeLock(path: "\(home)/.android/mobilerig.lock")
         models = Shared(age: 3600) { avdModels(avdmanager(["list", "device"], home: home, sdk: sdk, java: java)) }
         (self.home, self.sdk, self.box, self.bootTimeout, self.stopTimeout) = (home, sdk, box, bootTimeout, stopTimeout)
@@ -363,14 +380,18 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         }
     }
 
+    /// What people call it, which is not always its id.
+    private func title(_ avd: String) -> String { listAvds(home).first { $0.avd == avd }?.name ?? avd }
+
     private func release(_ avd: String) { _ = lock.withLock { transient.removeValue(forKey: avd) } }
 
     public func list() -> [Device] {
-        let live = Set(runningEmulators(home).map(\.avd))
+        let live = Set(runningEmulators(home).map(\.avd)), elsewhere = emulatorsElsewhere(home)
         return listAvds(home).map { a in
             Device(
                 avd: a.avd, name: a.name, platform: .android, api: a.api, abi: a.abi,
-                state: state(of: a.avd) ?? (live.contains(a.avd) ? .running : .off), postures: a.postures,
+                state: state(of: a.avd) ?? (live.contains(a.avd) ? .running : .off),
+                detail: elsewhere.contains(a.avd) ? "Open in Android Studio" : nil, postures: a.postures,
                 tablet: a.isTablet ? true : nil)
         }
     }
@@ -405,8 +426,11 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
 
     public func boot(_ avd: String, whole _: Bool) -> ActionResult {
         guard known(avd) else { return .fail("No device named \(avd) on this rig.") }
+        guard !emulatorsElsewhere(home).contains(avd) else {
+            return .fail("\(title(avd)) is open in Android Studio. Stop it there first.")
+        }
         guard running(avd) == nil, claim(avd, .booting, unless: [.booting, .stopping]) else {
-            return .fail("\(avd) is already running.")
+            return .fail("\(title(avd)) is already running.")
         }
         let used = runningEmulators(home).compactMap(\.consolePort)
         guard let ports = freePorts(used), let arguments = emulatorArguments(avd, ports) else {
@@ -429,7 +453,9 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             release(avd)
             return .fail("The rig could not start its emulator. Press Check again on the rig.")
         }
+        lock.withLock { starting[avd] = child }
         Thread.detachNewThread { [self] in
+            defer { lock.withLock { if starting[avd] === child { starting[avd] = nil } } }
             let up = waitFor(bootTimeout) {
                 if child.exitCode != nil { return true }
                 guard let e = running(avd) else { return false }
@@ -440,14 +466,24 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
             if up, addedKeyboard, child.exitCode == nil, let e = running(avd) {
                 _ = Adb.run(adb, serial(e), ["shell", "settings put secure show_ime_with_hard_keyboard 1"], timeout: 30)
             }
+            // Killed at the limit: a half-booted emulator would hold its memory for nothing.
+            if !up { end(child) }
             release(avd)
-            if !up { child.signal(SIGTERM) }
         }
-        return .done("Booting \(avd).")
+        return .done("Booting \(title(avd)).")
     }
 
     public func stop(_ avd: String) -> ActionResult {
-        guard let e = running(avd), claim(avd, .stopping, unless: [.stopping]) else { return .fail("\(avd) is not running.") }
+        let name = title(avd)
+        guard let e = running(avd) else {
+            // Booting, and not yet heard from. Its boot sees it end and lets the device go.
+            guard let child = lock.withLock({ starting[avd] }), claim(avd, .stopping, unless: [.stopping]) else {
+                return .fail("\(name) is not running.")
+            }
+            Thread.detachNewThread { [self] in end(child) }
+            return .done("Stopping \(name).")
+        }
+        guard claim(avd, .stopping, unless: [.stopping]) else { return .fail("\(name) is already stopping.") }
         Thread.detachNewThread { [self] in
             defer { release(avd) }
             func gone() -> Bool { running(avd)?.pid != e.pid }
@@ -460,7 +496,13 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
                 _ = waitFor(5, gone)
             }
         }
-        return .done("Stopping \(avd).")
+        return .done("Stopping \(name).")
+    }
+
+    /// Asks an emulator of ours to end, and ends it when it does not.
+    private func end(_ child: Child) {
+        child.signal(SIGTERM)
+        if child.wait(10) == nil { child.signal(SIGKILL) }
     }
 
     // MARK: Adding and deleting
@@ -575,6 +617,9 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         guard let name = listAvds(home).first(where: { $0.avd == avd })?.name, key(avd) == wanted else {
             return .fail("That device has changed. Look at it again before you delete it.")
         }
+        guard !emulatorsElsewhere(home).contains(avd) else {
+            return .fail("\(name) is open in Android Studio. Stop it there first.")
+        }
         if running(avd) != nil {
             _ = stop(avd)
             guard waitFor(stopTimeout + 10, every: 0.5, { running(avd) == nil && state(of: avd) == nil }) else {
@@ -644,10 +689,10 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     }
 
     public func install(_ avd: String, path: String) -> ActionResult {
-        guard let e = running(avd), state(of: avd) == nil else { return .fail("\(avd) is not running. Boot it first.") }
+        guard let e = running(avd), state(of: avd) == nil else { return .fail("\(title(avd)) is not running. Boot it first.") }
         // -r replaces an installed copy, -t allows debug (test-only) builds.
         let r = Adb.run(adb, serial(e), ["install", "-r", "-t", path])
-        return r.ok ? .done("Installed on \(avd).") : Adb.installFailure(r, path: path)
+        return r.ok ? .done("Installed on \(title(avd)).") : Adb.installFailure(r, path: path)
     }
 }
 

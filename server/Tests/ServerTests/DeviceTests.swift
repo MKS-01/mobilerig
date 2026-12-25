@@ -38,6 +38,8 @@ struct DeviceTests {
         #expect(withKeyboard("hw.keyboard=yes\n") == nil)
         #expect(parseDiscovery("avd.name=alpha\ngrpc.port=8554\ngrpc.token=t\nport.serial=5554\n")?.consolePort == 5554)
         #expect(parseDiscovery("avd.name=alpha\n") == nil)
+        // Android Studio gives an AVD a name with spaces; everything else here goes by its id.
+        #expect(parseDiscovery("avd.name=Alpha One\navd.id=Alpha_One\ngrpc.port=8554\ngrpc.token=t\n")?.avd == "Alpha_One")
         let line = try #require(parseLogcat("  1734412345.123  1234  1256 I Tag     : \(String(repeating: "m", count: 2000))"))
         #expect(line.t == 1_734_412_345_123 && line.tag == "Tag" && line.msg.count == Limits.logMessageChars)
         #expect(parseLogcat("--------- beginning of main") == nil)
@@ -84,6 +86,18 @@ struct DeviceTests {
         #expect(try #require(processStats([stubborn.pid])[stubborn.pid]?.memBytes) > 0)
         #expect(android.stop("alpha").ok)
         #expect(stubborn.wait(15) != nil)
+    }
+
+    @Test func `an emulator that is still booting can be stopped, before it says it is there`() throws {
+        let home = temporaryFolder()
+        write("#!/bin/sh\nexit 0\n", to: "\(home)/sdk/platform-tools/adb", executable: true)
+        write("#!/bin/sh\nexec sleep 60\n", to: "\(home)/sdk/emulator/emulator", executable: true)
+        write("avd.ini.displayname=Alpha One\n", to: "\(home)/.android/avd/Alpha_One.avd/config.ini")
+        let android = AndroidDevices(home: home, sdk: "\(home)/sdk", box: 1600, notes: "\(home)/emulators.json")
+        #expect(android.boot("Alpha_One", whole: false).text == "Booting Alpha One.")
+        #expect(android.list().first?.state == .booting)
+        #expect(android.stop("Alpha_One").ok)
+        #expect(eventually { android.list().first?.state == .off })
     }
 
     @Test func `an Android version comes only under accepted terms and undamaged, and goes with its last device`() throws {

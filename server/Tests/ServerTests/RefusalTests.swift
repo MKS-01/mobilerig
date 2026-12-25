@@ -66,6 +66,20 @@ struct RefusalTests {
         #expect(rig.daemon.wirelessPort == nil && exchange(port: port, as: macIdentity, hello) == nil)
     }
 
+    @Test func `a Mac's own server is on loopback only, never on Wi-Fi, takes only the app and builds nothing`() throws {
+        #expect(throws: BindError.self) { try TestRig { options, _ in (options.isLocal, options.bind) = (true, ["127.0.0.1", "10.0.0.1"]) } }
+        let rig = try TestRig { options, _ in
+            options.isLocal = true
+            options.wireless = { true }
+            options.wirelessAddress = { "127.0.0.1" }
+        }
+        rig.daemon.followWireless()
+        #expect(rig.daemon.wirelessPort == nil)
+        #expect(exchange(port: rig.port, as: strangerIdentity, hello) == nil)
+        #expect(exchange(port: rig.port, as: macIdentity, Data("GET /v1/builds HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".utf8))?.contains("404") == true)
+        #expect(Place.onThisMac("No device named alpha on this rig.") == "No device named alpha on this Mac.")
+    }
+
     @Test func `a message that is unknown, padded, out of range or too long is refused`() {
         func refused(_ text: String) -> Bool { (try? ControlMessage.parse(Data(text.utf8))) == nil }
         for text in [

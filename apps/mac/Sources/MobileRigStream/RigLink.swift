@@ -4,7 +4,8 @@ import Synchronization
 @preconcurrency import Security // SecIdentity and SecCertificate are immutable, but not marked so
 
 /// The direct link to `mobilerigd`: mutual TLS 1.3, this Mac's key on one side and the certificate
-/// pinned at pairing on the other. Nothing else listens or connects on this Mac.
+/// pinned at pairing on the other. This Mac's own `mobilerigd` is reached the same way, on
+/// loopback with keys of its own (LocalServer.swift).
 public struct RigLink: Sendable {
     public enum Problem: LocalizedError {
         case badName(String)
@@ -61,7 +62,7 @@ public struct RigLink: Sendable {
     }
 
     /// `key`, `certificate` and `pinned` (the rig's certificate) are PEM, as pairing writes them.
-    init(
+    package init(
         rig: String, host: String, port: Int, callsign: String,
         key: String, certificate: String, pinned: String
     ) throws {

@@ -6,7 +6,7 @@
 
 <p align="center"><b>Every phone you test on, in one Mac app.</b></p>
 
-<p align="center">Your own phones over Wi-Fi, emulators and simulators on a spare Mac. No cloud, no account.</p>
+<p align="center">Your own phones over Wi-Fi, and emulators and simulators on this Mac or a spare one. No cloud, no account.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
@@ -32,7 +32,7 @@ devices you already own in one app.
 - **One place for every device.** Your real phones, emulators and simulators in one list in the menu bar, each
   opening in its own window.
 - **No USB cable for your phones.** Scan a QR code for Android. Pair an iPhone once in Apple's Device Hub.
-- **Your Mac keeps its memory.** Emulators, simulators and builds run on a second Mac, over one Thunderbolt cable.
+- **Your Mac keeps its memory.** With a second Mac, emulators, simulators and builds run there, over one Thunderbolt cable.
 - **Your own hardware.** A spare Mac instead of a rented device cloud, with nothing to sign up for.
 - **Ready for AI agents.** Switch it on and your agent can see, tap and type on your devices (early).
 
@@ -50,6 +50,12 @@ No spare Mac needed. The phone connects straight to the Mac you work on.
 
 Early: works on the two phones tried, a Galaxy S22 and an iPhone 13 mini. The [guide](docs/GUIDE.md#what-is-checked-so-far) says what is not
 checked yet.
+
+## One Mac is enough
+
+- **This Mac's own emulators and simulators** (early) boot and open from the same panel, beside your phones.
+- **Ports** (early) shows which project holds which port, such as Metro on 8081, and stops it.
+- **Storage** (early) shows what Gradle, Xcode, CocoaPods and your projects' builds take, and clears it.
 
 ## The spare Mac
 
@@ -73,7 +79,8 @@ The app calls it **the rig**. The same app runs on it, sets it up and keeps watc
 | --- | --- |
 | Your Android phone | One Apple silicon Mac on macOS 26 or later, with `adb` from Android Studio or `brew install android-platform-tools` |
 | Your iPhone (early) | One Apple silicon Mac on macOS 26 or later with Xcode 27, and iOS 27 on the iPhone |
-| Emulators, simulators and builds | A second Apple silicon Mac on macOS 26 or later and a Thunderbolt 4 (or newer) cable. For iOS simulators, Xcode on it |
+| This Mac's emulators and simulators (early) | One Apple silicon Mac on macOS 26 or later, with Android Studio or Xcode |
+| Emulators, simulators and builds on a spare Mac | A second Apple silicon Mac on macOS 26 or later and a Thunderbolt 4 (or newer) cable. For iOS simulators, Xcode on it |
 
 **1. Build the app** on the Mac you work on, then move it to Applications. This needs Xcode 26 or
 later, and nothing else.

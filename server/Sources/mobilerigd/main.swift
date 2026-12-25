@@ -1,5 +1,6 @@
-// mobilerigd, the rig's server, under launchd as _mobilerig: `mobilerigd --bind 10.0.0.1 [--port 7412]`. Each simulator has a
-// child of its own: `mobilerigd sim <udid> [--box 1600] [--developer-dir <Xcode>/Contents/Developer]`.
+// mobilerigd, the rig's server, under launchd as _mobilerig: `mobilerigd --bind 10.0.0.1 [--port 7412]`.
+// The app also runs it on the Mac you work on, for that Mac's own devices: `mobilerigd --local --home <folder> --port 0`.
+// Each simulator has a child of its own: `mobilerigd sim <udid> [--box 1600] [--developer-dir <Xcode>/Contents/Developer]`.
 import Darwin
 import Foundation
 import Server
@@ -20,7 +21,7 @@ private func options(_ arguments: [String], _ known: Set<String>) -> [String: [S
     while let argument = rest.popFirst() {
         guard argument.hasPrefix("--"), known.contains(String(argument.dropFirst(2))) else { fail("unknown option \(argument)") }
         let name = String(argument.dropFirst(2))
-        if name == "no-devices" {
+        if ["no-devices", "local"].contains(name) {
             out[name] = []
         } else {
             guard let value = rest.popFirst() else { fail("\(argument) needs a value") }
@@ -53,12 +54,16 @@ private let given = options(
     arguments,
     [
         "bind", "max-macs", "max-primaries", "port", "idle-minutes", "home", "rig", "no-devices", "sdk", "build-sdk",
-        "java-home", "macmon", "developer-dir", "phone-jar",
+        "java-home", "macmon", "developer-dir", "phone-jar", "local",
     ])
 private func value(_ name: String, _ fallback: String) -> String { given[name]?.last ?? fallback }
 
 private let userHome = ProcessInfo.processInfo.environment["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
-private let binds = given["bind"] ?? []
+/// This Mac's own devices, for the app that started it: loopback only, no builds, and it ends with the app.
+private let isLocal = given["local"] != nil
+private let binds = isLocal ? ["127.0.0.1"] : given["bind"] ?? []
+if isLocal, given["bind"] != nil || given["home"] == nil { fail("--local takes --home and no --bind") }
+Place.isThisMac = isLocal
 if binds.isEmpty, deviceWords == nil { fail("--bind <bridge address> is required (never a wildcard)") }
 private let idle = value("idle-minutes", "30")
 // "30m" must not quietly mean never.
@@ -73,7 +78,8 @@ private let buildSDK = value("build-sdk", "\(userHome)/android-sdk")
 private let jdk = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
 
 private func androidDevices() -> AndroidDevices {
-    AndroidDevices(home: userHome, sdk: sdk, box: box, notes: "\(home)/emulators.json", java: value("java-home", jdk))
+    AndroidDevices(home: userHome, sdk: sdk, box: box, notes: "\(home)/emulators.json", java: value("java-home", jdk),
+        images: isLocal ? "\(home)/android-images" : nil)
 }
 
 // The rig's devices: AVDs, USB phones and, with Xcode, iOS simulators. None runs until a Mac boots one.
@@ -162,10 +168,11 @@ private let builds = BuildQueue(buildOptions)
 
 private var daemonOptions = DaemonOptions(
     bind: binds, port: port, trust: trust, peerNames: peerFiles.map { String($0.dropLast(4)) }, rig: rig, version: version)
-daemonOptions.waitsForCable = true
+(daemonOptions.isLocal, daemonOptions.waitsForCable) = (isLocal, !isLocal)
 if let most = Int(value("max-primaries", value("max-macs", String(defaultMaxMacs)))) { daemonOptions.maxMacs = most }
 daemonOptions.audit = audit
-daemonOptions.builds = builds
+// A build is a shell on the Mac it runs on: only a rig, which has a user for it, builds.
+if !isLocal { daemonOptions.builds = builds }
 // Read each time, so a change in the rig's window needs no restart.
 daemonOptions.idleMinutes = {
     let chosen = (try? String(contentsOfFile: "\(home)/idle-minutes", encoding: .utf8))?
@@ -187,7 +194,7 @@ if given["no-devices"] == nil {
     DispatchQueue.global().async { android.tidy() }
     let manager = deviceManager(android)
     daemonOptions.devices = .init(manager: manager, uploads: "\(home)/uploads")
-    daemonOptions.sampler = MacmonSampler(value("macmon", "/opt/homebrew/bin/macmon"))
+    if !isLocal { daemonOptions.sampler = MacmonSampler(value("macmon", "/opt/homebrew/bin/macmon")) }
     daemonOptions.source = "emulator"
 }
 
@@ -208,6 +215,21 @@ private let stops = [SIGTERM, SIGINT].map { number in
     }
     source.resume()
     return source
+}
+
+// The app holds the other end of stdin: it closes when the app quits or crashes.
+if isLocal {
+    Thread.detachNewThread {
+        var byte: UInt8 = 0
+        while true {
+            let n = Darwin.read(0, &byte, 1)
+            guard n == 0 || (n < 0 && errno != EINTR) else { continue }
+            // Downloads and what runs on a phone would outlive it; emulators and simulators are meant to.
+            daemon.stop()
+            Thread.sleep(forTimeInterval: 1.5)
+            exit(0)
+        }
+    }
 }
 
 // Callsign and counts only: no usernames, hostnames or paths in logs.

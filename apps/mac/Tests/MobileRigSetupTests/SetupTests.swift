@@ -306,6 +306,16 @@ final class SetupTests {
         #expect(Bridge.read("\tinet 10.0.0.2 netmask\n\tstatus: inactive") == Bridge.State(isConnected: false, address: "10.0.0.2"))
     }
 
+    @Test func `this Mac's server gives its port, and one that says nothing is ended`() async throws {
+        #expect(LocalServer.port(in: "mobilerigd this-mac: 1 listener(s), port 62798, 1 pinned peer(s)") == 62798)
+        let silent = Process(), said = Pipe()
+        (silent.executableURL, silent.arguments, silent.standardOutput) = (URL(filePath: "/bin/sleep"), ["20"], said)
+        try silent.run()
+        let began = ContinuousClock.now
+        #expect(await LocalServer.port(said.fileHandleForReading, of: silent.processIdentifier, within: .milliseconds(300)) == nil)
+        #expect(ContinuousClock.now - began < .seconds(10))
+    }
+
     private func file(_ path: String) -> URL { home.appending(path: path) }
     private func read(_ path: String) throws -> String { try String(contentsOf: file(path), encoding: .utf8) }
 }
