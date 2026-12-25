@@ -5,9 +5,9 @@ import Testing
 @testable import MobileRigTools
 
 struct ToolsTests {
-    private func folder() throws -> URL {
+    private func folder(in parent: URL = .temporaryDirectory) throws -> URL {
         // The real path, as macOS gives it for a program's folder.
-        let made = URL.temporaryDirectory.appending(path: "tools-\(UUID().uuidString)")
+        let made = parent.appending(path: "tools-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
         return URL(filePath: try #require(made.path.withCString { realpath($0, nil) }.map { String(cString: $0) }))
     }
@@ -122,7 +122,8 @@ struct ToolsTests {
 
     /// The security of droidsim: its app gets its own .apk and data, and nothing else of this Mac's.
     @Test func quickRunKeepsAnAppFromFilesAndPrograms() async throws {
-        let home = try folder()
+        // Not in the temporary folder, where the rules let an app write.
+        let home = try folder(in: URL(filePath: "/Users/Shared"))
         defer { try? FileManager.default.removeItem(at: home) }
         let apk = home.appending(path: "Desktop/alpha.apk"), key = home.appending(path: ".android/adbkey")
         let mine = home.appending(path: ".apksim/run/mine/x"), others = home.appending(path: ".apksim/run/other/x")
