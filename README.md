@@ -36,14 +36,17 @@ It is **early**: the [guide](docs/GUIDE.md#what-is-checked-so-far) says what has
 - **No USB cable.** An Android phone scans a QR code once. An iPhone pairs once in Apple's Device Hub. [How](docs/GUIDE.md#pair-your-phone)
 - **Each opens in its own window.** Tap, swipe and type from your Mac, take screenshots, and drop an app on the window to
   install it.
+- **Its buttons are at the top of the window** when you point there: Home, Recent apps and Screenshot, and on Android also Back
+  and Rotate.
 
 ### On the Mac you work on
 
 - **Emulators and simulators** from Android Studio and Xcode boot, open and stop from the same list. Make new ones or delete
   them there too. [How](docs/GUIDE.md#emulators-and-simulators)
-- **An Android app without an emulator.** Choose an `.apk` and Google's droidsim opens it in about a second. It has no Google Play
+- **An Android app without an emulator.** Choose an `.apk` and Google's droidsim opens it in about a second. Run it again
+  and it picks up your new build. It has no Google Play
   services, permission questions or camera, so use an emulator for those. [How](docs/GUIDE.md#android-apps-without-an-emulator)
-- **Ports** shows which project holds which port, such as Metro on 8081. One click stops it. [How](docs/GUIDE.md#ports)
+- **Ports** shows which project holds which port, such as Metro on 8081, for how long and with how much memory. One click stops it. [How](docs/GUIDE.md#ports)
 - **Storage** shows what Gradle, Xcode, CocoaPods, npm and your projects' builds take. Clear one at a time, and it says
   first what the next build has to do again. [How](docs/GUIDE.md#storage)
 
@@ -53,12 +56,14 @@ It is **early**: the [guide](docs/GUIDE.md#what-is-checked-so-far) says what has
   [Wi-Fi](docs/GUIDE.md#use-it-without-the-cable) when the cable is out.
 - **It builds your project too**, as a separate user, while you watch the output on yours. Debug builds for Android and iOS
   simulators. [How](docs/GUIDE.md#build-on-the-spare-mac)
-- **You stay in control of it.** Its panel shows memory and what is running. Pause it, or stop every device at once.
+- **Android foldables and the iPhone Duo fold** in their windows, and each device has a log you can search.
+- **You stay in control of it.** Its panel shows memory and what is running. Idle devices shut down after 30 minutes, or a time you
+  choose. Pause it, or stop every device at once.
 
 ### AI agents
 
 Turn it on in Settings, and an agent such as Claude Code can see, tap and type on your devices. It can't delete a device or run a
-command. [How](docs/GUIDE.md#let-an-ai-agent-use-your-devices)
+command, and Settings lists what it did. [How](docs/GUIDE.md#let-an-ai-agent-use-your-devices)
 
 ## Get started
 

@@ -33,7 +33,7 @@ once the user says they checked it on hardware.
 
 ## README style
 
-Short, but not bare (the user, 2026-12-25: 1,500 words was too much text, 700 was cut too far). Each thing is said once;
+Short, but not bare (the user, 2026-12-25: 1,500 words was too much text, 700 was cut too far: keep it around 1,000). Each thing is said once;
 steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. In this order:
 
 1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line (each fits on one line), badge row, and a row of two links
