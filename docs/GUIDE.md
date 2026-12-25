@@ -34,6 +34,10 @@ stop there (early). An emulator that is open in Android Studio stays there: stop
 
 With a spare Mac paired, **This Mac** and **Spare Mac** at the top switch between the two.
 
+- **droidsim** (early), from Google, runs one Android app without an emulator. There is nothing to boot: choose an `.apk`, or drop one there while the panel is pinned, and
+  it opens in a device window, with Back, rotation, screenshots and its logs. Hiding the window keeps the app running. The last three stay listed, and running one again picks up a new build and keeps its data. The first time, **Get** downloads about 280 MB, and
+  updates Google's Android CLI if that is older than 1.1. The app can use the network but not read your files.
+- **Use an emulator** for what droidsim lacks: Google Play services, permission questions, the camera, a home screen, or an Android other than 17.
 - **Ports** shows which program holds which port and for which project, such as Metro on 8081. The square stops it.
 - **Storage** shows what Gradle, Xcode, CocoaPods and the others keep on disk, and what each of your projects has built. It measures once when
   the app opens; the round arrow measures again. The bin clears one, after saying what the next build has to do again. Emulators and simulators are not touched there.

@@ -200,7 +200,7 @@ public enum Listeners {
         return path.isEmpty ? nil : URL(filePath: path)
     }
 
-    private static func memory(of pid: pid_t) -> Int {
+    static func memory(of pid: pid_t) -> Int {
         var usage = rusage_info_v4()
         let ok = withUnsafeMutablePointer(to: &usage) {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }

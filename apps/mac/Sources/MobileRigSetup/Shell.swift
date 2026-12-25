@@ -128,7 +128,7 @@ public enum Shell {
 
     /// The end of a complaint, without addresses, account names or the home folder: they stay out of what
     /// the app shows.
-    static func lastLine(_ text: String) -> String {
+    package static func lastLine(_ text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).last.map(String.init) ?? "It gave no reason."
         return String(
             line.replacing(/\d{1,3}(\.\d{1,3}){3}/, with: "<address>").replacing(/\/Users\/[^\/\s]+/, with: "~")

@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigSetup
 import Testing
 
 @testable import MobileRigTools
@@ -90,5 +91,68 @@ struct ToolsTests {
         #expect(!FileManager.default.fileExists(atPath: alpha.appending(path: "app/build").path))
         #expect(FileManager.default.fileExists(atPath: alpha.appending(path: "docs/build/notes.txt").path))
         #expect(FileManager.default.fileExists(atPath: kept.appending(path: "file").path))
+    }
+
+    @Test func quickRunReadsWhatItsAppSays() throws {
+        #expect(QuickRun.event("DROIDSIM-RUN window window=414x921 resizable=true title=Alpha One") == .title("Alpha One"))
+        #expect(QuickRun.event("DROIDSIM-RUN bound pkg=com.example.alpha process=x uid=10000 pid=1048 providers=1") == .began(1048))
+        let line = try #require(QuickRun.log("12-25 22:35:22.533  9162 857052 E AndroidRuntime: bad: thing"))
+        #expect(line.level == .error && line.tag == "AndroidRuntime" && line.pid == 9162 && line.msg == "bad: thing")
+        // The same code means a crash only once the app had begun.
+        let why = QuickRun.problem("droidsim: /x/alpha.apk: not an APK (an APK is what a build makes, e.g. app/x.apk)")
+        #expect(QuickRun.ending(1, hasBegun: true, problem: why) == .crashed)
+        #expect(QuickRun.ending(1, hasBegun: false, problem: why) == .failed("Not an APK."))
+        #expect(QuickRun.ending(137, hasBegun: true, problem: nil) == .killed)
+        #expect(!QuickRun.hasSimulator("1.0.15985488") && QuickRun.hasSimulator("1.1.17205650"))
+    }
+
+    /// Its picture comes from the app under test, through memory both can write.
+    @Test func droidPicturesRefuseWhatCannotBeAPicture() {
+        #expect(DroidPictures.picture([1, 2, 2400, 1080])?.slot == 2)
+        for bad in [[1, 3, 1080, 2400], [1, -1, 1080, 2400], [1, 0, 0, 10], [1, 0, -5, 10], [1, 0, 4096, 4096], [7, 0, 10, 10], [1, 0]] {
+            #expect(DroidPictures.picture(bad) == nil, "\(bad)")
+        }
+    }
+
+    /// The security of droidsim: its app gets its own .apk and data, and nothing else of this Mac's.
+    @Test func quickRunKeepsAnAppFromFilesAndPrograms() async throws {
+        let home = try folder()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let apk = home.appending(path: "Desktop/alpha.apk"), key = home.appending(path: ".android/adbkey")
+        let mine = home.appending(path: ".apksim/run/mine/x"), others = home.appending(path: ".apksim/run/other/x")
+        for file in [apk, key, mine, others] { try write("text", file) }
+        // Outside the home folder too: a program there would later run without the sandbox.
+        let outside = "/Users/Shared/mobilerig-\(UUID().uuidString)"
+        try write("text", URL(filePath: outside))
+        defer { try? FileManager.default.removeItem(atPath: outside) }
+        let bystander = Process()
+        (bystander.executableURL, bystander.arguments) = (URL(filePath: "/bin/sleep"), ["60"])
+        try bystander.run()
+        defer { bystander.terminate() }
+        // A terminal someone may be typing in.
+        let terminal = posix_openpt(O_RDWR | O_NOCTTY)
+        defer { close(terminal) }
+        #expect(grantpt(terminal) == 0 && unlockpt(terminal) == 0)
+        let typing = String(cString: try #require(ptsname(terminal)))
+        // What an app has no program for, to try the rules with.
+        let tools = ["/bin/cat", "/usr/bin/touch", "/bin/kill", "/usr/bin/defaults", "/usr/bin/security", "/usr/bin/nc", "/bin/dd", "/usr/bin/pgrep"]
+        let open = QuickRun.rules + "(allow process-exec* \(tools.map { "(literal \"\($0)\")" }.joined()))"
+        func attempt(_ command: [String], in home: URL = home, rules: String) async throws -> Bool {
+            let all = QuickRun.confined(command, home: home.path, cli: "/none", apk: apk.path, instance: "mine", rules: rules)
+            return try await Shell.run(all[0], Array(all.dropFirst())).ok
+        }
+        for allowed in [["/bin/cat", apk.path], ["/usr/bin/touch", mine.path]] { #expect(try await attempt(allowed, rules: open), "\(allowed)") }
+        for refused in [
+            ["/bin/cat", key.path], ["/bin/cat", others.path], ["/usr/bin/touch", others.path], ["/usr/bin/touch", apk.path],
+            ["/usr/bin/touch", home.appending(path: ".zshrc").path], ["/usr/bin/touch", outside],
+            ["/bin/kill", "-0", "\(bystander.processIdentifier)"],
+            ["/bin/dd", "if=\(typing)", "count=0"], ["/bin/dd", "if=/dev/null", "of=\(typing)"],
+            // Another program's arguments, which come with its environment.
+            ["/usr/bin/pgrep", "-f", "sleep 60"],
+            ["/usr/bin/security", "list-keychains"], ["/usr/bin/nc", "-z", "-w", "2", "127.0.0.1", "5037"],
+        ] { #expect(try await !attempt(refused, rules: open), "\(refused)") }
+        // Settings are read from the real home folder, whatever home the rules are given.
+        #expect(try await !attempt(["/usr/bin/defaults", "read", "com.apple.finder"], in: .homeDirectory, rules: open))
+        #expect(try await !attempt(["/bin/cat", apk.path], rules: QuickRun.rules))
     }
 }

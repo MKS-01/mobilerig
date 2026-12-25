@@ -68,13 +68,18 @@ private struct MacPages: View {
     let rig: RigModel
     let here: RigModel
     @Environment(Panel.self) private var panel
+    @Environment(QuickRunModel.self) private var quick
 
     private var place: RigModel.Place { rig.hasRig ? panel.mac : .here }
 
     var body: some View {
         Group {
             switch panel.page {
-            case .home, .setup: HomePage(rig: rig, here: here).task(id: place) { if place == .here { await here.watch() } }
+            case .home, .setup:
+                HomePage(rig: rig, here: here)
+                    .task(id: place) { if place == .here { await here.watch() } }
+                    // Not in the section itself, which is only there once this has looked.
+                    .task(id: place) { if place == .here { await quick.watch() } }
             case .add: AddPage(rig: place == .here ? here : rig)
             case .phone: PairPhonePage(rig: rig) { panel.page = .home }
             case .settings: SettingsPage(rig: rig)
@@ -91,6 +96,7 @@ private struct HomePage: View {
     let rig: RigModel
     let here: RigModel
     @Environment(Panel.self) private var panel
+    @Environment(QuickRunModel.self) private var quick
 
     private var isHere: Bool { !rig.hasRig || panel.mac == .here }
     /// The Mac shown.
@@ -126,6 +132,7 @@ private struct HomePage: View {
             }
         } content: {
             if isHere, tab == .devices {
+                if quick.isOffered { QuickRunSection(quick: quick, here: here) }
                 if here.isAnswering == true {
                     DevicesTab(rig: here, phones: rig)
                 } else {

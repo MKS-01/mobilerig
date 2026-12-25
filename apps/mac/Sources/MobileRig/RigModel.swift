@@ -90,6 +90,8 @@ final class RigModel {
     /// Nothing on the rig was booted or opened from this Mac yet.
     var isFirstRun: Bool { !devices.isEmpty && running.allSatisfy(\.isPhone) && !devices.contains { recent.contains($0.avd) } }
     private(set) var devices: [RigDevice] = []
+    /// The apps in droidsim, which have windows like devices. Only for this Mac.
+    @ObservationIgnored weak var droidsim: QuickRunModel?
     /// Devices being made on the rig, whichever Mac asked.
     private(set) var additions: [RigAddition] = []
     /// The device a delete was asked for, and what would go with it.
@@ -184,7 +186,7 @@ final class RigModel {
             .map(\.element)
     }
 
-    func device(_ avd: String) -> RigDevice? { devices.first { $0.avd == avd } ?? phones.device(avd) }
+    func device(_ avd: String) -> RigDevice? { devices.first { $0.avd == avd } ?? phones.device(avd) ?? droidsim?.device(avd) }
 
     /// What the device's memory use is now, when the rig can tell.
     func memory(of avd: String) -> Int? { activity?.workloads.first { $0.id == avd }?.memBytes }
@@ -650,6 +652,8 @@ final class RigModel {
         // Its polling may have ended with the panel.
         if isHere { poll() }
     }
+
+    func closeWindow(of avd: String) { close[avd]?() }
 
     func windowClosed(_ avd: String) {
         shown.remove(avd)

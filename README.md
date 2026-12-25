@@ -53,7 +53,8 @@ checked yet.
 
 ## One Mac is enough
 
-- **This Mac's own emulators and simulators** (early) boot and open from the same panel, beside your phones.
+- **This Mac's own simulators** (early), and its Android emulators if you want them, boot and open from the same panel, beside your phones.
+- **Android without an emulator** (early): Google's droidsim opens your `.apk` in a device window in about a second.
 - **Ports** (early) shows which project holds which port, such as Metro on 8081, and stops it.
 - **Storage** (early) shows what Gradle, Xcode, CocoaPods and your projects' builds take, and clears it.
 

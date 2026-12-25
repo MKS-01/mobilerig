@@ -32,6 +32,13 @@ struct MobileRigApp: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
+        WindowGroup("App logs", id: "quick-logs", for: String.self) { $id in
+            if let id { QuickLogWindow(id: id, quick: delegate.quick) }
+        }
+        .defaultSize(width: 860, height: 520)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
         WindowGroup("Build output", id: "output", for: Int.self) { $id in
             if let id { OutputWindow(id: id, rig: delegate.rig) }
         }
@@ -47,14 +54,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var here = RigModel(besides: rig)
     let panel = Panel()
     private let storage = StorageModel()
+    private(set) lazy var quick = QuickRunModel(here: here)
 
     func model(of window: String) -> RigModel { window.hasPrefix(RigModel.hereMark) ? here : rig }
     func device(_ window: String) -> String { window.hasPrefix(RigModel.hereMark) ? String(window.dropFirst(RigModel.hereMark.count)) : window }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Role.saved != .rig { rig.agent.start(with: rig, and: here) }
-        if Role.saved == .mac { storage.start() }
-        panel.install(PanelView(rig: rig, here: here, thisRig: RigFirstRun(), thisMac: MacSetup()).environment(storage))
+        if Role.saved == .mac {
+            storage.start()
+            // Before an agent or the panel asks for the devices.
+            Task { await quick.look() }
+        }
+        panel.install(PanelView(rig: rig, here: here, thisRig: RigFirstRun(), thisMac: MacSetup()).environment(storage).environment(quick))
         // Only a view can open a window, so an agent that comes before the panel was ever open opens it first.
         rig.agent.openWindow = { [rig, panel] id in
             rig.agent.openWindow = nil
@@ -79,9 +91,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// It lives on in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// A phone's `adb` processes would stay behind, so quitting ends them first, for 2 seconds at most.
+    /// A phone's `adb` processes and apps in droidsim would stay behind, so quitting ends them first, for 2 seconds at most.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard PhoneCleanup.isNeeded else { return .terminateNow }
+        guard PhoneCleanup.isNeeded || !quick.runs.isEmpty else { return .terminateNow }
         var replied = false
         let reply = {
             guard !replied else { return }
@@ -89,7 +101,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         Task {
+            async let apps: Void = quick.endAll()
             await PhoneCleanup.runAll()
+            await apps
             reply()
         }
         Task {

@@ -61,6 +61,10 @@ These are known, so no need to report them. A way to get further than described 
 - A phone on Wi-Fi is paired and reached by Android's own `adb`. The app lists every Wi-Fi phone that
   `adb` is connected to, and any program on your Mac can use that connection. To end it, forget your
   Mac under Wireless debugging on the phone. Nothing about a phone is written to the rig's audit log.
+- An app in **droidsim** is a program on your Mac, not in a virtual device. macOS's sandbox keeps it from reading your home folder and other
+  disks, from changing anything but its own data and temporary files, and from the keychain, the clipboard, `adb`, terminals, and other programs' memory and environment. It can still use the network
+  and servers on this Mac, read files outside your home folder that anyone may read, see which programs run, and reach other programs' temporary files and
+  the cache all droidsim apps share. Its picture comes through memory it shares with MobileRig, which checks each one's size and place first. Google's `apksim`, which runs it, is new and undocumented. Use it for apps you built or trust.
 - A real iPhone is paired and trusted by Apple's own tools (Device Hub, `devicectl`), which any
   program on your Mac can use too. Its screen and touch use private parts of Apple's CoreDevice,
   which an Xcode update can change. Nothing about it is written to the rig's audit log.

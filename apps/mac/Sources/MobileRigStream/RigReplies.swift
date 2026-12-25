@@ -43,6 +43,13 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
         state = problem == nil ? .running : .off
     }
 
+    /// An app in droidsim on this Mac: its window is a device's.
+    public init(droidsim id: String, name: String, isRunning: Bool) {
+        (avd, self.name, platform, api, kind) = (id, name, .android, 37, nil)
+        (os, detail, postures, tablet) = (nil, nil, nil, nil)
+        state = isRunning ? .running : .off
+    }
+
     /// "iOS 27.0" or "API 36".
     public var system: String { os ?? api.map { "API \($0)" } ?? "" }
 }

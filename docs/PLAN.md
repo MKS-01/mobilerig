@@ -55,10 +55,15 @@ All of it is built and installed on both Macs. None of it has been seen working 
 - [ ] Ports names the project of a running Metro, and Stop frees 8081.
 - [ ] Storage clears one project's build files, and that project builds again.
 
+**droidsim beside this Mac's emulators** (built 2026-12-25)
+- [ ] This Mac's Devices has droidsim above the emulators and simulators.
+- [ ] A debug APK chosen in the panel opens in a phone's body like any device, takes clicks, typing, Back and rotation, and Stop closes it.
+- [ ] Hide keeps the app running, and Show brings the same screen back.
+- [ ] Its logs open in a window. A new build of the same file runs when it is run again.
+- [ ] Quitting MobileRig closes it.
+
 ### To build
 
-0. **Quick run** (agreed 2026-12-25, after Ports and Storage): one APK in Google's own `apksim`, as an experiment and for apps you trust, since the app
-   runs with your rights. It needs Android CLI 1.1 or later (`android update`, about 277 MB).
 1. **Google's next Android emulator**, tried beside the present one with an Android 17 device. The user has to accept its preview licence
    first. See [Dropping today's emulator](#dropping-todays-android-emulator).
 2. **Before a second rig or a second Mac on Thunderbolt:** a Mac has one name for all its rigs, and the app gives every Mac `10.0.0.2`.
@@ -74,6 +79,18 @@ All of it is built and installed on both Macs. None of it has been seen working 
 **Small, any time:** the rig's idle picker is blank for a value its list lacks; ending the build daemons after idle has no test; the landing page is
 renamed in mksbrew but not deployed.
 
+### Look again at Android and Xcode
+
+The user, 2026-12-25: come back to what Google and Apple have released, and plan from it. Do it when either ships a stable release, and before starting
+on droidsim or an emulator again. Run the `mobilerig-platform-check` skill, read the notes, then change this table and **To build**.
+
+| Source | Here on 2026-12-25 | Read that day | What it may change |
+|---|---|---|---|
+| [Android CLI](https://developer.android.com/tools/agents/android-cli/release-notes) | 1.1.17205650, `apksim` 0.1.0 | Its notes don't mention `apksim` | droidsim is experimental: a new version can drop `DROIDSIM_SDL2_LIB`, the control socket or the words we read. Play services, permissions or a way to stream would let it do more |
+| [Emulator](https://developer.android.com/studio/releases/emulator) | 37.3.10 | The next emulator is a preview in Android Studio Rabbit 3 Canary: Android 17 phones only, its window a separate program (Android Device Hub) | Point 1 of **To build**. Look for a stable release, and whether its gRPC stays |
+| [Android Studio](https://developer.android.com/studio/releases) | 2026.2 | not read | When the next emulator leaves Canary |
+| [Xcode](https://developer.apple.com/documentation/xcode-release-notes) | 27.1 | 27.2: shake, fall, memory pressure and slow motion for simulators, and input to iOS 17 ones. 27.3: checks on simulator runtimes, option-drag for two fingers | Our private simulator calls, on each update. Two fingers and those simulator actions are worth having here too |
+
 ### Dropping today's Android emulator
 
 The user's goal (2026-12-24): drop it if one of Google's new programs can take its place. Nothing is decided. Both were read about, not run.
@@ -86,7 +103,7 @@ The user's goal (2026-12-24): drop it if one of Google's new programs can take i
 | Google Play services | Not checked | None |
 
 The next emulator is the likely one. `droidsim` can't replace an emulator: no Play services, no permission dialogs, one app at a time, no
-live picture, and on a rig the app would run with `_mobilerig`'s own rights, next to the keys.
+home screen, and on a rig the app would run with `_mobilerig`'s own rights, next to the keys. On this Mac it runs beside them.
 
 **Before today's emulator goes, its replacement has to**
 1. start without a window as `_mobilerig`, with every port on loopback and a token;
@@ -167,6 +184,19 @@ Recipes are shell commands, so reaching `mobilerigd` means a shell on the rig. F
 - **`mobilerigd` downloads Android versions itself**, not `sdkmanager`: the SDK is the owner's, and it would bring a second emulator. Released Play Store images from
   Android 13, one per version. One nobody uses goes with its last device.
 - **The emulator starts with `-gpu host`**, its largest gain in delay, and `hw.keyboard=yes`, without which it drops every key.
+
+### droidsim
+- **Beside this Mac's Android emulators, not in their place** (the user, 2026-12-25): it is experimental. Hiding the emulators behind a setting was built and taken out the same
+  day. `apksim` is in Google's Android CLI from 1.1.
+- **The rig keeps its emulators.** There an app would run with `_mobilerig`'s rights, next to the keys.
+- **In a sandbox of ours**, as the app is a plain program of the user's: `sandbox-exec` with the rules in `QuickRun.swift`. Apple calls that tool deprecated, but
+  it works on macOS 27 and is the only way to confine a program that is not ours.
+- **In our own device window** (the user, 2026-12-25), not Google's. `apksim` offers no stream, only single screenshots: 22 a second at rest, 3 while a finger moves. But it
+  loads the SDL library it draws with from `DROIDSIM_SDL2_LIB`, so ours (`DroidScreen`) takes each picture into shared memory, with no video step. That variable is
+  undocumented: if it goes, Google's window is what is left.
+- **The app under test is not trusted.** The sandbox allows what it does not name, as Google's program needs much of macOS that is not written down. A review found that
+  other programs' environment and terminals were open to it that way (2026-12-25): refused now, and tested. The memory is sized once, so it can't be cut short under us, and a picture with an impossible size or place ends the run's screen.
+- **A phone's shape of ours** (`apps/mac/droidsim/phone.json`), so that the app leaves room for the Pixel 8's camera. On its side nothing does: the camera can cover a control.
 
 ### Real phones
 - **They connect straight to the Mac you work on** (the user, 2026-12-23), over Wi-Fi. A phone on the rig's USB is also kept.
@@ -285,6 +315,18 @@ A simulator can take about four times its memory where macOS does not share Appl
 - A light simulator boots in 3.7 s and takes 1.4 s more to stop the services. The aim was 5 GB after ten minutes: missed, by the wallpaper extensions.
 - `footprint` reads a little low for an emulator: 2.6 GiB where shutdown gave back 3.2.
 - By this sum a 32 GB rig holds seven to nine emulators and asks after five or six. Worked out, not tried.
+
+**droidsim** (this Mac, M5 Pro, 2026-12-25; `apksim` 0.1.0, in the sandbox, single runs)
+
+| | duskread (debug) | The small playground app |
+|---|---|---|
+| To the first picture, installed before | 1.3 to 1.4 s | 1.1 s |
+| Held by the app's program | about 480 MB | about 315 MB |
+
+In our own window, with the small app: 117 pictures a second while scrolling, and 17 ms (median of 12, 1 to 27) from a touch to the next picture reaching MobileRig. The display's own
+delay is not in that.
+
+lokalgrid's debug build and Beetlebug run too. Google's launcher beside the app holds about 100 MB more.
 
 ## Acceptance for what is built and not yet graded
 
