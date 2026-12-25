@@ -226,6 +226,8 @@ public final class BuildQueue: @unchecked Sendable {
 
     private static func now() -> Int { Int(Date().timeIntervalSince1970 * 1000) }
     private func folder(_ id: Int) -> String { "\(o.store)/\(id)" }
+    /// Where a build's artifact is kept: an .app zipped, an .apk as it is.
+    private func kept(_ id: Int, _ name: String, _ platform: Device.Platform?) -> String { "\(folder(id))/\(name)\(platform == .ios ? ".zip" : "")" }
     private var newest: [Build] { builds.values.sorted { $0.id > $1.id } }
 
     // A full disk must not leave the queue stuck: the build still ends in memory.
@@ -324,7 +326,7 @@ public final class BuildQueue: @unchecked Sendable {
         let name = (found as NSString).lastPathComponent
         guard name.hasSuffix(ios ? ".app" : ".apk") else { return "The artifact is not an \(ios ? ".app" : ".apk"): \(name)" }
         // An .app is a folder. It is kept as an uploaded one arrives, so an install checks it the same way.
-        let kept = "\(folder(id))/\(name)\(ios ? ".zip" : "")"
+        let kept = kept(id, name, b.platform)
         if ios {
             let zip = ["/usr/bin/ditto", "-c", "-k", "--keepParent", "--norsrc", "--noextattr", "--noacl", real, kept]
             guard Child.run(zip, timeout: 300).ok else { return "The .app could not be packed." }
@@ -491,7 +493,7 @@ public final class BuildQueue: @unchecked Sendable {
     public func artifact(_ id: Int) -> (path: String, build: Build)? {
         lock.withLock {
             guard let b = builds[id], b.status == .passed, let name = b.artifact?.name else { return nil }
-            let path = "\(folder(id))/\(name)"
+            let path = kept(id, name, b.platform)
             return FileManager.default.fileExists(atPath: path) ? (path, b) : nil
         }
     }
