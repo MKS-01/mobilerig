@@ -10,6 +10,7 @@ struct ProjectPage: View {
     @State private var chosen: Int?
     @State private var lines: [String] = []
     @State private var isAskingToClear = false
+    @State private var isAskingToRemove = false
     @Environment(Panel.self) private var panel
     @Environment(\.openWindow) private var openWindow
 
@@ -34,7 +35,7 @@ struct ProjectPage: View {
                 }
             }
             .buttonBorderShape(.capsule).controlSize(.large)
-            .disabled(builds.contains(where: \.isGoing) || rig.sending != nil || rig.isPaused || rig.isAnswering != true)
+            .disabled(builds.contains(where: \.isGoing) || rig.sending != nil || rig.removing == project || rig.isPaused || rig.isAnswering != true)
             .help(rig.folders[project] == nil ? "Build the copy \(rig.title) has" : "Send your latest changes to \(rig.title), then build them")
         } fixed: {
             cards
@@ -57,15 +58,22 @@ struct ProjectPage: View {
                     Task { rig.buildProblem = await rig.add(folder, as: project) }
                 }
                 .fixedSize()
-                .disabled(rig.isPaused || isAway)
+                .disabled(rig.isPaused || isAway || rig.removing == project)
                 .help("With the folder on this Mac, Build sends your latest changes first")
             }
             askAI
             Spacer(minLength: 0)
-            Button("Clear…") { isAskingToClear = true }
-                .fixedSize()
-                .disabled(isAway || !builds.contains { !$0.isGoing })
-                .help("Delete the finished builds from \(rig.title)")
+            Menu {
+                Button("Clear Builds…", systemImage: "xmark.bin") { (isAskingToClear, isAskingToRemove) = (true, false) }
+                    .disabled(!builds.contains { !$0.isGoing })
+                Button("Remove Project…", systemImage: "trash", role: .destructive) { (isAskingToClear, isAskingToRemove) = (false, true) }
+                    .disabled(builds.contains(where: \.isGoing) || rig.sending == project || rig.removing != nil || rig.isPaused)
+            } label: {
+                RowSymbol(symbol: "ellipsis")
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .disabled(isAway)
+            .help("More").accessibilityLabel("More for \(project)")
         }
         .task { await rig.watchBuilds() }
         .task(id: shown?.id) {
@@ -89,6 +97,12 @@ struct ProjectPage: View {
                 Text("Sending your changes").foregroundStyle(.secondary)
             }
         }
+        if rig.removing == project {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Removing from \(rig.title)").foregroundStyle(.secondary)
+            }
+        }
         if let problem = rig.buildProblem { PanelCard(text: problem) { Button("OK") { rig.buildProblem = nil } } }
         if isAskingToClear {
             PanelCard(
@@ -100,6 +114,21 @@ struct ProjectPage: View {
                     Task { rig.buildProblem = await rig.clearBuilds(of: project) }
                 }
                 Button("Cancel", role: .cancel) { isAskingToClear = false }
+            }
+        }
+        if isAskingToRemove {
+            PanelCard(
+                text: "Remove \(project) from \(rig.title)?\nIts source there, what was installed beside it and its builds are deleted. This can’t be undone. The folder on your Mac stays.",
+                symbol: "trash"
+            ) {
+                Button("Remove", role: .destructive) {
+                    isAskingToRemove = false
+                    Task {
+                        rig.buildProblem = await rig.removeProject(project)
+                        if rig.buildProblem == nil, panel.page == .project(project) { (panel.page, panel.tab) = (.home, .builds) }
+                    }
+                }
+                Button("Cancel", role: .cancel) { isAskingToRemove = false }
             }
         }
         if let note = rig.buildNotes[project] { Text(note).foregroundStyle(.secondary) }

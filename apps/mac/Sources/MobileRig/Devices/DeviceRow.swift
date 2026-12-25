@@ -194,7 +194,7 @@ struct RowButton: View {
     }
 }
 
-private struct RowSymbol: View {
+struct RowSymbol: View {
     let symbol: String
     @State private var isPointedAt = false
 

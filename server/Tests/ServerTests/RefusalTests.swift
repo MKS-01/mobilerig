@@ -44,76 +44,78 @@ struct RefusalTests {
         #expect(throws: BindError.self) { try TestRig { options, _ in options.bind = ["127.0.0.1", "203.0.113.9"] } }
     }
 
-    @Test func `wireless is off until switched on, takes only a private Wi-Fi address, and refuses an unpaired Mac`() throws {
-        let made = [("en0", "fe80::1"), ("en0", "203.0.113.9"), ("en5", "192.168.1.7"), ("en0", "192.168.1.8")].map { (interface: $0.0, address: $0.1) }
-        #expect(wirelessAddress(in: made, wifi: ["en0"]) == "192.168.1.8")
-        #expect(wirelessAddress(in: made, wifi: []) == nil)
+    @Test func `Wi-Fi is off until switched on, and a Mac's own server stays on loopback`() throws {
+        do {
+            let made = [("en0", "fe80::1"), ("en0", "203.0.113.9"), ("en5", "192.168.1.7"), ("en0", "192.168.1.8")].map { (interface: $0.0, address: $0.1) }
+            #expect(wirelessAddress(in: made, wifi: ["en0"]) == "192.168.1.8")
+            #expect(wirelessAddress(in: made, wifi: []) == nil)
 
-        nonisolated(unsafe) var isOn = false
-        let rig = try TestRig { options, _ in
-            options.wireless = { isOn }
-            options.wirelessAddress = { "127.0.0.1" }
+            nonisolated(unsafe) var isOn = false
+            let rig = try TestRig { options, _ in
+                options.wireless = { isOn }
+                options.wirelessAddress = { "127.0.0.1" }
+            }
+            rig.daemon.followWireless()
+            #expect(rig.daemon.wirelessPort == nil)
+            isOn = true
+            rig.daemon.followWireless()
+            let port = try #require(rig.daemon.wirelessPort)
+            #expect(exchange(port: port, as: macIdentity, hello)?.contains("\"rig-alpha\"") == true)
+            #expect(exchange(port: port, as: strangerIdentity, hello) == nil)
+            isOn = false
+            rig.daemon.followWireless()
+            #expect(rig.daemon.wirelessPort == nil && exchange(port: port, as: macIdentity, hello) == nil)
         }
-        rig.daemon.followWireless()
-        #expect(rig.daemon.wirelessPort == nil)
-        isOn = true
-        rig.daemon.followWireless()
-        let port = try #require(rig.daemon.wirelessPort)
-        #expect(exchange(port: port, as: macIdentity, hello)?.contains("\"rig-alpha\"") == true)
-        #expect(exchange(port: port, as: strangerIdentity, hello) == nil)
-        isOn = false
-        rig.daemon.followWireless()
-        #expect(rig.daemon.wirelessPort == nil && exchange(port: port, as: macIdentity, hello) == nil)
+        do {
+            #expect(throws: BindError.self) { try TestRig { options, _ in (options.isLocal, options.bind) = (true, ["127.0.0.1", "10.0.0.1"]) } }
+            let rig = try TestRig { options, _ in
+                options.isLocal = true
+                options.wireless = { true }
+                options.wirelessAddress = { "127.0.0.1" }
+            }
+            rig.daemon.followWireless()
+            #expect(rig.daemon.wirelessPort == nil)
+            #expect(exchange(port: rig.port, as: strangerIdentity, hello) == nil)
+            #expect(exchange(port: rig.port, as: macIdentity, Data("GET /v1/builds HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".utf8))?.contains("404") == true)
+            #expect(Place.onThisMac("No device named alpha on this rig.") == "No device named alpha on this Mac.")
+        }
     }
 
-    @Test func `a Mac's own server is on loopback only, never on Wi-Fi, takes only the app and builds nothing`() throws {
-        #expect(throws: BindError.self) { try TestRig { options, _ in (options.isLocal, options.bind) = (true, ["127.0.0.1", "10.0.0.1"]) } }
-        let rig = try TestRig { options, _ in
-            options.isLocal = true
-            options.wireless = { true }
-            options.wirelessAddress = { "127.0.0.1" }
+    @Test func `a bad message is refused, and ends the session without reaching the device`() throws {
+        do {
+            func refused(_ text: String) -> Bool { (try? ControlMessage.parse(Data(text.utf8))) == nil }
+            for text in [
+                "nonsense", "[]", #"{"type":"reboot"}"#, #"{"type":"ping","id":1,"x":1}"#, #"{"type":"ping","id":-1}"#,
+                #"{"type":"ping","id":true}"#, #"{"type":"touch","id":0,"x":1.1,"y":0,"down":true}"#,
+                #"{"type":"seen","id":1}"#, #"{"type":"refresh","id":1}"#, #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
+                #"{"type":"key","key":"\n"}"#, #"{"type":"app","action":"format","package":"a.b"}"#,
+                #"{"type":"app","action":"stop","package":"a.b;reboot"}"#, #"{"type":"select","avd":"../x"}"#,
+                #"{"type":"ping","id":1,"pad":"\#(String(repeating: "x", count: 70_000))"}"#,
+            ] {
+                #expect(refused(text), "\(text.prefix(60))")
+            }
+            for url in ["https://x.y/'; reboot; '", "https://x.y/`id`", "https://x.y/a b", "https://x.y/a\\nb", "no-scheme-here",
+                "https://x.y/'\u{301}"]
+            {
+                #expect(!Name.isURL(url), "\(url)")
+            }
+            #expect(projectName(inRequest: Data(#"{"project":"../etc"}"#.utf8)) == nil)
+            #expect(projectName(inRequest: Data(#"{"project":"sample","x":1}"#.utf8)) == nil)
+            #expect(try! ControlMessage.parse(Data(#"{"type":"touch","id":0,"x":0,"y":1,"down":true}"#.utf8)) == .touch(id: 0, x: 0, y: 1, down: true))
         }
-        rig.daemon.followWireless()
-        #expect(rig.daemon.wirelessPort == nil)
-        #expect(exchange(port: rig.port, as: strangerIdentity, hello) == nil)
-        #expect(exchange(port: rig.port, as: macIdentity, Data("GET /v1/builds HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".utf8))?.contains("404") == true)
-        #expect(Place.onThisMac("No device named alpha on this rig.") == "No device named alpha on this Mac.")
-    }
-
-    @Test func `a message that is unknown, padded, out of range or too long is refused`() {
-        func refused(_ text: String) -> Bool { (try? ControlMessage.parse(Data(text.utf8))) == nil }
-        for text in [
-            "nonsense", "[]", #"{"type":"reboot"}"#, #"{"type":"ping","id":1,"x":1}"#, #"{"type":"ping","id":-1}"#,
-            #"{"type":"ping","id":true}"#, #"{"type":"touch","id":0,"x":1.1,"y":0,"down":true}"#,
-            #"{"type":"seen","id":1}"#, #"{"type":"refresh","id":1}"#, #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
-            #"{"type":"key","key":"\n"}"#, #"{"type":"app","action":"format","package":"a.b"}"#,
-            #"{"type":"app","action":"stop","package":"a.b;reboot"}"#, #"{"type":"select","avd":"../x"}"#,
-            #"{"type":"ping","id":1,"pad":"\#(String(repeating: "x", count: 70_000))"}"#,
-        ] {
-            #expect(refused(text), "\(text.prefix(60))")
-        }
-        for url in ["https://x.y/'; reboot; '", "https://x.y/`id`", "https://x.y/a b", "https://x.y/a\\nb", "no-scheme-here",
-            "https://x.y/'\u{301}"]
-        {
-            #expect(!Name.isURL(url), "\(url)")
-        }
-        #expect(projectName(inRequest: Data(#"{"project":"../etc"}"#.utf8)) == nil)
-        #expect(projectName(inRequest: Data(#"{"project":"sample","x":1}"#.utf8)) == nil)
-        #expect(try! ControlMessage.parse(Data(#"{"type":"touch","id":0,"x":0,"y":1,"down":true}"#.utf8)) == .touch(id: 0, x: 0, y: 1, down: true))
-    }
-
-    @Test func `a viewer's bad or rig-only message ends its session and never reaches the device`() throws {
-        let rig = try TestRig()
-        for message in [#"{"type":"touch","id":0,"x":2,"y":0,"down":true}"#, #"{"type":"openUrl","url":"x:'"}"#, #"{"type":"log","lines":[]}"#] {
+        do {
+            let rig = try TestRig()
+            for message in [#"{"type":"touch","id":0,"x":2,"y":0,"down":true}"#, #"{"type":"openUrl","url":"x:'"}"#, #"{"type":"log","lines":[]}"#] {
+                let (sink, viewer) = rig.watch("alpha")
+                rig.daemon.receive(Data(message.utf8), from: viewer)
+                #expect(sink.closed?.hasPrefix("1008") == true)
+                rig.daemon.leave(viewer)
+            }
             let (sink, viewer) = rig.watch("alpha")
-            rig.daemon.receive(Data(message.utf8), from: viewer)
+            rig.daemon.receive(Data(#"{"type":"ping","id":1}"#.utf8), from: viewer, isText: false)
             #expect(sink.closed?.hasPrefix("1008") == true)
-            rig.daemon.leave(viewer)
+            #expect(rig.rig.session("alpha")?.said == [])
         }
-        let (sink, viewer) = rig.watch("alpha")
-        rig.daemon.receive(Data(#"{"type":"ping","id":1}"#.utf8), from: viewer, isText: false)
-        #expect(sink.closed?.hasPrefix("1008") == true)
-        #expect(rig.rig.session("alpha")?.said == [])
     }
 
     @Test func `a peer can't pile up work or unsent data`() throws {
@@ -139,15 +141,34 @@ struct RefusalTests {
         #expect(eventually(2) { other.feed?.avd == "alpha" })
     }
 
-    @Test func `a build request names a project and nothing else, and is small`() throws {
-        let rig = try TestRig { options, home in
-            options.builds = BuildQueue(BuildOptions(projects: "\(home)/projects", store: "\(home)/builds", home: home, env: [:], rig: "rig-alpha"))
+    @Test func `a build request or an upload is taken only in its stated shape`() throws {
+        do {
+            var paused = false
+            let rig = try TestRig { options, home in
+                options.paused = { paused }
+                options.builds = BuildQueue(BuildOptions(projects: "\(home)/projects", store: "\(home)/builds", home: home, env: [:], rig: "rig-alpha"))
+            }
+            #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"../etc"}"#.utf8))?.status == 400)
+            #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"alpha","platform":"web"}"#.utf8))?.status == 400)
+            #expect(send("POST", "/v1/builds", port: rig.port, body: Data(count: 70_000))?.status == 413)
+            #expect(send("POST", "/v1/builds", port: rig.port)?.status == 411)
+            #expect(send("POST", "/v1/projects/remove", port: rig.port, body: Data(#"{"project":"../etc"}"#.utf8))?.status == 400)
+            paused = true
+            #expect(send("POST", "/v1/projects/remove", port: rig.port, body: Data(#"{"project":"alpha"}"#.utf8))?.body.contains("is paused") == true)
+            #expect(send("GET", "/v1/shell", port: rig.port)?.status == 404)
         }
-        #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"../etc"}"#.utf8))?.status == 400)
-        #expect(send("POST", "/v1/builds", port: rig.port, body: Data(#"{"project":"alpha","platform":"web"}"#.utf8))?.status == 400)
-        #expect(send("POST", "/v1/builds", port: rig.port, body: Data(count: 70_000))?.status == 413)
-        #expect(send("POST", "/v1/builds", port: rig.port)?.status == 411)
-        #expect(send("GET", "/v1/shell", port: rig.port)?.status == 404)
+        do {
+            let rig = try TestRig()
+            let path = "/v1/devices/alpha/install"
+            #expect(send("POST", path, port: rig.port)?.status == 411)
+            #expect(send("POST", path, port: rig.port, length: 600 * 1024 * 1024)?.status == 413)
+            #expect(send("POST", path, port: rig.port, body: Data("not a zip".utf8))?.status == 415)
+            #expect(send("POST", path, port: rig.port, body: Data([0x50, 0x4B, 3, 4, 0]))?.status == 200)
+            _ = rig.rig.stop("alpha")
+            #expect(send("POST", path, port: rig.port, body: Data([0x50, 0x4B, 3, 4]))?.status == 409)
+            #expect(rig.rig.said.filter { $0.hasPrefix("install") } == ["install alpha"])
+            #expect((try? FileManager.default.contentsOfDirectory(atPath: "\(rig.home)/uploads")) == [])
+        }
     }
 
     @Test func `a device is added or deleted only as asked, never while paused, and each try is audited`() throws {
@@ -195,18 +216,5 @@ struct RefusalTests {
         paused = true
         rig.daemon.settle()
         #expect(send("GET", "/v1/devices", port: rig.port)?.body.contains("delta") == false)
-    }
-
-    @Test func `an upload must be an APK of a stated size, onto a running device`() throws {
-        let rig = try TestRig()
-        let path = "/v1/devices/alpha/install"
-        #expect(send("POST", path, port: rig.port)?.status == 411)
-        #expect(send("POST", path, port: rig.port, length: 600 * 1024 * 1024)?.status == 413)
-        #expect(send("POST", path, port: rig.port, body: Data("not a zip".utf8))?.status == 415)
-        #expect(send("POST", path, port: rig.port, body: Data([0x50, 0x4B, 3, 4, 0]))?.status == 200)
-        _ = rig.rig.stop("alpha")
-        #expect(send("POST", path, port: rig.port, body: Data([0x50, 0x4B, 3, 4]))?.status == 409)
-        #expect(rig.rig.said.filter { $0.hasPrefix("install") } == ["install alpha"])
-        #expect((try? FileManager.default.contentsOfDirectory(atPath: "\(rig.home)/uploads")) == [])
     }
 }

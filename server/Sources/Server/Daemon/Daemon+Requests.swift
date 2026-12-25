@@ -146,6 +146,12 @@ extension Daemon {
                 let r = builds.clear(project, by: by)
                 return .json(ActionReply(ok: r.ok, text: r.text), status: r.ok ? 200 : 409)
             }
+        case ("POST", "projects", 3) where path[2] == "remove":
+            return projectRequest(request, &body) { project, builds in
+                if o.paused() { return refusePaused(by, "project.remove", project) }
+                let r = builds.removeProject(project, by: by)
+                return .json(ActionReply(ok: r.ok, text: r.text), status: r.ok ? 200 : 409)
+            }
         case ("GET", "builds", 4) where path[3] == "log":
             let from = request.query["from"].flatMap { Int($0) } ?? 0
             guard let log = o.builds?.log(buildID(path[2]), from: from) else { return .failure("No such build.", status: 404) }

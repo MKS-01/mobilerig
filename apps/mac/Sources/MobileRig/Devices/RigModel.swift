@@ -110,6 +110,7 @@ final class RigModel {
     private(set) var folders = UserDefaults.standard.dictionary(forKey: "projectFolders") as? [String: String] ?? [:]
     /// The project whose source is on its way to the rig.
     private(set) var sending: String?
+    private(set) var removing: String?
     /// The last copy to the rig was started and did not end well.
     @ObservationIgnored private var sendFailed = false
     /// What the last send of a project left behind.
@@ -447,6 +448,7 @@ final class RigModel {
     private func send(_ project: Project) async throws {
         guard sending == nil else { throw Shell.Failure("\(sending!) is still being sent.") }
         guard !isPaused else { throw Shell.Failure("\(title) is paused. Resume it there.") }
+        guard removing != project.name else { throw Shell.Failure("\(project.name) is being removed.") }
         (sending, sendFailed) = (project.name, false)
         defer { sending = nil }
         // A copy under a running build would change the files it is reading.
@@ -466,6 +468,20 @@ final class RigModel {
         guard let reply = try? await paired().clearBuilds(of: project) else { return noAnswer }
         if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
         return reply.ok ? nil : reply.text
+    }
+
+    /// Nil when it is gone from the rig, else why not. The folder on this Mac is not touched.
+    func removeProject(_ project: String) async -> String? {
+        guard sending != project else { return "\(project) is still being sent." }
+        if let removing { return "\(removing) is still being removed." }
+        removing = project
+        defer { removing = nil }
+        guard let reply = try? await paired().removeProject(project) else { return noAnswer }
+        guard reply.ok else { return reply.text }
+        (folders[project], leftOut[project], buildNotes[project]) = (nil, nil, nil)
+        UserDefaults.standard.set(folders, forKey: "projectFolders")
+        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        return nil
     }
 
     /// Nil when it is queued, else why not. A project added here sends its latest changes first.
