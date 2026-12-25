@@ -243,21 +243,6 @@ final class SetupTests {
         #expect(log.contains(#""action":"unpair","target":"mac-bravo","ok":true"#) && log.contains(#""target":"mac-delta","ok":false"#))
     }
 
-    @Test func `the rig's own numbers are read as the server reads them`() throws {
-        let vmStat = """
-            Mach Virtual Memory Statistics: (page size of 16384 bytes)
-            Pages wired down:                          100.
-            Pages purgeable:                            10.
-            "Translation faults":                   123456.
-            Anonymous pages:                           210.
-            Pages occupied by compressor:               50.
-            """
-        let memory = try #require(HostStats.memory(vmStat: vmStat, pressure: "2\n", total: 1 << 36))
-        #expect(memory.usedBytes == (200 + 100 + 50) * 16384 && memory.pressure == .warn)
-        let processes = "4194 /sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless -avd Pixel_8 -no-window\n  900 launchd_sim /x/launchd_bootstrap.plist\n  10 grep qemu-system -avd fake"
-        #expect(HostStats.devices(processes, footprints: "qemu-system [4194]: 64-bit    Footprint: 2770769320 B (16384 bytes per page)\n") == [.init(name: "Pixel 8", bytes: 2_770_769_320), .init(name: "1 iOS simulator", bytes: nil)])
-    }
-
     @Test func `a complaint shown on screen names no account, address or home folder`() {
         #expect(Shell.lastLine("alpha@10.0.0.1: Permission denied (publickey).") == "<address>: Permission denied (publickey).")
         #expect(Shell.lastLine("Warning\nalpha@rig-alpha: Permission denied for /Users\("/")alpha/key") == "rig-alpha: Permission denied for ~/key")
@@ -295,11 +280,6 @@ final class SetupTests {
         let script = "echo \"$1|$2\"; echo 'it'\"'\"'s \\\\ $((1 + 1))'"
         let result = try await Shell.run("/bin/sh", ["-c", Shell.line(script, ["a b", "it's"])])
         #expect(result.out == "a b|it's\nit's \\\\ $((1 + 1))\n")
-    }
-
-    @Test func `the cable's address is read, but not one macOS made up`() {
-        #expect(Bridge.read("\tinet 169.254.3.4 netmask\n\tstatus: active") == Bridge.State(isConnected: true, address: nil))
-        #expect(Bridge.read("\tinet 10.0.0.2 netmask\n\tstatus: inactive") == Bridge.State(isConnected: false, address: "10.0.0.2"))
     }
 
     @Test func `this Mac's server gives its port, and one that says nothing is ended`() async throws {

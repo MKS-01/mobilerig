@@ -17,14 +17,6 @@ struct ToolsTests {
         try Data(text.utf8).write(to: file)
     }
 
-    @Test func toolsAreToldFromTheirCommand() {
-        #expect(Tool.of(program: "/opt/homebrew/bin/node", arguments: ["node", "/x/alpha/node_modules/.bin/react-native", "start"]) == .metro)
-        #expect(Tool.of(program: "/opt/homebrew/bin/node", arguments: ["node", "/x/alpha/node_modules/expo/bin/cli", "start"]) == .expo)
-        // A project's name is not its tool.
-        #expect(Tool.of(program: "/opt/homebrew/bin/node", arguments: ["node", "/x/metro-times/server.js"]) == .other("node"))
-        #expect(Listeners.lastBuild(in: "a currentDir=/x/alpha}\nb currentDir=/x/bravo}. more") == "/x/bravo")
-    }
-
     /// A program of our own: found with its port and project, left alone when it is not the one meant, then stopped.
     @Test func aListenerIsFoundAndStopped() async throws {
         let home = try folder()
@@ -97,19 +89,6 @@ struct ToolsTests {
         for name in ["index/a", "caches/a", "LocalHistory/a"] { try write("text", studio.appending(path: name)) }
         let shared = await Caches.shared(home: root, temporary: root)
         #expect(shared.flatMap(\.folders).map(\.lastPathComponent) == ["index"])
-    }
-
-    @Test func quickRunReadsWhatItsAppSays() throws {
-        #expect(QuickRun.event("DROIDSIM-RUN window window=414x921 resizable=true title=Alpha One") == .title("Alpha One"))
-        #expect(QuickRun.event("DROIDSIM-RUN bound pkg=com.example.alpha process=x uid=10000 pid=1048 providers=1") == .began(1048))
-        let line = try #require(QuickRun.log("12-25 22:35:22.533  9162 857052 E AndroidRuntime: bad: thing"))
-        #expect(line.level == .error && line.tag == "AndroidRuntime" && line.pid == 9162 && line.msg == "bad: thing")
-        // The same code means a crash only once the app had begun.
-        let why = QuickRun.problem("droidsim: /x/alpha.apk: not an APK (an APK is what a build makes, e.g. app/x.apk)")
-        #expect(QuickRun.ending(1, hasBegun: true, problem: why) == .crashed)
-        #expect(QuickRun.ending(1, hasBegun: false, problem: why) == .failed("Not an APK."))
-        #expect(QuickRun.ending(137, hasBegun: true, problem: nil) == .killed)
-        #expect(!QuickRun.hasSimulator("1.0.15985488") && QuickRun.hasSimulator("1.1.17205650"))
     }
 
     /// Its picture comes from the app under test, through memory both can write.

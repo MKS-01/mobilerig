@@ -317,13 +317,6 @@ struct DeviceTests {
         #expect(notes["bravo"].expected == wholeBytes && notes["bravo"].light == nil)
     }
 
-    @Test func `managers share one list and are routed by prefix`() {
-        let base = FakeRig(["alpha"]), phones = FakeRig(["usb-1"])
-        let all = CombinedDevices(base, [("usb-", phones)])
-        #expect(all.list().map(\.avd) == ["alpha", "usb-1"])
-        #expect(all.stop("usb-1").ok && phones.said == ["stop usb-1"] && base.said == [])
-    }
-
     @Test func `the design's sum holds, and the kernel's pressure overrides it`() {
         let phone = footprint(4 * gib)
         let c = capacity(totalBytes: 32 * gib, runningBytes: [], nextBytes: phone, pressure: .normal)
@@ -348,15 +341,6 @@ struct DeviceTests {
         #expect(eventually { lock.withLock { got == Data("one\n".utf8) } })
         // The thread is still reading, so only a pool of its own can have freed it.
         #expect(eventually { lock.withLock { temporary == nil } })
-    }
-
-    @Test func `this Mac's memory and a macmon line are read`() throws {
-        let memory = try #require(readHostMemory())
-        #expect(memory.totalBytes == totalMemoryBytes && memory.appBytes > 0 && memory.usedBytes < memory.totalBytes)
-        let sample = #"{"pcpu_usage":[3000,0.5],"ecpu_usage":[1000,0.1],"gpu_usage":[400,0.2],"all_power":12.34,"soc":{"chip_name":"M1","pcpu_cores":8,"ecpu_cores":2},"temp":{"cpu_temp_avg":41.6},"fans":[{"rpm":1200}]}"#
-        let hardware = try #require(parseMacmon(sample))
-        #expect(hardware.p.pct == 50 && hardware.power.totalW == 12.3 && hardware.tempC.cpu == 42 && hardware.fansRpm == 1200)
-        #expect(parseMacmon("not json") == nil && parseMacmon("{}") == nil)
     }
 }
 

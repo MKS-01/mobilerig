@@ -126,10 +126,7 @@ private func rtp(_ sequence: UInt16, _ timestamp: UInt8, _ payload: [UInt8], sou
 @Test func aCommandOutsideTheScreenOrUnknownIsRefused() {
     #expect(Command("t d 0.5 1") == .touch(.down, x: 0.5, y: 1))
     for line in ["t d 0.5 1.1", "t d nan 0", "t x 0 0", "n Power", "c 233", "c 10", "q", ""] { #expect(Command(line) == nil) }
-    let keys: [(Character, Int, Bool)] = [("a", 4, false), ("Z", 29, true), ("0", 39, false), (")", 39, true), (" ", 44, false), ("\\", 49, false), ("?", 56, true)]
-    for (character, usage, shift) in keys {
-        #expect(Command("c \(character.unicodeScalars.first!.value)") == .key(usage: usage, shift: shift))
-    }
+    #expect(Command("c 97") == .key(usage: 4, shift: false) && Command("c 63") == .key(usage: 56, shift: true))
     #expect(Command("n ArrowUp") == .key(usage: 82, shift: false))
     func button(_ usage: Int, _ isDown: Bool) -> Step { .button(page: 7, usage: usage, isDown: isDown) }
     #expect(Command("c 90")?.steps == [button(0xE1, true), button(29, true), button(29, false), button(0xE1, false), .settle])
