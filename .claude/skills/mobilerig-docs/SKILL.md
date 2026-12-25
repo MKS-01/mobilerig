@@ -44,7 +44,8 @@ steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. 
    spare Mac and AI agents.
 4. **Get started**: the commands, three steps for one Mac, what some devices also need, and the spare Mac last, as optional.
 5. **How it works**: a line on how the app reaches each kind of device, then the diagram.
-6. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
+6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links `SECURITY.md`
+   and `CONTRIBUTING.md` itself.
 
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroCBlack` board at twice its size, with sample data: your Mac
 (the panel on This Mac's Devices, one panel only: the user dropped + and Builds, 2026-12-25) joined to the spare Mac (its own panel), which its heading calls optional. No phone
