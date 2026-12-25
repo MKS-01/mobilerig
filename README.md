@@ -93,9 +93,17 @@ app on both, type the 6 digits yours shows on the spare one, and confirm. The re
 
 ## How it works
 
-The app reaches an Android phone with `adb`, an iPhone with Apple's CoreDevice, and a spare Mac, called **the rig**, through our own server
-there. This Mac's emulators and simulators use the same server, reachable only from this Mac. It is all Swift with no
-outside packages, except a small Kotlin program that `adb` starts on an Android phone.
+Every device sends its screen to the app as live pictures, and your taps and keys go back the other way. How the app reaches it depends on
+the device:
+
+- **Android phone:** over Wi-Fi with `adb`, which starts a small program of ours on the phone. Nothing is installed there.
+- **iPhone:** over Wi-Fi with CoreDevice, Apple's own link between Xcode and an iPhone.
+- **This Mac's emulators and simulators:** through our server, `mobilerigd`, which the app runs here. Only this Mac can reach it.
+- **droidsim:** the Android app runs as a program on your Mac, in a sandbox that keeps it from your files.
+- **Spare Mac**, which the app calls **the rig**: through the same server there, over Thunderbolt. The connection is encrypted, and only
+  Macs you paired get in.
+
+It is all Swift with no outside packages, except the program on the Android phone, which is Kotlin.
 
 <p align="center">
   <img src="docs/media/how-it-works.svg" alt="Your Mac runs the MobileRig app, where every device opens in its own window. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi, with no spare Mac needed. Over one Thunderbolt cable your Mac also reaches the rig, your spare Mac, which runs Android emulators, phones on USB, iOS simulators and builds of your project as a separate user.">

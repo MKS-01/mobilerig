@@ -43,7 +43,7 @@ steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. 
 3. **What it does**: the problem, one line that it is early, then a few bullets each for your phones, the Mac you work on, a
    spare Mac and AI agents.
 4. **Get started**: the commands, three steps for one Mac, what some devices also need, and the spare Mac last, as optional.
-5. **How it works**, one paragraph and the diagram.
+5. **How it works**: a line on how the app reaches each kind of device, then the diagram.
 6. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
 
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroCBlack` board at twice its size, with sample data: your Mac
