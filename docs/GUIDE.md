@@ -29,18 +29,53 @@ Device**, with both on the same Wi-Fi, and turn on **Developer Mode** on the iPh
 
 ## Use this Mac's own devices
 
-The simulators from Xcode and the emulators from Android Studio on this Mac are listed under **Devices**, and boot, open and
-stop there (early). An emulator that is open in Android Studio stays there: stop it first. Quitting MobileRig leaves running devices running.
+All of this is early, and needs no spare Mac: on the app's first screen choose **I only have this one**. You can still
+[add a spare Mac](#add-a-spare-mac) later. With one paired, **This Mac** and **Spare Mac** at the top switch between the two.
 
-With a spare Mac paired, **This Mac** and **Spare Mac** at the top switch between the two.
+### Emulators and simulators
 
-- **droidsim** (early), from Google, runs one Android app without an emulator. There is nothing to boot: choose an `.apk`, or drop one there while the panel is pinned, and
-  it opens in a device window, with Back, rotation, screenshots and its logs. Hiding the window keeps the app running. The last three stay listed, and running one again picks up a new build and keeps its data. The first time, **Get** downloads about 280 MB, and
-  updates Google's Android CLI if that is older than 1.1. The app can use the network but not read your files.
-- **Use an emulator** for what droidsim lacks: Google Play services, permission questions, the camera, a home screen, or an Android other than 17.
-- **Ports** shows which program holds which port and for which project, such as Metro on 8081. The square stops it.
-- **Storage** shows what Gradle, Xcode, Android Studio, CocoaPods, Bun, npm and the others keep on disk, and what each of your projects has built. It measures once when
-  the app opens; the round arrow measures again. The bin clears one, after saying what the next build has to do again. Emulators and simulators are not touched there.
+The simulators from Xcode and the emulators from Android Studio on this Mac are listed under **Devices**. The power symbol boots one, the eye
+shows its window and the square stops it. **+** makes a new one.
+
+- An emulator that is open in Android Studio stays there: stop it first.
+- Quitting MobileRig leaves running devices running.
+
+### Android apps without an emulator
+
+**droidsim**, from Google, runs one Android app as a program on your Mac, so there is nothing to boot.
+
+1. The first time, press **Get** on the droidsim row. It downloads about 280 MB, and updates Google's Android CLI if that is older than 1.1.
+   Without the CLI, **Get** opens Google's page for it.
+2. Press **Choose APK…**, or drop an `.apk` there while the panel is pinned. A debug build is fine.
+3. The app opens in a device window. Click, scroll and type in it; Back, rotation, screenshots and its logs are in the window's bar and menu.
+
+- Hiding the window keeps the app running. The square stops it, and so does quitting MobileRig.
+- The last three apps stay listed. Running one again picks up a new build and keeps its data. To start as new, right-click it and choose
+  **Erase Its Data and Run…**
+- If an app crashes, its row says so and its logs stay there.
+- The app can use the network, but can't read your files. Use it for apps you built or trust: [what it can reach](../SECURITY.md).
+- **Use an emulator** for what droidsim lacks: Google Play services, permission questions, the camera, a home screen, or an Android other
+  than 17. With the phone on its side, the drawn camera can cover a button.
+- droidsim is experimental at Google, so an update of theirs can break it.
+
+### Ports
+
+Shows the dev tools that hold a port, such as Metro, Expo, Flutter, Gradle, `adb` and emulators, with the project, how long each has run and
+its memory. Your other programs are under **Other programs**.
+
+The square stops one. It asks first for an emulator or a program it doesn't know, and before it forces one that won't stop.
+
+### Storage
+
+Shows what builds and downloads leave on disk, largest first.
+
+- **Shared by all projects**: Gradle and its versions, Kotlin/Native, Xcode builds, iPhone symbols, Android Studio's index, CocoaPods, Swift, Flutter, Bun
+  and npm packages, and Metro. Only those you have are listed.
+- **Your projects**: choose the folder they are in, to see what each has built.
+
+It measures once when the app opens; the round arrow measures again. The bin clears one, after saying how much that frees and what the next
+build has to do again. It clears nothing while a tool that uses the files is running, nor a project's folder with a file git does not ignore. Emulators,
+simulators and Android Studio's Local History are never touched.
 
 ## Add a spare Mac
 

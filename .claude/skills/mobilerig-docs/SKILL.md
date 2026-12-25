@@ -42,12 +42,12 @@ one-screen README cut too much). Long steps go in `docs/GUIDE.md`, linked from t
    anywhere: the user found one per section ruined the page.
 3. **What it does**: the problem in two or three sentences, then up to five benefits.
 4. **Your own phones** and **the spare Mac**, a few bullets each.
-5. **Get started**: requirements, the commands that build the app, then pairing and the spare Mac in two lines each.
+5. **Get started**: requirements, the commands that build the app, then what to do with one Mac, as a table (the user, 2026-12-25), and the spare Mac last, as optional.
 6. **Builds and AI agents**, one bullet each, then **How it works** with the diagram.
 7. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
 
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroCBlack` board at twice its size, with sample data: your Mac
-(the panel on Devices, one panel only: the user dropped + and Builds, 2026-12-25) joined to the spare Mac (its own panel). No phone
+(the panel on This Mac's Devices, one panel only: the user dropped + and Builds, 2026-12-25) joined to the spare Mac (its own panel), which its heading calls optional. No phone
 window on it (the user, 2026-12-25), nothing overlapping and no emulator or simulator windows. When a page changes,
 redraw the board and the picture together.
 
