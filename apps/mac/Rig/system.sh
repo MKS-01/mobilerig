@@ -1,9 +1,9 @@
 #!/bin/bash
 # Prepares this Mac to be a rig. MobileRig runs it once, as root, after macOS has asked for your
-# password. Safe to run again: it only changes what is not set yet. It
+# password. Safe to run again: it only changes what is not set yet. uninstall.sh takes it off again. It
 #   1. adds _mobilerig, a hidden user without a password, which runs devices and builds instead of you
 #   2. lets you start things as _mobilerig, and nothing as root
-#   3. keeps this Mac awake on power, also with the lid closed
+#   3. stops this Mac sleeping: on power, and with the lid closed, which holds on battery too
 #   4. gives the Thunderbolt cable its fixed address
 #   5. starts the rig server with this Mac, as _mobilerig
 #   6. installs Apple's command line tools and Homebrew, if they are missing
@@ -16,13 +16,17 @@ SERVICE=io.github.mks-01.mobilerig.mobilerigd
 SUPPORT="/Library/Application Support/MobileRig"
 SERVER="$SUPPORT/server"
 
-# 1. The _mobilerig user: an id below 500, no password, no login shell.
-if ! dscl . -read /Users/_mobilerig >/dev/null 2>&1; then
-  used=" $(dscl . -list /Users UniqueID | awk '{print $2}' | tr '\n' ' ') $(dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | tr '\n' ' ') "
-  id=""
-  for i in $(seq 499 -1 400); do
-    case "$used" in *" $i "*) ;; *) id=$i; break ;; esac
-  done
+# 1. The _mobilerig user: an id below 500, no password, no login shell. IsHidden is written last, so a run
+# that was cut short is finished here, with the id it already has.
+if ! dscl . -read /Users/_mobilerig IsHidden 2>/dev/null | grep 'IsHidden: 1$' >/dev/null; then
+  id=$(dscl . -read /Users/_mobilerig UniqueID 2>/dev/null | awk '$1 == "UniqueID:" {print $2}' || true)
+  [ -n "$id" ] || id=$(dscl . -read /Groups/_mobilerig PrimaryGroupID 2>/dev/null | awk '$1 == "PrimaryGroupID:" {print $2}' || true)
+  if [ -z "$id" ]; then
+    used=" $(dscl . -list /Users UniqueID | awk '{print $2}' | tr '\n' ' ') $(dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | tr '\n' ' ') "
+    for i in $(seq 499 -1 400); do
+      case "$used" in *" $i "*) ;; *) id=$i; break ;; esac
+    done
+  fi
   [ -n "$id" ] || { echo "No free user id between 400 and 499" >&2; exit 1; }
   dscl . -create /Groups/_mobilerig
   dscl . -create /Groups/_mobilerig PrimaryGroupID "$id"
@@ -48,7 +52,7 @@ visudo -cf "$rule" >/dev/null
 install -m 0440 -o root -g wheel "$rule" /etc/sudoers.d/mobilerig
 rm -f "$rule"
 
-# 3. Awake on power.
+# 3. Awake. disablesleep is for every power source: macOS has no setting for the lid on power only.
 pmset -c sleep 0
 pmset -a disablesleep 1
 
@@ -135,7 +139,9 @@ echo "installing Apple's command line tools" >tools.status
 if [ ! -x /Library/Developer/CommandLineTools/usr/bin/git ]; then
   # softwareupdate lists the tools only while this file exists.
   asked=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
-  touch "$asked"
+  # Made new, never followed: any account can put a link there first, and this runs as root.
+  rm -f "$asked"
+  (set -C; : >"$asked")
   label=$(softwareupdate -l 2>/dev/null | sed -n 's/^ *\* Label: \(Command Line Tools.*\)$/\1/p' | sort -V | tail -1)
   [ -n "$label" ] && softwareupdate -i "$label"
   rm -f "$asked"

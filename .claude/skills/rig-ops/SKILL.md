@@ -23,6 +23,7 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 
 ## What the app installs on the rig
 
+- `apps/mac/Rig/uninstall.sh` takes all of this off again. It deletes devices and builds: the person runs it.
 - Once, as root, `apps/mac/Rig/system.sh`: the `_mobilerig` user, `/etc/sudoers.d/mobilerig` (the owner may run
   things as `_mobilerig`, nothing as root), no sleep on power, the cable's address, the launchd service,
   the command line tools and Homebrew.

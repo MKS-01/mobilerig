@@ -55,8 +55,9 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/DroidScreen/      the library `apksim` draws through in place of SDL, loaded into the app under test: trust nothing it says
   Sources/MobileRigSetup/   LocalServer (this Mac's own `mobilerigd`), and the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
-  Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
-                            the Android program to the .app
+  Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, uninstall.sh,
+                            mobilerigd and the Android program to the .app
+  Rig/uninstall.sh          takes it off a rig again, run by a person with sudo
   Sources/MobileRig/        the SwiftUI app: a panel under a menu bar icon of our own (Panel.swift; every page is a PanelPage), and
                             windows only for devices, logs and a build's output. No Dock icon. build-app.sh makes the .app, signed ad hoc. Device bodies are read
                             from Xcode and the Android SDK at run time (DeviceArt): never copy that art into the repo

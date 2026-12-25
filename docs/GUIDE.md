@@ -100,6 +100,8 @@ Security. Open it on both Macs, and pick **The spare one** there and **The one I
 [setup skill](../.claude/skills/mobilerig-setup/SKILL.md) has it run what it can and tell you the
 steps that need a person.
 
+The spare Mac then stays awake with its lid closed, **on battery too**. Don't carry it closed in a bag.
+
 ## Use it without the cable
 
 Thunderbolt is the way to work. For when it is out, open the app **on the spare Mac** and turn on **Wireless**. Your Mac learns the way the next
@@ -128,6 +130,18 @@ While the spare Mac is paused nothing can be added or deleted. Your own phones h
 
 Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac, press
 **Check again** so its server is updated too.
+
+## Remove it from the spare Mac
+
+**Reset…** only makes the two Macs forget each other. To take the setup off as well, quit the app on the spare Mac and run:
+
+```bash
+sudo bash /Applications/MobileRig.app/Contents/Resources/Rig/uninstall.sh
+```
+
+It asks first. The server, its user with its emulators, projects and builds, the sudo rule, the paired keys, the
+Thunderbolt address and staying awake with the lid closed all go. Homebrew, what it installed, Apple's command line
+tools and Remote Login stay. Then delete the app. Early: not tried on a real rig.
 
 ## Build on the spare Mac
 

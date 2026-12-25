@@ -83,6 +83,9 @@ final class SetupTests {
         let guardLine = "if ps -axww -o command= | grep -xF \"/bin/bash $SUPPORT/tools.sh\" >/dev/null; then exit 0; fi"
         let stop = try #require(script.range(of: guardLine)), write = try #require(script.range(of: "cat >\"$SUPPORT/tools.sh\""))
         #expect(stop.upperBound < write.lowerBound)
+        // Uninstalling takes off the same folder and service.
+        let uninstall = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../Rig/uninstall.sh").standardizedFileURL, encoding: .utf8)
+        #expect(uninstall.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && uninstall.contains("SERVICE=\(RigSetup.service)\n"))
 
         // The folder has a space in its name, and a file that can't be copied stops the rest.
         let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
