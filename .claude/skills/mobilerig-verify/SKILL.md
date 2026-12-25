@@ -1,6 +1,6 @@
 ---
 name: mobilerig-verify
-description: MobileRig's verify recipe, in tiers (static, unit + security-refusal tests, Mac app, run on the rig, latency), and how to check the Mac app's look. Use after any change before calling it done, and to grade a milestone against its acceptance list in docs/PLAN.md.
+description: MobileRig's verify recipe, in tiers (static, unit + security-refusal tests, Mac app, run on the rig, latency), and how to check the Mac app's look. Use after any change before calling it done, and to grade a milestone against its acceptance list in .mobilerig/PLAN.md.
 ---
 
 # Verify a MobileRig change
