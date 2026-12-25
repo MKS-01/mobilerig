@@ -6,7 +6,7 @@
 
 <p align="center"><b>See and control your phones, emulators and simulators from your Mac.</b></p>
 
-<p align="center">Works on one Mac. Add a spare one to run devices and builds there.</p>
+<p align="center">Works on one Mac. Add a spare one to use its memory for devices and builds.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
