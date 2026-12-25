@@ -133,11 +133,6 @@ Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, w
   `select` is sent only by the viewer.
 - A change that cannot be additive makes version 2, and `hello.protocol` says which. The app
   checks it, and asks for both Macs to be updated.
-- Two exceptions, both before any release, when the project was renamed. On 2026-12-20 (from `lsim` to
-  `mml`): `hello.daemon`, the `x-mml-from` header, the Bonjour services (since removed) and the pairing
-  labels. On 2026-12-24 (from `mml` to `mobilerig`): `hello.daemon`, the `x-mobilerig-from` and
-  `x-mobilerig-computer` headers and the pairing labels. Nothing bridges old and new, so update both
-  Macs together and pair them again.
 - `docs/PROTOCOL.md` changes in the same commit as `server/Sources/Server/Wire.swift`, or as the pairing
   messages in `apps/mac/Sources/MobileRigSetup/PairMessages.swift`.
 

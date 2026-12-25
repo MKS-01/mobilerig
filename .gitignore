@@ -11,8 +11,6 @@ dist/
 *.log
 .idea/
 .mobilerig/
-# The folder's name before 2026-12-24; it still holds private patterns on some machines.
-.mml/
 
 # Keys, certificates and signing files never enter the repo
 *.pem
