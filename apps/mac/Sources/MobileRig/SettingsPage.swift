@@ -43,7 +43,7 @@ struct SettingsPage: View {
             }
             PanelRow(
                 symbol: "macmini", title: rig.hasRig ? "Set up again" : "Set up a spare Mac",
-                detail: rig.hasRig ? "Pairs with a spare Mac" : "For emulators, simulators and builds"
+                detail: rig.hasRig ? "Pairs with a spare Mac" : "Runs devices and builds for this one"
             ) {
                 Button("Set up…") { panel.page = .setup }
             }

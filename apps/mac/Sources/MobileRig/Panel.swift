@@ -14,7 +14,10 @@ final class Panel: NSObject {
         case adding(URL)
     }
 
-    enum Tab: String, CaseIterable { case devices = "Devices", builds = "Builds", rig = "Rig" }
+    enum Tab: String {
+        case devices = "Devices", builds = "Builds", rig = "Rig", ports = "Ports", storage = "Storage"
+        static func all(_ place: RigModel.Place) -> [Tab] { place == .here ? [.devices, .ports, .storage] : [.devices, .builds, .rig] }
+    }
 
     /// Asked on whatever page shows, for work that goes on across pages.
     struct Question {
@@ -30,7 +33,13 @@ final class Panel: NSObject {
     /// Back was pressed: the first page shows, whatever was started here before.
     var asksAgain = false
     private(set) var question: Question?
+    /// The Mac the home page is about. Only a choice once a spare Mac is paired.
+    var mac: RigModel.Place = UserDefaults.standard.bool(forKey: "showsThisMac") ? .here : .spare {
+        didSet { UserDefaults.standard.set(mac == .here, forKey: "showsThisMac") }
+    }
+    /// The spare Mac's tab, and this one's.
     var tab = Tab.devices
+    var hereTab = Tab.devices
     var isPinned = false
     /// The pages are only there while it is: their polling ends with them.
     private(set) var isOpen = false

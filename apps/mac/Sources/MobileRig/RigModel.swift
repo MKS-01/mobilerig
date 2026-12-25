@@ -18,11 +18,20 @@ final class RigModel {
         var isWhole = false
     }
 
+    /// The spare Mac, or the Mac this runs on as a rig for itself.
+    enum Place { case spare, here }
+    let place: Place
+    var isHere: Bool { place == .here }
+
+    /// Both Macs can have a device of one name, so windows and agents know this Mac's by another.
+    func windowID(_ avd: String) -> String { isHere ? Self.hereMark + avd : avd }
+    static let hereMark = "here."
+
     /// `open MobileRig.app --args -rig rig-bravo` picks another rig.
     private(set) var name = savedName
     /// What System Settings calls the rig. The callsign stays its identity, in keys and logs.
     private(set) var computer = UserDefaults.standard.string(forKey: "computer.\(savedName)")
-    var title: String { computer ?? name }
+    var title: String { isHere ? "This Mac" : computer ?? name }
     var canMakeDevices: Bool { hasRig && isAnswering == true && problem == nil && !isPaused }
     /// How installing a build went, by project.
     var buildNotes: [String: String] = [:]
@@ -64,6 +73,7 @@ final class RigModel {
     private(set) var isUnplugged = false
     /// Why something asked of the rig came to nothing.
     var noAnswer: String {
+        if isHere { return "This Mac’s devices are not answering. Quit MobileRig and open it again." }
         guard isUnplugged else { return "\(title) is not answering." }
         return wireless == nil ? "The Thunderbolt cable is unplugged." : "The cable is unplugged, and \(title) does not answer over Wi-Fi."
     }
@@ -80,6 +90,8 @@ final class RigModel {
     /// Nothing on the rig was booted or opened from this Mac yet.
     var isFirstRun: Bool { !devices.isEmpty && running.allSatisfy(\.isPhone) && !devices.contains { recent.contains($0.avd) } }
     private(set) var devices: [RigDevice] = []
+    /// The apps in droidsim, which have windows like devices. Only for this Mac.
+    @ObservationIgnored weak var droidsim: QuickRunModel?
     /// Devices being made on the rig, whichever Mac asked.
     private(set) var additions: [RigAddition] = []
     /// The device a delete was asked for, and what would go with it.
@@ -113,11 +125,12 @@ final class RigModel {
     /// Devices with a window open.
     private(set) var shown: Set<String> = []
     /// Started or shown from this Mac, newest first.
-    private(set) var recent = UserDefaults.standard.stringArray(forKey: "recentDevices") ?? []
+    private(set) var recent: [String]
+    private var recentKey: String { isHere ? "recentDevicesHere" : "recentDevices" }
 
     /// This Mac's own Wi-Fi phones, which no rig is needed for.
-    let phones = PhonesModel()
-    let agent = AgentAccess()
+    let phones: PhonesModel
+    let agent: AgentAccess
     /// The device windows that are streaming, for the agent to use the one a person sees.
     @ObservationIgnored var screens: [String: DeviceModel] = [:]
 
@@ -132,13 +145,21 @@ final class RigModel {
     @ObservationIgnored private var logs: [String: DeviceLog] = [:]
     @ObservationIgnored private var logsShown: Set<String> = []
 
-    /// The rig itself has no rig to ask.
+    /// The spare Mac's devices, and this Mac's phones. The rig itself has no rig to ask.
     init() {
+        (place, phones, agent) = (.spare, PhonesModel(), AgentAccess())
+        recent = UserDefaults.standard.stringArray(forKey: "recentDevices") ?? []
         guard Role.saved != .rig else { return }
         poll()
-        agent.start(with: self)
         network.pathUpdateHandler = { [weak self] _ in Task { @MainActor in self?.poll() } }
         network.start(queue: .global(qos: .utility))
+    }
+
+    /// This Mac's own simulators and emulators. Nothing is started or asked until something shows them.
+    init(besides spare: RigModel) {
+        (place, phones, agent) = (.here, spare.phones, spare.agent)
+        recent = UserDefaults.standard.stringArray(forKey: "recentDevicesHere") ?? []
+        (name, computer, hasRig, wireless) = ("this-mac", nil, true, nil)
     }
 
     /// After pairing: the rig this Mac now belongs to.
@@ -165,7 +186,7 @@ final class RigModel {
             .map(\.element)
     }
 
-    func device(_ avd: String) -> RigDevice? { devices.first { $0.avd == avd } ?? phones.device(avd) }
+    func device(_ avd: String) -> RigDevice? { devices.first { $0.avd == avd } ?? phones.device(avd) ?? droidsim?.device(avd) }
 
     /// What the device's memory use is now, when the rig can tell.
     func memory(of avd: String) -> Int? { activity?.workloads.first { $0.id == avd }?.memBytes }
@@ -173,6 +194,12 @@ final class RigModel {
     // MARK: Asking the rig
 
     func paired() async throws -> RigLink {
+        if isHere {
+            // Asked each time: a server that ended is started again, on another port.
+            let link = try await LocalServer.shared.reach()
+            (self.link, callsign) = (link, link.callsign)
+            return link
+        }
         if let link { return link }
         let link = try await RigLink.paired(with: name, wireless: usesWiFi ? wireless : nil)
         self.link = link
@@ -213,6 +240,7 @@ final class RigModel {
             while !Task.isCancelled {
                 await self?.refresh()
                 guard let self else { return }
+                if isHere, watchers == 0, shown.isEmpty, startingSince.isEmpty, additions.allSatisfy({ $0.phase == .failed }) { return }
                 try? await Task.sleep(for: watchers > 0 || !startingSince.isEmpty || additions.contains { $0.phase != .failed } ? .seconds(2) : .seconds(15))
             }
         }
@@ -239,11 +267,11 @@ final class RigModel {
             additions = list.additions
             self.activity = now
             self.reach = reach
-            remember(wireless: reach.wireless)
+            if !isHere { remember(wireless: reach.wireless) }
             (isAnswering, isUnplugged) = (true, false)
             // Also how one ended that ran on while the rig was away.
             if builds.contains(where: \.isGoing) { await loadProjects() }
-            if !hasAskedName, let status = try? await link.status() {
+            if !isHere, !hasAskedName, let status = try? await link.status() {
                 hasAskedName = true
                 computer = status.computer
                 UserDefaults.standard.set(computer, forKey: "computer.\(name)")
@@ -259,6 +287,11 @@ final class RigModel {
             if case .otherVersion = error { needsUpdate = true }
         } catch {
             guard !Task.isCancelled else { return }
+            if isHere {
+                (isAnswering, activity) = (false, nil)
+                problem = (error as? Shell.Failure)?.localizedDescription
+                return
+            }
             let cable = await Bridge.state()
             guard !Task.isCancelled else { return }
             (isAnswering, isUnplugged) = (false, !cable.isConnected)
@@ -283,7 +316,7 @@ final class RigModel {
 
     // MARK: Adding and deleting
 
-    private var oldServer: String { "The rig server on \(title) is too old for this. Update the app on both Macs." }
+    private var oldServer: String { isHere ? noAnswer : "The rig server on \(title) is too old for this. Update the app on both Macs." }
 
     /// Nil with the reason why there is none.
     func catalog() async -> (catalog: RigCatalog?, problem: String?) {
@@ -320,7 +353,7 @@ final class RigModel {
         defer { busy.remove(device.avd) }
         message = nil
         do { deleting = (device, try await paired().belongings(of: device.avd)) } catch let error as URLError where error.code == .badServerResponse {
-            message = Message(avd: device.avd, text: "\(device.name) can't be deleted now. If it is still there, update the app on both Macs.", asks: false)
+            message = Message(avd: device.avd, text: "\(device.name) can't be deleted now. Look again in a moment\(isHere ? "." : ", and if it is still there, update the app on both Macs.")", asks: false)
         } catch { message = Message(avd: device.avd, text: noAnswer, asks: false) }
     }
 
@@ -616,7 +649,11 @@ final class RigModel {
         shown.insert(avd)
         self.close[avd] = close
         remember(avd)
+        // Its polling may have ended with the panel.
+        if isHere { poll() }
     }
+
+    func closeWindow(of avd: String) { close[avd]?() }
 
     func windowClosed(_ avd: String) {
         shown.remove(avd)
@@ -647,6 +684,6 @@ final class RigModel {
 
     private func remember(_ avd: String) {
         recent = Array(([avd] + recent.filter { $0 != avd }).prefix(8))
-        UserDefaults.standard.set(recent, forKey: "recentDevices")
+        UserDefaults.standard.set(recent, forKey: recentKey)
     }
 }

@@ -196,6 +196,7 @@ final class AndroidImages: @unchecked Sendable {
         let accepted = (try? String(contentsOfFile: "\(sdk)/licenses/\(image.licence)", encoding: .utf8)) ?? ""
         guard accepted.split(whereSeparator: \.isWhitespace).contains(Substring(image.licenceHash)) else {
             return "Google's terms for \(name) are not accepted on this rig, or have changed since."
+                + (Place.isThisMac ? " Accept them in Android Studio's SDK Manager." : "")
         }
         let files = FileManager.default
         try? files.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

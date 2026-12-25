@@ -1,0 +1,18 @@
+{
+  "name": "mobilerig-phone",
+  "description": "The shape of a Pixel 8: room for its camera at the top",
+  "apiLevel": 37,
+  "width": 1080,
+  "height": 2400,
+  "densityDpi": 420,
+  "locale": "en-US",
+  "night": false,
+  "fontScale": 1.0,
+  "refreshRate": 120,
+  "systemBars": true,
+  "statusBarHeight": 50,
+  "navigationBarHeight": 24,
+  "sensors": { "accelerometer": [0, 9.80665, 0], "gyroscope": [0, 0, 0], "light": 300 },
+  "location": { "enabled": true, "latitude": 37.4220, "longitude": -122.0841, "altitude": 10, "accuracy": 5 },
+  "camera": "none"
+}

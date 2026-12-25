@@ -2,7 +2,7 @@
 
 Open-source (Apache-2.0) tool that turns a spare Mac (**the rig**) into an emulator,
 simulator and build machine, driven live from a native app on the main Mac
-(**the Mac**). Decisions and the roadmap are in `docs/PLAN.md`. The
+(**the Mac**). The app also runs the Mac's own simulators, its emulators, and Android apps in Google's droidsim, with no second Mac. Decisions and the roadmap are in `docs/PLAN.md`. The
 canvas (the app as it is now, older designs archived below) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
@@ -51,7 +51,9 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
                             screen and input through native/mobilerig-android. A real iPhone:
                             devicectl for the list and installs, mobilerig-iphone for the screen
   Sources/MobileRigAgent/   the way in for an AI agent: the MCP messages, the tools' checks and the socket
-  Sources/MobileRigSetup/   the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
+  Sources/MobileRigTools/   who holds which port on this Mac, what mobile builds leave on its disk, and droidsim (Google's `apksim`, `QuickRun.swift`, its screen in `DroidPictures.swift`)
+  Sources/DroidScreen/      the library `apksim` draws through in place of SDL, loaded into the app under test: trust nothing it says
+  Sources/MobileRigSetup/   LocalServer (this Mac's own `mobilerigd`), and the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and
                             the Android program to the .app
@@ -78,7 +80,7 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
 
 ## Rules
 
-- **Framework-blind.** The rig runs devices and shell recipes from `mobilerig.toml`. No code
+- **Framework-blind.** (The app's Ports and Storage pages name tools such as Metro and Gradle, and only name them.) The rig runs devices and shell recipes from `mobilerig.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI is
   only the sample app.
 - **Ports and adapters.** The device contract is `server/Sources/Server/Devices.swift`. Private Apple
@@ -96,6 +98,8 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
   Never weaken any of these, even temporarily or behind a debug flag:
   - `mobilerigd` binds to the bridge interface only (and loopback), never Ethernet or `0.0.0.0`. The one exception: while
     Wireless is switched on at the rig, one private IPv4 address of its Wi-Fi card, under the same pinned TLS.
+  - The app's own server for this Mac (`mobilerigd --local`) listens on 127.0.0.1 only, on a port macOS picks, with the same mutual TLS and
+    keys of its own in `~/.mobilerig/local`, never this Mac's pairing key. It takes one caller, builds nothing, never goes on Wi-Fi and ends with the app.
   - Every connection is mutual TLS 1.3 with keys pinned at pairing. No unauthenticated
     endpoint exists, health checks included. The one exception is the pairing listener below.
   - Pairing opens only at the rig (the app's pairing listener, its own port, never `mobilerigd`), for 2
@@ -107,7 +111,10 @@ The repo is public: `SECURITY.md` and `CONTRIBUTING.md` must stay true to the ru
     to the exact certificate pinned at pairing. It opens no listening port there, and the key is never
     logged, shown or written anywhere new. On the rig the app opens one port, the pairing listener,
     under the rules above, and only while pairing is open.
-  - Builds and emulators run as the `_mobilerig` standard user, never as the owner or root.
+  - Builds and emulators run as the `_mobilerig` standard user, never as the owner or root. The one exception (the user, 2026-12-25): on
+    the Mac you work on, its own emulators and simulators run as you, as from Xcode and Android Studio. Nothing is built there.
+  - An app in droidsim runs as you, on the Mac you work on, and only inside the sandbox in `QuickRun.rules`: it reads its own `.apk` and data, writes
+    its data and temporary files, and reaches no keychain, clipboard, terminal, `adb`, settings or other programs, their environment included. What it sends of its screen is checked in `DroidPictures`. Never on the rig, and never without the sandbox.
   - For a real iPhone, `mobilerig-iphone` takes the picture by UDP on your Mac's end of Apple's CoreDevice tunnel:
     bound only to that private address, hearing only the phone, open only while its window is.
   - AI agents reach the app only by a Unix socket (folder 0700, socket 0600, the caller's user checked), never
@@ -154,6 +161,7 @@ make test       # the server's tests
 make app        # the Mac app, as apps/mac/dist/MobileRig.app, with mobilerigd inside
 make app-test   # its Swift tests; builds mobilerigd first and runs it on loopback for the link tests
 make phone-test # the tests of the real iPhone stream's wire code and refusals
+make tools-test # the tests of the logic of Ports, Storage and droidsim, part of app-test
 make android-test # the tests of the program on an Android phone: who may connect, bad messages, a slow link
 make latency    # touch to changed frame on a paired rig (boots an emulator there if none runs)
 ```

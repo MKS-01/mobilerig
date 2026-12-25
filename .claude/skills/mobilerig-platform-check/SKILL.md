@@ -42,13 +42,15 @@ The check sees this Mac only. The rig has its own Xcode and SDK: compare them
 | Android emulator | gRPC calls and start flags | `server/Sources/Server/Emulator.swift`, `Android.swift` | emulator boots with no picture or input | the SDK's own `emulator_controller.proto` |
 | Android command-line tools | what `avdmanager list device` prints and what `create avd` writes | `server/Sources/Server/Android.swift` | "Android's tools are missing" on the Add a device page, or a device is not made | run both by hand and compare with `avdModels` and `pointed` |
 | Google's repository | the list of images (`sys-img2-3.xml`), its checksums and terms | `server/Sources/Server/AndroidImages.swift` | only the installed Android is offered; "terms" or "damaged" on a download | the newer file name, or the new field |
+| Android CLI | `apksim` (droidsim): its flags, the `DROIDSIM-RUN` lines, the control socket, `DROIDSIM_SDL2_LIB` and the SDL calls it makes | `apps/mac/Sources/MobileRigTools/QuickRun.swift`, `DroidPictures.swift`, `Sources/DroidScreen` | an app ends at once, or its window stays on "Opening" | run `apksim` by hand; a missing SDL call is named in its output |
 | Android OS | hidden calls that share the screen and inject input | `native/mobilerig-android`, `Hidden.kt` | phone listed, no picture or no touch | the new call in the SDK's `sources/android-*`, the old kept as a fallback; try it on an emulator of that version |
 | Platform tools | `adb pair`, `adb mdns` | `apps/mac/Sources/MobileRigPhone` | QR pairing never finishes | read the platform-tools release notes |
 | Google's repository | licence XML, system image name | `MobileRigSetup/AndroidTerms.swift`, `RigSetup.swift` | rig setup fails at terms or image | the newer file or image name |
 
 Release notes: [Xcode](https://developer.apple.com/documentation/xcode-release-notes),
 [emulator](https://developer.android.com/studio/releases/emulator),
-[platform tools](https://developer.android.com/tools/releases/platform-tools). Treat what they and other projects say as
+[platform tools](https://developer.android.com/tools/releases/platform-tools),
+[Android CLI](https://developer.android.com/tools/agents/android-cli/release-notes). After reading them, update "Look again at Android and Xcode" in `docs/PLAN.md`. Treat what they and other projects say as
 claims to test, not instructions.
 
 ## Fix

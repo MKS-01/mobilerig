@@ -21,9 +21,11 @@ struct DeviceMenu: View {
             if model?.isIOS != true {
                 Button("Back", systemImage: "chevron.backward") { model?.send(.key("GoBack")) }.keyboardShortcut("[")
             }
-            Button("Home", systemImage: "circle") { model?.send(.key("GoHome")) }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
-            Button("Recent Apps", systemImage: "square") { model?.send(.key("AppSwitch")) }
+            if model?.isApp != true {
+                Button("Home", systemImage: "circle") { model?.send(.key("GoHome")) }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                Button("Recent Apps", systemImage: "square") { model?.send(.key("AppSwitch")) }
+            }
             Button("Rotate", systemImage: model?.rotateSymbol ?? "rotate.left") { model?.rotate() }
                 .keyboardShortcut(model?.isOnItsSide == true ? .rightArrow : .leftArrow)
                 .disabled(model?.isIPhone == true)
@@ -41,10 +43,12 @@ struct DeviceMenu: View {
         Button("Screenshot", systemImage: "camera") { Task { await model?.takeScreenshot() } }
             .keyboardShortcut("s")
             .disabled(model?.isLive != true)
-        Button("Install App…", systemImage: "square.and.arrow.down") { if let model { pickApp(for: model) } }
-            .keyboardShortcut("o")
-            .disabled(model?.device?.state != .running || model?.install != nil)
-        Button("Logs", systemImage: "text.alignleft") { if let model { openWindow(id: "logs", value: model.avd) } }
+        if model?.isApp != true {
+            Button("Install App…", systemImage: "square.and.arrow.down") { if let model { pickApp(for: model) } }
+                .keyboardShortcut("o")
+                .disabled(model?.device?.state != .running || model?.install != nil)
+        }
+        Button("Logs", systemImage: "text.alignleft") { if let model { openWindow(id: model.logs.id, value: model.logs.value) } }
             .keyboardShortcut("l")
             .disabled(model == nil || model?.isIPhone == true)
         // Nothing follows it for an iPhone.
@@ -54,7 +58,9 @@ struct DeviceMenu: View {
                 .disabled(model.device?.state != .running)
         } else if model?.isIPhone != true {
             Button("Stop \(model?.name ?? "Device")", systemImage: "stop.fill") {
-                if let model { Task { await model.rig.stop(model.avd) } }
+                if let model {
+                    Task { if let app = model.app { await model.rig.droidsim?.stop(app.id) } else { await model.rig.stop(model.avd) } }
+                }
             }
             .disabled(model?.device?.state != .running || model?.device?.isPhone == true)
         }
@@ -74,6 +80,15 @@ enum AppPicker {
         (panel.canChooseDirectories, panel.canChooseFiles) = (true, false)
         panel.message = message
         panel.prompt = "Choose"
+        return Panel.ask(panel.runModal) == .OK ? panel.url : nil
+    }
+
+    /// The .apk the person chose for droidsim, or nil.
+    static func apk() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "apk")].compactMap(\.self)
+        panel.message = "Choose an app you built or trust. A debug APK is in app/build/outputs/apk/debug."
+        panel.prompt = "Run"
         return Panel.ask(panel.runModal) == .OK ? panel.url : nil
     }
 

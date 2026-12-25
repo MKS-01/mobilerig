@@ -1,6 +1,7 @@
 import AVFoundation
 import MobileRigPhone
 import MobileRigStream
+import MobileRigTools
 import Observation
 import UniformTypeIdentifiers
 
@@ -26,6 +27,14 @@ final class DeviceModel {
     var handset: String { name.hasPrefix("iPad") ? "iPad" : "iPhone" }
     /// A phone this Mac streams from itself. Known by its id, so it holds also while the phone is away.
     var isOnThisMac: Bool { isIPhone || avd.hasPrefix("wifi-") }
+    /// An app in droidsim: no Home or Recents, and only its own log.
+    var isApp: Bool { avd.hasPrefix(QuickRunModel.mark) }
+    /// Changes when the app starts again under the same window.
+    var run: Int { app.flatMap { rig.droidsim?.runs[$0.id]?.number } ?? 0 }
+    var app: QuickRunModel.App? { isApp ? rig.droidsim?.app(shownAs: avd) : nil }
+
+    /// Which log window is its.
+    var logs: (id: String, value: String) { app.map { ("quick-logs", $0.id) } ?? ("logs", rig.windowID(avd)) }
 
     var isLive: Bool { stream.status == .streaming }
     var canDrive: Bool { isLive && stream.mayDrive }
@@ -38,6 +47,9 @@ final class DeviceModel {
         if isIPhone {
             guard let tool = Devicectl.find(), let helper = IPhoneEngine.bundled else { return }
             engine = IPhoneEngine(id: avd, devicectl: tool, helper: helper, renderer: renderer)
+        } else if isApp {
+            guard let app, let screen = rig.droidsim?.runs[app.id]?.screen else { return }
+            engine = DroidEngine(screen, app: app.file, renderer: renderer)
         } else if isOnThisMac {
             guard let adb = Adb.find() else { return }
             engine = PhoneEngine(id: avd, adb: adb, renderer: renderer)
@@ -53,7 +65,7 @@ final class DeviceModel {
             if rig.screens[avd] === self { rig.screens[avd] = nil }
         }
         async let streaming: Void = engine.run()
-        async let logging: Void = follow(engine.logs)
+        async let logging: Void = isApp ? () : follow(engine.logs)
         for await snapshot in engine.snapshots { stream = snapshot }
         _ = await (streaming, logging)
     }
@@ -119,6 +131,8 @@ final class DeviceModel {
     var install: RigModel.Install? { rig.installs[avd] }
 
     func install(_ files: [URL]) async {
+        // An app has nowhere to install another: that one gets a window of its own.
+        if isApp { return say("Choose it in the panel, next to droidsim") }
         let outcome = await rig.install(files, on: avd)
         say(outcome.text, isError: !outcome.ok)
     }

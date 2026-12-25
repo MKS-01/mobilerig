@@ -26,6 +26,8 @@ its own device; see [One session, step by step](#one-session-step-by-step).
   It refuses a Wi-Fi or Ethernet address. One listener per address, at most 4, all with the
   same TLS and the same pinned peers. One bad address stops it before any listener opens;
   one that is not there yet (the cable is out) is waited for, and checked the same way when it comes.
+- `mobilerigd --local`, which the app runs for its own Mac's devices, speaks this protocol on 127.0.0.1 only, on a port macOS picks and
+  its first line names. Its `rig` is `this-mac`, its texts say "this Mac", and every `/v1/builds` route answers 404.
 - **Wireless**, off by default: while a file the rig's own app writes is there, it also listens on one private IPv4
   address of the rig's Wi-Fi card, same port, same TLS, same peers. It follows the address, and closes with the switch.
   `GET /v1/hello` then has `wireless`, the rig's `.local` name, which the Mac keeps for when the cable is out.
@@ -195,6 +197,8 @@ A real phone on a USB cable also appears here, with `kind: "usb"` (absent means 
 emulator) and an `avd` of `usb-` plus 8 hex digits, a hash of its serial: the serial
 itself never leaves the rig. It is `running` when adb has it authorized and `off`
 otherwise, and then `detail` says why in words. `boot` and `stop` on it are refused.
+
+An emulator that Android Studio runs is `off` with a `detail`: `boot` and `delete` on it are refused.
 
 An iOS simulator has `platform: "ios"`, `kind: "simulator"`, `os` (such as `"iOS 27.0"`),
 `api: null` and an `avd` of `ios-<name>-<version>`, such as `ios-iphone-17e-27.0`. Only a rig

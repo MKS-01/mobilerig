@@ -20,7 +20,7 @@ struct DeviceWindow: View {
     private var stream: StreamSnapshot { model.stream }
 
     private var device: DeviceBody {
-        DeviceBody(picture: stream.pictureSize, name: model.device?.name, isIOS: model.isIOS)
+        DeviceBody(picture: stream.pictureSize, name: model.isApp ? "Pixel 8" : model.device?.name, isIOS: model.isIOS)
     }
 
     var body: some View {
@@ -83,15 +83,15 @@ struct DeviceWindow: View {
         // A phone held upright is too narrow for a title: the buttons matter more.
         .onGeometryChange(for: Bool.self) { $0.size.width >= 460 } action: { fitsTitle = $0 }
         .toolbar(removing: fitsTitle ? nil : .title)
-        .task(id: attempt) { await model.run(on: display.sampleBufferRenderer) }
+        .task(id: [attempt, model.run]) { await model.run(on: display.sampleBufferRenderer) }
         .focusedSceneValue(model)
         .onAppear {
-            let avd = model.avd
-            model.rig.windowOpened(avd) { dismissWindow(id: "device", value: avd) }
+            let window = model.rig.windowID(model.avd)
+            model.rig.windowOpened(model.avd) { dismissWindow(id: "device", value: window) }
         }
         .onDisappear { model.rig.windowClosed(model.avd) }
         // While there is no picture the rig's list says why.
-        .task(id: model.isLive) { if !model.isLive, !model.isOnThisMac { await model.rig.watch() } }
+        .task(id: model.isLive) { if !model.isLive, !model.isOnThisMac, !model.isApp { await model.rig.watch() } }
         .navigationTitle(model.name)
         .navigationSubtitle(subtitle)
         .toolbar {
@@ -104,10 +104,12 @@ struct DeviceWindow: View {
                         Button("Back", systemImage: "chevron.backward") { model.send(.key("GoBack")) }
                             .help("Back")
                     }
-                    Button("Home", systemImage: "circle") { model.send(.key("GoHome")) }
-                        .help("Home")
-                    Button("Recent Apps", systemImage: "square") { model.send(.key("AppSwitch")) }
-                        .help("Recent apps")
+                    if !model.isApp {
+                        Button("Home", systemImage: "circle") { model.send(.key("GoHome")) }
+                            .help("Home")
+                        Button("Recent Apps", systemImage: "square") { model.send(.key("AppSwitch")) }
+                            .help("Recent apps")
+                    }
                 }
                 .disabled(!model.canDrive)
             }
@@ -133,7 +135,7 @@ struct DeviceWindow: View {
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
                 if fitsTitle, !model.isIPhone {
-                    Button("Logs", systemImage: "text.alignleft") { openWindow(id: "logs", value: model.avd) }
+                    Button("Logs", systemImage: "text.alignleft") { openWindow(id: model.logs.id, value: model.logs.value) }
                         .help("Show the device's logs")
                 }
                 Menu("More", systemImage: "ellipsis") { DeviceMenu(model: model) }
@@ -332,7 +334,9 @@ private struct EmptyScreen: View {
 
     var body: some View {
         Group {
-            if model.isIPhone {
+            if model.isApp {
+                app
+            } else if model.isIPhone {
                 iPhone
             } else if model.isOnThisMac {
                 wireless
@@ -364,7 +368,7 @@ private struct EmptyScreen: View {
                     EmptyState(
                         title: reason == nil ? "\(model.rig.title) isn’t answering" : "No picture from \(model.name)",
                         symbol: reason == nil ? "moon.zzz" : "exclamationmark.triangle",
-                        line: reason ?? "Check that it is awake and connected. This window keeps trying."
+                        line: reason ?? (model.rig.isHere ? model.rig.noAnswer : "Check that it is awake and connected. This window keeps trying.")
                     ) {
                         Button("Try again", action: retry)
                     }
@@ -375,6 +379,17 @@ private struct EmptyScreen: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .padding(12)
+    }
+
+    /// An app in droidsim. Its window closes when it ends, so this is mostly its start.
+    @ViewBuilder private var app: some View {
+        if model.run == 0 {
+            EmptyState(title: "\(model.name) has ended", symbol: "power", line: "Its logs may say why.") {
+                Button("Run again") { if let app = model.app { Task { await model.rig.droidsim?.run(app.file) } } }
+            }
+        } else if model.stream.status != .streaming {
+            ProgressView("Opening \(model.name)")
+        }
     }
 
     /// A real iPhone, which this Mac reaches itself.

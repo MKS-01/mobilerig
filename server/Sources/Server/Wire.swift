@@ -344,7 +344,7 @@ enum Outgoing {
     static let pace = text(["type": "pace"])
     static func device(_ avd: String?) -> String { text(["type": "device", "avd": avd ?? NSNull()]) }
     static func notice(error: Bool, _ words: String) -> String {
-        text(["type": "notice", "level": error ? "error" : "info", "text": words.cut(to: 500)])
+        text(["type": "notice", "level": error ? "error" : "info", "text": Place.words(words).cut(to: 500)])
     }
 
     private static func text(_ fields: [String: Any]) -> String {

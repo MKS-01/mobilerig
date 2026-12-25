@@ -5,6 +5,8 @@ import SwiftUI
 /// What the panel shows: the first run, the spare Mac's own page, or the Mac you work on.
 struct PanelView: View {
     let rig: RigModel
+    /// This Mac's own devices.
+    let here: RigModel
     let thisRig: RigFirstRun
     let thisMac: MacSetup
     @AppStorage("role") private var savedRole: String?
@@ -29,7 +31,7 @@ struct PanelView: View {
             switch role {
             case nil:
                 RolePicker(back: Role.saved == .mac ? { finish() } : nil) { panel.picked = $0 } useAlone: {
-                    // A phone this Mac reaches itself needs no rig. One can still be set up later, from the panel.
+                    // This Mac's own devices and phones need no rig. One can still be set up later, from the panel.
                     UserDefaults.standard.removeObject(forKey: MacSetup.unfinished)
                     Role.mac.save()
                     finish()
@@ -38,11 +40,12 @@ struct PanelView: View {
             case .mac? where panel.page == .setup || Role.saved != .mac:
                 MacSetupPages(rig: rig, model: thisMac) { askAgain() } done: {
                     thisMac.page = .looking
+                    panel.mac = .spare
                     finish()
                 }
             case .mac?:
                 // The first setup ends here by itself; a later one starts from the beginning.
-                MacPages(rig: rig).onAppear {
+                MacPages(rig: rig, here: here).onAppear {
                     panel.picked = nil
                     if thisMac.page == .ready { thisMac.page = .looking }
                 }
@@ -63,13 +66,21 @@ struct PanelView: View {
 /// The Mac you work on, once it is set up.
 private struct MacPages: View {
     let rig: RigModel
+    let here: RigModel
     @Environment(Panel.self) private var panel
+    @Environment(QuickRunModel.self) private var quick
+
+    private var place: RigModel.Place { rig.hasRig ? panel.mac : .here }
 
     var body: some View {
         Group {
             switch panel.page {
-            case .home, .setup: HomePage(rig: rig)
-            case .add: AddPage(rig: rig)
+            case .home, .setup:
+                HomePage(rig: rig, here: here)
+                    .task(id: place) { if place == .here { await here.watch() } }
+                    // Not in the section itself, which is only there once this has looked.
+                    .task(id: place) { if place == .here { await quick.watch() } }
+            case .add: AddPage(rig: place == .here ? here : rig)
             case .phone: PairPhonePage(rig: rig) { panel.page = .home }
             case .settings: SettingsPage(rig: rig)
             case .project(let name): ProjectPage(rig: rig, project: name).id(name)
@@ -83,53 +94,86 @@ private struct MacPages: View {
 
 private struct HomePage: View {
     let rig: RigModel
+    let here: RigModel
     @Environment(Panel.self) private var panel
+    @Environment(QuickRunModel.self) private var quick
 
-    /// Tabs are about the spare Mac, so there are none without it.
-    private var hasTabs: Bool { rig.hasRig && rig.problem == nil && rig.isAnswering == true }
+    private var isHere: Bool { !rig.hasRig || panel.mac == .here }
+    /// The Mac shown.
+    private var model: RigModel { isHere ? here : rig }
+    /// The spare Mac's tabs need it to answer; this Mac's ports and storage are always there.
+    private var hasTabs: Bool { isHere || (rig.problem == nil && rig.isAnswering == true) }
+    private var tab: Panel.Tab { isHere ? panel.hereTab : panel.tab }
 
     var body: some View {
         @Bindable var panel = panel
-        PanelPage(title: rig.hasRig ? rig.title : rig.myTitle, detail: detail, symbol: rig.hasRig ? "macmini" : "laptopcomputer") {
-            RowButton(symbol: "plus", label: rig.canMakeDevices ? "Add a device" : "Pair a phone") { panel.page = .add }
+        PanelPage(title: isHere ? rig.myTitle : rig.title, detail: detail, symbol: isHere ? "laptopcomputer" : "macmini") {
+            RowButton(symbol: "plus", label: model.canMakeDevices ? "Add a device" : "Pair a phone") { panel.page = .add }
             RowButton(symbol: "gearshape", label: "Settings") { panel.page = .settings }
         } fixed: {
+            if rig.hasRig {
+                Picker("Mac", selection: $panel.mac) {
+                    Text("This Mac").tag(RigModel.Place.here)
+                    Text("Spare Mac").tag(RigModel.Place.spare)
+                }
+                .panelSwitch()
+            }
             if hasTabs {
-                Picker("Show", selection: $panel.tab) { ForEach(Panel.Tab.allCases, id: \.self) { Text($0.rawValue) } }
+                Picker("Show", selection: isHere ? $panel.hereTab : $panel.tab) { ForEach(Panel.Tab.all(model.place), id: \.self) { Text($0.rawValue) } }
                     .panelSwitch()
             }
             if rig.agent.isOn {
                 PanelRow(symbol: "sparkles", title: "Agents can control your devices") { Button("Turn Off") { rig.agent.isOn = false } }
             }
-            if !hasTabs || panel.tab == .devices {
+            if !hasTabs || tab == .devices {
                 if let message = rig.message { MessageCard(rig: rig, message: message) }
-                if let asked = rig.deleting { deleteCard(asked) }
+                if isHere, let message = here.message { MessageCard(rig: here, message: message) }
+                if let asked = model.deleting { deleteCard(asked) }
             }
         } content: {
-            if !rig.hasRig {
-                PhoneList(rig: rig)
-                Divider()
-                PanelLink(symbol: "macmini", title: "Set up a spare Mac", detail: "For emulators, simulators and builds") { panel.page = .setup }
+            if isHere, tab == .devices {
+                if quick.isOffered { QuickRunSection(quick: quick, here: here) }
+                if here.isAnswering == true {
+                    DevicesTab(rig: here, phones: rig)
+                } else {
+                    if here.isAnswering == false || here.problem != nil {
+                        PanelSign(title: "No emulators or simulators", line: here.problem ?? here.noAnswer, symbol: "exclamationmark.triangle")
+                    } else {
+                        ProgressView("Looking for devices").controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+                    }
+                    Divider()
+                    PhoneList(rig: rig)
+                }
+                if !rig.hasRig {
+                    Divider()
+                    PanelLink(symbol: "macmini", title: "Set up a spare Mac", detail: "Runs devices and builds for this one") { panel.page = .setup }
+                }
             } else if !hasTabs {
                 trouble
                 Divider()
                 PhoneList(rig: rig)
             } else {
-                switch panel.tab {
-                case .devices: DevicesTab(rig: rig)
+                switch tab {
+                case .devices: DevicesTab(rig: rig, phones: rig)
+                case .ports: PortsTab()
+                case .storage: StorageTab()
                 case .builds: BuildsTab(rig: rig)
                 case .rig: RigTab(rig: rig)
                 }
             }
         } foot: {
-            if hasTabs, panel.tab == .devices, let memory = rig.activity?.memory {
-                MemoryBar(memory: memory, devices: rig.activity?.capacity?.devicesBytes ?? 0, capacity: rig.activity?.capacity, isShort: true)
+            if hasTabs, tab == .devices, let activity = model.activity, let memory = activity.memory {
+                MemoryBar(memory: memory, devices: activity.capacity?.devicesBytes ?? 0, capacity: activity.capacity, isShort: true)
             }
         }
     }
 
     private var detail: String? {
-        if !rig.hasRig { return "Your phones" }
+        if isHere {
+            // The spare Mac's state shows also while this one is looked at.
+            guard rig.hasRig else { return "Devices, ports and storage" }
+            return rig.isAnswering == true ? "Spare Mac connected" : rig.isAnswering == nil ? nil : "Spare Mac not connected"
+        }
         if rig.needsUpdate { return nil }
         if rig.problem != nil { return "Can’t connect" }
         switch rig.isAnswering {
@@ -170,15 +214,17 @@ private struct HomePage: View {
 
     private func deleteCard(_ asked: (device: RigDevice, takes: RigBelongings)) -> some View {
         let isRunning = asked.device.state == .running
-        return DeleteCard(name: asked.device.name, takes: asked.takes, isRunning: isRunning, place: "on the spare Mac") {
-            rig.deleting = nil
-            Task { await rig.delete(asked.device, key: asked.takes.key) }
-        } cancel: { rig.deleting = nil }
+        return DeleteCard(name: asked.device.name, takes: asked.takes, isRunning: isRunning, place: model.isHere ? "on this Mac" : "on the spare Mac") {
+            model.deleting = nil
+            Task { await model.delete(asked.device, key: asked.takes.key) }
+        } cancel: { model.deleting = nil }
     }
 }
 
 private struct DevicesTab: View {
     let rig: RigModel
+    /// Phones are this Mac's, whichever Mac is shown.
+    let phones: RigModel
     @Environment(Panel.self) private var panel
 
     var body: some View {
@@ -196,27 +242,34 @@ private struct DevicesTab: View {
                 Divider()
             }
             if rig.devices.isEmpty, rig.additions.isEmpty {
-                PanelSign(title: "No devices yet", line: "Press + to make one on the spare Mac.", symbol: "smartphone", colour: .secondary)
+                PanelSign(title: "No devices yet", line: "Press + to make one on \(rig.isHere ? "this" : "the spare") Mac.", symbol: "smartphone", colour: .secondary)
                 Divider()
             }
             if !rig.running.isEmpty {
                 VStack(spacing: 6) { ForEach(rig.running) { DeviceRow(rig: rig, device: $0) } }
                 Divider()
             }
-            if rig.isFirstRun, !rig.isPaused, let first = rig.off.first(where: { $0.platform == .android && !$0.isPhone }) {
+            if !rig.isHere, rig.isFirstRun, !rig.isPaused, let first = rig.off.first(where: { $0.platform == .android && !$0.isPhone }) {
                 FirstDevice(rig: rig, device: first)
+                Divider()
+            }
+            // This Mac can have a long list of simulators: phones in use come before it.
+            if phonesFirst {
+                PhoneList(rig: phones)
                 Divider()
             }
             if !rig.off.isEmpty {
                 TabHeading("Off")
                 VStack(spacing: 6) { ForEach(rig.off) { DeviceRow(rig: rig, device: $0).disabled(rig.isPaused) } }
-                Divider()
+                if !phonesFirst { Divider() }
             }
-            PhoneList(rig: rig)
+            if !phonesFirst { PhoneList(rig: phones) }
         }
         // For what each device is expected to take.
         .task { await rig.watchStatus(every: .seconds(10)) }
     }
+
+    private var phonesFirst: Bool { rig.isHere && !phones.phones.devices.isEmpty }
 }
 
 /// Straight after setup: one device to boot, and where a project comes in.
@@ -254,7 +307,7 @@ private struct AddPage: View {
 
     var body: some View {
         if rig.canMakeDevices, !isPhone {
-            NewDevicePages(place: "on the spare Mac", taken: rig.devices.map(\.name) + rig.additions.map(\.name), back: { panel.page = .home }) {
+            NewDevicePages(place: rig.isHere ? "on this Mac" : "on the spare Mac", taken: rig.devices.map(\.name) + rig.additions.map(\.name), back: { panel.page = .home }) {
                 kinds
             } load: {
                 await rig.catalog()
@@ -262,7 +315,7 @@ private struct AddPage: View {
                 let why = await rig.add(new)
                 // To where it can be seen coming.
                 if why == nil {
-                    if panel.page == .add { (panel.page, panel.tab) = (.home, .devices) }
+                    if panel.page == .add { (panel.page, panel.tab, panel.hereTab) = (.home, .devices, .devices) }
                 } else if !panel.isOpen || panel.page != .add {
                     rig.message = .init(avd: "", text: "\(new.name) was not created. \(why ?? "")", asks: false)
                 }

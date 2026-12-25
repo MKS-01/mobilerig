@@ -279,7 +279,7 @@ struct Response {
         Response(status: status, body: Server.json(value))
     }
     static func failure(_ text: String, status: Int) -> Response {
-        json(ActionReply(ok: false, text: text), status: status)
+        json(ActionReply(ok: false, text: Place.words(text)), status: status)
     }
     static let notFound = Response(status: 404, type: "text/plain", body: Data("not found".utf8))
 

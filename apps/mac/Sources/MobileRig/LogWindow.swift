@@ -6,18 +6,40 @@ import SwiftUI
 struct LogWindow: View {
     let avd: String
     let rig: RigModel
-    @State private var selected: [DeviceLog.Entry] = []
-    @State private var isAtEnd = true
-    @FocusState private var isSearching: Bool
     @Environment(\.openWindow) private var openWindow
 
     private var name: String { rig.device(avd)?.name ?? "Device" }
 
     var body: some View {
-        @Bindable var log = rig.log(of: avd)
+        let log = rig.log(of: avd)
+        LogView(name: name, log: log) {
+            if !log.isFollowing {
+                EmptyState(title: "No logs yet", symbol: "text.alignleft", line: "Lines arrive while \(name)’s window is open and the device is running.") {
+                    Button("Open the window") { openWindow(id: "device", value: rig.windowID(avd)) }
+                }
+            } else {
+                EmptyState(title: "Waiting for logs", symbol: "text.alignleft", line: rig.device(avd)?.platform == .ios
+                    ? "Only apps you install are shown. os_log and NSLog get here, print() does not." : "Nothing logged yet.")
+            }
+        }
+        .onAppear { rig.logOpened(avd) }
+        .onDisappear { rig.logClosed(avd) }
+    }
+}
+
+/// Log lines with their search, levels and details. `none` shows while there are no lines at all.
+struct LogView<None: View>: View {
+    let name: String
+    @Bindable var log: DeviceLog
+    @ViewBuilder let none: None
+    @State private var selected: [DeviceLog.Entry] = []
+    @State private var isAtEnd = true
+    @FocusState private var isSearching: Bool
+
+    var body: some View {
         VStack(spacing: 0) {
             LogTable(entries: log.shown, selected: $selected, isAtEnd: $isAtEnd)
-                .overlay { if log.shown.isEmpty { empty(log) } }
+                .overlay { if log.shown.isEmpty { empty } }
             if selected.count == 1, let entry = selected.first {
                 Divider()
                 detail(entry)
@@ -25,7 +47,7 @@ struct LogWindow: View {
         }
         .frame(minWidth: 520, minHeight: 280)
         .navigationTitle("\(name) Logs")
-        .navigationSubtitle(subtitle(log))
+        .navigationSubtitle(subtitle)
         .searchable(text: $log.search, prompt: "Tag or text")
         .searchFocused($isSearching)
         .background { Button("Find") { isSearching = true }.keyboardShortcut("f").hidden() }
@@ -46,28 +68,21 @@ struct LogWindow: View {
                     .disabled(log.count == 0)
             }
         }
-        .onAppear { rig.logOpened(avd) }
-        .onDisappear { rig.logClosed(avd) }
     }
 
-    private func subtitle(_ log: DeviceLog) -> String {
+    private var subtitle: String {
         let lines = log.shown.count == log.count
             ? "\(log.count.formatted()) lines" : "\(log.shown.count.formatted()) of \(log.count.formatted()) lines"
         return log.isFollowing ? lines : "\(lines) · not following"
     }
 
-    @ViewBuilder private func empty(_ log: DeviceLog) -> some View {
+    @ViewBuilder private var empty: some View {
         if log.count > 0 {
             EmptyState(title: "No lines match", symbol: "line.3.horizontal.decrease", line: "Search for something else, or show less serious lines.") {
                 Button("Show all lines") { (log.search, log.minimum) = ("", .verbose) }
             }
-        } else if !log.isFollowing {
-            EmptyState(title: "No logs yet", symbol: "text.alignleft", line: "Lines arrive while \(name)’s window is open and the device is running.") {
-                Button("Open the window") { openWindow(id: "device", value: avd) }
-            }
         } else {
-            EmptyState(title: "Waiting for logs", symbol: "text.alignleft", line: rig.device(avd)?.platform == .ios
-                ? "Only apps you install are shown. os_log and NSLog get here, print() does not." : "Nothing logged yet.")
+            none
         }
     }
 

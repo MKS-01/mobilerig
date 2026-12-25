@@ -32,14 +32,15 @@ final class AgentAccess {
     /// Opens a phone's window. A view hands it over: only a view can.
     @ObservationIgnored var openWindow: ((String) -> Void)?
     @ObservationIgnored private weak var rig: RigModel?
+    @ObservationIgnored private weak var here: RigModel?
     @ObservationIgnored private var socket: AgentSocket?
     /// Counts the times access was switched: a call from before the last one is over.
     @ObservationIgnored private var round = 0
     /// The last thing asked of each device, so two agents' fingers never mix.
     @ObservationIgnored private var turns: [String: Task<AgentResult, Never>] = [:]
 
-    func start(with rig: RigModel) {
-        self.rig = rig
+    func start(with rig: RigModel, and here: RigModel) {
+        (self.rig, self.here) = (rig, here)
         apply()
     }
 
@@ -65,16 +66,20 @@ final class AgentAccess {
 
     private func act(_ call: AgentCall, _ granted: Int) async -> AgentResult {
         let off = AgentResult.failed("Agent access was switched off.")
-        guard isGranted(granted), let rig else { return off }
-        func found() -> RigDevice? { call.device.flatMap { id in devices(rig).first { $0.avd == id } } }
+        guard isGranted(granted), let rig, let here else { return off }
+        func found() -> Found? { call.device.flatMap { id in devices(rig, here).first { $0.id == id } } }
         // The rig's list is only kept fresh while a window shows it.
-        if found()?.state != .running {
+        if let id = call.device, id.hasPrefix(RigModel.hereMark) {
+            // This Mac's is not kept fresh at all without one, and Xcode can shut a device down meanwhile.
+            await here.refresh()
+        } else if found()?.device.state != .running {
             if rig.hasRig { await rig.refresh() }
+            await here.refresh()
             await rig.phones.refresh()
         }
         guard isGranted(granted) else { return off }
-        if call == .list { return .text(listing(rig)) }
-        guard let device = found() else { return .failed("No such device. Call list_devices.") }
+        if call == .list { return .text(listing(rig, here)) }
+        guard let (id, device, _) = found() else { return .failed("No such device. Call list_devices.") }
         guard call.isAllowed(onVirtual: device.isVirtual) else {
             note("Refused: \(call.words.lowercasedFirst) on \(device.name)")
             return .failed("Only for emulators and simulators. \(device.name) is a real device.")
@@ -83,16 +88,16 @@ final class AgentAccess {
         } else if device.state != .running {
             return .failed("\(device.name) is not running\(device.detail.map { ": \($0)" } ?? "").")
         }
-        let before = turns[device.avd]
+        let before = turns[id]
         let turn = Task {
             _ = await before?.value
             guard isGranted(granted) else { return off }
             // The one before may have shut it down.
-            guard let device = found() else { return .failed("\(device.name) is gone.") }
+            guard let (_, device, model) = found() else { return .failed("\(device.name) is gone.") }
             if case .start = call {} else if device.state != .running { return .failed("\(device.name) is not running.") }
-            return await perform(call, on: device, rig: rig, granted)
+            return await perform(call, on: device, rig: model, granted)
         }
-        turns[device.avd] = turn
+        turns[id] = turn
         let outcome = await turn.value
         if case .failed = outcome {
             note("Failed: \(call.words.lowercasedFirst) on \(device.name)")
@@ -102,11 +107,15 @@ final class AgentAccess {
         return outcome
     }
 
+    /// `id` is what agents and windows call it.
+    private typealias Found = (id: String, device: RigDevice, model: RigModel)
+
     private func isReachable(_ rig: RigModel) -> Bool { rig.isAnswering == true && rig.problem == nil }
 
     /// A spare Mac that stopped answering keeps its last list, which is no longer true.
-    private func devices(_ rig: RigModel) -> [RigDevice] {
-        rig.phones.devices + (rig.hasRig && isReachable(rig) ? rig.devices : [])
+    private func devices(_ rig: RigModel, _ here: RigModel) -> [Found] {
+        let spare = rig.phones.devices + (rig.hasRig && isReachable(rig) ? rig.devices : [])
+        return spare.map { ($0.avd, $0, rig) } + (isReachable(here) ? here.devices : []).map { (here.windowID($0.avd), $0, here) }
     }
 
     private func perform(_ call: AgentCall, on device: RigDevice, rig: RigModel, _ granted: Int) async -> AgentResult {
@@ -114,14 +123,14 @@ final class AgentAccess {
         // The rig takes no message for these two yet.
         switch call {
         case .appearance, .launch:
-            if !device.isOnThisMac { return .failed("Not possible yet on the spare Mac's devices. Use the screen.") }
+            if !device.isOnThisMac { return .failed("Not possible yet on emulators and simulators. Use the screen.") }
         default: break
         }
         // So the person sees it happen, also for what does not go through the screen.
         switch call {
         case .install, .appearance, .launch:
             if rig.screens[id] == nil {
-                openWindow?(id)
+                openWindow?(rig.windowID(id))
                 for _ in 0..<25 where rig.screens[id]?.isLive != true { try? await Task.sleep(for: .milliseconds(200)) }
                 guard isGranted(granted) else { return .failed("Agent access was switched off.") }
             }
@@ -153,7 +162,7 @@ final class AgentAccess {
     /// What needs the picture: the phone's window is opened if it is not, and used.
     private func onScreen(_ call: AgentCall, device: RigDevice, rig: RigModel, _ granted: Int) async -> AgentResult {
         let id = device.avd
-        if rig.screens[id] == nil { openWindow?(id) }
+        if rig.screens[id] == nil { openWindow?(rig.windowID(id)) }
         let until = ContinuousClock.now + .seconds(30)
         while rig.screens[id]?.isLive != true || rig.screens[id]?.stream.pictureSize == .zero {
             guard isGranted(granted), ContinuousClock.now < until else {
@@ -258,17 +267,17 @@ final class AgentAccess {
         return .text("Done. Take a screenshot to see the result.")
     }
 
-    private func listing(_ rig: RigModel) -> String {
-        let list = devices(rig).map { device in
+    private func listing(_ rig: RigModel, _ here: RigModel) -> String {
+        let list = devices(rig, here).map { id, device, model in
             [
-                "device": device.avd, "name": device.name, "system": device.system,
+                "device": id, "on": model.isHere || device.isOnThisMac ? "this Mac" : "the spare Mac", "name": device.name, "system": device.system,
                 "kind": device.kind == .simulator ? "simulator" : device.isVirtual ? "emulator" : "real device",
                 "state": device.state == .running ? "ready" : device.detail ?? device.state.rawValue,
             ]
         }
         let away = rig.hasRig && !isReachable(rig) ? "The spare Mac is paired but not answering, so its devices are not listed." : nil
         guard !list.isEmpty, let json = try? JSONSerialization.data(withJSONObject: list, options: [.sortedKeys, .prettyPrinted])
-        else { return away ?? "No devices. The person pairs a phone or sets up a spare Mac in MobileRig." }
+        else { return away ?? "No devices. The person makes a device or pairs a phone in MobileRig." }
         return [String(decoding: json, as: UTF8.self), away].compactMap(\.self).joined(separator: "\n")
     }
 

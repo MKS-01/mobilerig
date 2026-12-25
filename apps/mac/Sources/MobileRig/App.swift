@@ -9,7 +9,7 @@ struct MobileRigApp: App {
 
     var body: some Scene {
         WindowGroup("Device", id: "device", for: String.self) { $avd in
-            if let avd { DeviceWindow(avd: avd, rig: delegate.rig) }
+            if let avd { DeviceWindow(avd: delegate.device(avd), rig: delegate.model(of: avd)) }
         }
         .defaultSize(width: 400, height: 860)
         .windowResizability(.contentMinSize)
@@ -26,7 +26,14 @@ struct MobileRigApp: App {
         }
 
         WindowGroup("Logs", id: "logs", for: String.self) { $avd in
-            if let avd { LogWindow(avd: avd, rig: delegate.rig) }
+            if let avd { LogWindow(avd: delegate.device(avd), rig: delegate.model(of: avd)) }
+        }
+        .defaultSize(width: 860, height: 520)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
+        WindowGroup("App logs", id: "quick-logs", for: String.self) { $id in
+            if let id { QuickLogWindow(id: id, quick: delegate.quick) }
         }
         .defaultSize(width: 860, height: 520)
         .defaultLaunchBehavior(.suppressed)
@@ -43,10 +50,23 @@ struct MobileRigApp: App {
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     let rig = RigModel()
+    /// This Mac's own simulators and emulators.
+    private(set) lazy var here = RigModel(besides: rig)
     let panel = Panel()
+    private let storage = StorageModel()
+    private(set) lazy var quick = QuickRunModel(here: here)
+
+    func model(of window: String) -> RigModel { window.hasPrefix(RigModel.hereMark) ? here : rig }
+    func device(_ window: String) -> String { window.hasPrefix(RigModel.hereMark) ? String(window.dropFirst(RigModel.hereMark.count)) : window }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        panel.install(PanelView(rig: rig, thisRig: RigFirstRun(), thisMac: MacSetup()))
+        if Role.saved != .rig { rig.agent.start(with: rig, and: here) }
+        if Role.saved == .mac {
+            storage.start()
+            // Before an agent or the panel asks for the devices.
+            Task { await quick.look() }
+        }
+        panel.install(PanelView(rig: rig, here: here, thisRig: RigFirstRun(), thisMac: MacSetup()).environment(storage).environment(quick))
         // Only a view can open a window, so an agent that comes before the panel was ever open opens it first.
         rig.agent.openWindow = { [rig, panel] id in
             rig.agent.openWindow = nil
@@ -71,9 +91,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// It lives on in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// A phone's `adb` processes would stay behind, so quitting ends them first, for 2 seconds at most.
+    /// A phone's `adb` processes and apps in droidsim would stay behind, so quitting ends them first, for 2 seconds at most.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard PhoneCleanup.isNeeded else { return .terminateNow }
+        guard PhoneCleanup.isNeeded || !quick.runs.isEmpty else { return .terminateNow }
         var replied = false
         let reply = {
             guard !replied else { return }
@@ -81,7 +101,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         Task {
+            async let apps: Void = quick.endAll()
             await PhoneCleanup.runAll()
+            await apps
             reply()
         }
         Task {

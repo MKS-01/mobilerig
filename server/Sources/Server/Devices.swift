@@ -2,10 +2,25 @@
 // runs only after boot(). Every call may block its caller and nobody else.
 import Foundation
 
+/// Where this server's devices are. Set once at the start, before anything listens: one process serves one place.
+public enum Place {
+    nonisolated(unsafe) public static var isThisMac = false
+
+    /// The rig's words, for a Mac that is its own rig.
+    static func words(_ text: String) -> String { isThisMac ? onThisMac(text) : text }
+
+    static func onThisMac(_ text: String) -> String {
+        [
+            ("Press Check again on the rig.", "Check that Xcode and Android Studio are set up."),
+            ("Xcode on the rig", "Xcode"), ("The rig", "This Mac"), ("This rig", "This Mac"), ("the rig", "this Mac"), ("this rig", "this Mac"),
+        ].reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+}
+
 public struct ActionResult: Sendable {
     public var ok: Bool
     public var text: String
-    public init(ok: Bool, text: String) { (self.ok, self.text) = (ok, text) }
+    public init(ok: Bool, text: String) { (self.ok, self.text) = (ok, Place.words(text)) }
     static func done(_ text: String) -> ActionResult { ActionResult(ok: true, text: text) }
     static func fail(_ text: String) -> ActionResult { ActionResult(ok: false, text: text) }
 }
@@ -13,7 +28,7 @@ public struct ActionResult: Sendable {
 /// A device that could not be opened, in words safe to show the user (no paths, no serials).
 struct OpenError: Error {
     let words: String
-    init(_ words: String) { self.words = words }
+    init(_ words: String) { self.words = Place.words(words) }
 }
 
 public enum AppAction: String, Sendable { case launch, stop, clear, uninstall }

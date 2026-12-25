@@ -25,6 +25,8 @@ swift build -c release --package-path ../../server --product mobilerigd \
   -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$RIG/mobilerigd.plist" &
 SERVER=$!
 swift build -c release --product MobileRig
+# What droidsim draws through, loaded by Google's program and not by the app.
+swift build -c release --product DroidScreen
 wait $SERVER
 cp "$(swift build -c release --package-path ../../server --show-bin-path)/mobilerigd" Rig/system.sh "$RIG/"
 rm "$RIG/mobilerigd.plist"
@@ -59,6 +61,10 @@ cp "$ICONS/MenuBarIcon.svg" "$APP/Contents/Resources/"
 mkdir "$APP/Contents/Resources/Rig"
 cp "$RIG"/* "$APP/Contents/Resources/Rig/"
 codesign --force --sign - "$APP/Contents/Resources/Rig/mobilerigd"
+mkdir "$APP/Contents/Resources/droidsim"
+cp droidsim/phone.json "$(swift build -c release --show-bin-path)/libDroidScreen.dylib" "$APP/Contents/Resources/droidsim/"
+strip -S "$APP/Contents/Resources/droidsim/libDroidScreen.dylib"
+codesign --force --sign - "$APP/Contents/Resources/droidsim/libDroidScreen.dylib"
 xcrun actool "$ICONS/AppIcon.icon" --compile "$APP/Contents/Resources" --app-icon AppIcon \
   --platform macosx --minimum-deployment-target 26.0 --output-partial-info-plist /dev/null >/dev/null
 codesign --force --sign - "$APP"

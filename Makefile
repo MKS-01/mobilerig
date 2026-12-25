@@ -1,4 +1,4 @@
-.PHONY: check test app app-test phone-test android-test latency
+.PHONY: check test app app-test tools-test phone-test android-test latency
 
 # The rig server builds with its tests, then the repo is scanned for personal details.
 check:
@@ -11,6 +11,10 @@ test:
 # The tests of the real iPhone's stream, in the helper only your Mac runs.
 phone-test:
 	cd native/mobilerig-iphone && swift test
+
+# The Ports and Storage pages' logic alone, which app-test runs too.
+tools-test:
+	cd apps/mac && swift test --filter MobileRigToolsTests
 
 # The tests of the program on an Android phone: who may connect, bad messages, a slow link. No phone needed.
 android-test:
