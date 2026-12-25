@@ -4,9 +4,9 @@
 
 <h1 align="center">MobileRig</h1>
 
-<p align="center"><b>Your phones, emulators and simulators, in your Mac's menu bar.</b></p>
+<p align="center"><b>See and control your phones, emulators and simulators from your Mac.</b></p>
 
-<p align="center">One Mac is enough. Add a spare one and it runs the emulators, simulators and builds for you. No cloud, no account.</p>
+<p align="center">Works on one Mac. Add a spare one to run devices and builds there.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS_26-Apple_silicon-0a0a0a?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 on Apple silicon">
@@ -25,19 +25,40 @@
 
 ## What it does
 
-Testing a mobile app usually means a phone on a cable, emulators eating your Mac's memory, and a paid cloud when that
-is not enough. MobileRig puts the devices you already own in one app.
+Testing a mobile app usually means a phone on a cable, emulators eating your Mac's memory (a single iOS simulator can
+hold 8 to 12 GB), and a paid cloud when that is not enough. MobileRig puts the devices you already own in one list in the
+menu bar, with no cloud and no account.
 
-| Feature | What it does |
-| --- | --- |
-| **[Your phones](docs/GUIDE.md#pair-your-phone)** | See and control your Android phone or iPhone in a window, over Wi-Fi |
-| **[Emulators and simulators](docs/GUIDE.md#emulators-and-simulators)** | Boot, open, make and delete the ones on this Mac |
-| **[droidsim](docs/GUIDE.md#android-apps-without-an-emulator)** | Open an `.apk` in about a second, without an emulator. No Google Play services |
-| **[Ports](docs/GUIDE.md#ports)** | See which project holds a port, such as Metro on 8081, and stop it |
-| **[Storage](docs/GUIDE.md#storage)** | See what Gradle, Xcode and other build caches take, and clear them |
-| **[AI agents](docs/GUIDE.md#let-an-ai-agent-use-your-devices)** | Let Claude Code see, tap and type on your devices. Off until you turn it on |
+It is **early**: the [guide](docs/GUIDE.md#what-is-checked-so-far) says what has been checked on real devices.
 
-MobileRig is **early**: the [guide](docs/GUIDE.md#what-is-checked-so-far) says what has been checked on real devices.
+### Your phones
+
+- **No USB cable.** An Android phone scans a QR code once. An iPhone pairs once in Apple's Device Hub. [How](docs/GUIDE.md#pair-your-phone)
+- **Each opens in its own window.** Tap, swipe and type from your Mac, take screenshots, and drop an app on the window to
+  install it.
+
+### On the Mac you work on
+
+- **Emulators and simulators** from Android Studio and Xcode boot, open and stop from the same list. Make new ones or delete
+  them there too. [How](docs/GUIDE.md#emulators-and-simulators)
+- **An Android app without an emulator.** Choose an `.apk` and Google's droidsim opens it in about a second. It has no Google Play
+  services, permission questions or camera, so use an emulator for those. [How](docs/GUIDE.md#android-apps-without-an-emulator)
+- **Ports** shows which project holds which port, such as Metro on 8081. One click stops it. [How](docs/GUIDE.md#ports)
+- **Storage** shows what Gradle, Xcode, CocoaPods, npm and your projects' builds take. Clear one at a time, and it says
+  first what the next build has to do again. [How](docs/GUIDE.md#storage)
+
+### On a spare Mac, if you have one
+
+- **Your Mac keeps its memory.** Emulators and simulators run there and open in windows on yours, over a Thunderbolt cable, or
+  [Wi-Fi](docs/GUIDE.md#use-it-without-the-cable) when the cable is out.
+- **It builds your project too**, as a separate user, while you watch the output on yours. Debug builds for Android and iOS
+  simulators. [How](docs/GUIDE.md#build-on-the-spare-mac)
+- **You stay in control of it.** Its panel shows memory and what is running. Pause it, or stop every device at once.
+
+### AI agents
+
+Turn it on in Settings, and an agent such as Claude Code can see, tap and type on your devices. It can't delete a device or run a
+command. [How](docs/GUIDE.md#let-an-ai-agent-use-your-devices)
 
 ## Get started
 
@@ -61,12 +82,8 @@ Some devices need a little more:
 | Emulators, simulators | Android Studio, Xcode |
 | droidsim | Google's [Android CLI](https://developer.android.com/tools/agents/android-cli), and a 280 MB download |
 
-## Add a spare Mac
-
-Optional. A second Apple silicon Mac, joined by a Thunderbolt 4 or newer cable, can run the emulators and simulators so yours keeps its memory.
-It also [builds your project](docs/GUIDE.md#build-on-the-spare-mac), and you watch the output on yours.
-
-Open the app on both Macs, type the 6 digits yours shows on the spare one, and confirm. The rest installs by itself.
+**Adding a spare Mac**, now or later: it needs to be an Apple silicon Mac on macOS 26 or later, joined by a Thunderbolt 4 or newer cable. Open the
+app on both, type the 6 digits yours shows on the spare one, and confirm. The rest installs by itself.
 [Every step](docs/GUIDE.md#add-a-spare-mac)
 
 ## How it works

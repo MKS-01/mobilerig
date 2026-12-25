@@ -33,18 +33,18 @@ once the user says they checked it on hardware.
 
 ## README style
 
-As little text as it can be (the user, 2026-12-25: "too much text"): each thing is said once, and steps, limits and
-measured numbers go in `docs/GUIDE.md`, linked from its name. In this order:
+Short, but not bare (the user, 2026-12-25: 1,500 words was too much text, 700 was cut too far). Each thing is said once;
+steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. In this order:
 
-1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line, badge row, and a row of two links
+1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line (each fits on one line), badge row, and a row of two links
    (Get started, Guide). No status note and no pre-alpha badge.
 2. **One picture, the poster**, with no caption; its alt text says it is a drawing. No other product picture
    anywhere: the user found one per section ruined the page.
-3. **What it does**: the problem in two sentences, then one table, a line for each feature, then one line that it is early.
-4. **Get started**: the commands, three steps for one Mac, and a table of what some devices also need.
-5. **Add a spare Mac**, as optional, in two short paragraphs.
-6. **How it works**, one paragraph and the diagram.
-7. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
+3. **What it does**: the problem, one line that it is early, then a few bullets each for your phones, the Mac you work on, a
+   spare Mac and AI agents.
+4. **Get started**: the commands, three steps for one Mac, what some devices also need, and the spare Mac last, as optional.
+5. **How it works**, one paragraph and the diagram.
+6. **Contributing**, with one line to `SECURITY.md`, and **License**. No Security section: the user removed it (2026-12-24).
 
 The poster, `docs/media/poster.png`, is the canvas's `LabHeroCBlack` board at twice its size, with sample data: your Mac
 (the panel on This Mac's Devices, one panel only: the user dropped + and Builds, 2026-12-25) joined to the spare Mac (its own panel), which its heading calls optional. No phone
