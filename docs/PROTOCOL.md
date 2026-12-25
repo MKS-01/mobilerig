@@ -286,7 +286,7 @@ on screen and every 15 s otherwise. `rig`, then:
 - `paused` (optional): `true` while the rig is [paused](#pause), absent otherwise.
 - `capacity`: `running`, `comfortable`, `max` devices (emulators and simulators), and the numbers behind them
   (`footprintBytes`, `baselineBytes`, `reserveBytes`, `devicesBytes`, `totalBytes`). The sum
-  is in `docs/PLAN.md`.
+  is in `server/Sources/Server/Host/Host.swift`.
 - `workloads` (at most 32): `id`, `name`, `kind` (`emulator`, `simulator`, `usb`, `build`, `system`),
   `state`, `memBytes`, `cpuPct` (of one core), `gpuPct`, `stream` (`fps`, `mbps`, only
   for the device on the stream), `upS`. Only MobileRig's own workloads are named; everything

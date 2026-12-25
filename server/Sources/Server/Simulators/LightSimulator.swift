@@ -2,7 +2,7 @@
 import Foundation
 
 /// iOS services a light simulator goes without, about half its memory. Kept on purpose:
-/// push, StoreKit, HealthKit, calendar, contacts, location and Apple Pay. How it was measured is in docs/PLAN.md.
+/// push, StoreKit, HealthKit, calendar, contacts, location and Apple Pay.
 /// sleepd stays too: without it Health looks for it hundreds of times a second, for as long as the simulator runs.
 let unneededServices = [
     // Siri and Apple Intelligence
@@ -28,7 +28,7 @@ let unneededServices = [
 ]
 
 /// The `launchctl` arguments that stop those this iOS has, until the next boot, given its root; nil if none.
-/// Only once a boot is done: stopped any earlier, it never ends (docs/PLAN.md).
+/// Only once a boot is done: stopped any earlier, it never ends.
 func stopUnneeded(root: String) -> [String]? {
     // Without a root the paths would be this Mac's own.
     guard root.hasPrefix("/") else { return nil }
@@ -37,7 +37,7 @@ func stopUnneeded(root: String) -> [String]? {
     return files.isEmpty ? nil : ["launchctl", "bootout", "user/foreground"] + files
 }
 
-/// What a simulator is counted as until it has been measured, a little over what the rig showed (docs/PLAN.md).
+/// What a simulator is counted as until it has been measured, a little over what the rig showed.
 let lightBytes = 7 * 1024 * 1024 * 1024
 let wholeBytes = 10 * 1024 * 1024 * 1024
 

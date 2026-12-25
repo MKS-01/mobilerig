@@ -59,5 +59,5 @@ On this Mac it is done when `lsof` shows the app connected to port 7412 and list
 
 ## Grading a milestone
 
-For a milestone, grade against exactly the numbered acceptance list in `docs/PLAN.md`,
+For a milestone, grade against exactly the numbered acceptance list in `.mobilerig/PLAN.md`,
 then hand the diff to the `change-evaluator` agent (and `design-reviewer` for Mac app UI).

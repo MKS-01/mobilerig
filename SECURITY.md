@@ -76,5 +76,4 @@ These are known, so no need to report them. A way to get further than described 
 - On an Android phone, `adb` starts a small program that comes with the app. It answers only `adb`'s own user on
   the phone, never another app, runs only while the phone's window is open, and nothing is installed.
 
-The reasoning is in the [decision log](docs/PLAN.md) and the wire contract in
-[PROTOCOL.md](docs/PROTOCOL.md).
+The wire contract is in [PROTOCOL.md](docs/PROTOCOL.md).

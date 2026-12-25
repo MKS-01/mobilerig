@@ -1,8 +1,7 @@
 # Contributing
 
 Issues and pull requests are welcome. For a security problem, follow [SECURITY.md](SECURITY.md)
-instead. For a large change, open an issue first: some ideas are already recorded as rejected in the
-[decision log](docs/PLAN.md).
+instead. For a large change, open an issue first.
 
 ## Set up
 

@@ -6,7 +6,8 @@ description: MobileRig's visual rules for the Mac app (apps/mac), with Apple's s
 # MobileRig design system
 
 **Apple's system colours only**, everywhere: no hue of our own. The app is system glass and follows Apple's
-guidelines, not Ghost. The decisions, and what was turned down, are in `docs/PLAN.md`.
+guidelines, not Ghost. The reasons, and what was turned down, are in the private plan, `.mobilerig/PLAN.md`,
+where a checkout has it.
 
 ## Icon
 
@@ -22,7 +23,7 @@ Code in `apps/mac/Sources/MobileRig/`. Build to the boards under **Now** on the 
 beside the board before saying it matches.
 
 **Before you propose a design**, read the canvas's **Archive** section and the "Turned down" section of
-`docs/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
+`.mobilerig/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
 board and move the round's boards to **Archive**, titled built or turned down. Delete none.
 
 **Colour**

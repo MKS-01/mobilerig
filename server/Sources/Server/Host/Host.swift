@@ -7,7 +7,7 @@ import Foundation
 private let gib = 1024 * 1024 * 1024
 
 enum Sizes {
-    // Assumed until measured on the rig; the sum is in docs/PLAN.md. Memory pressure, read
+    // Assumed until measured on the rig; see capacity(). Memory pressure, read
     // separately, overrides these whenever the kernel disagrees.
     static let baseline = 4 * gib  // macOS and mobilerigd at idle
     static let overhead = 1_395_864_371  // 1.3 GiB: QEMU, GPU buffers, encoder, on top of AVD RAM
@@ -108,7 +108,7 @@ func parseEtime(_ text: String) -> Int? {
 }
 
 /// `footprint -f bytes`, one header for each process: "name [495]: 64-bit    Footprint: 2770769320 B (…)".
-/// Only this tool is right about an emulator: ps and the kernel's own counter have Android's RAM in twice (docs/PLAN.md).
+/// Only this tool is right about an emulator: ps and the kernel's own counter have Android's RAM in twice.
 func parseFootprints(_ text: String) -> [pid_t: Int] {
     var out: [pid_t: Int] = [:]
     for m in text.matches(of: #/\[(\d+)\]:.*Footprint: (\d+) B/#) {
