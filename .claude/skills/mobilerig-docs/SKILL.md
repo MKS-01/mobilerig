@@ -41,7 +41,8 @@ steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. 
    anywhere: the user found one per section ruined the page.
 3. **What it does**: the problem, one line that it is early, then a few bullets each for your phones, the Mac you work on, a
    spare Mac and AI agents.
-4. **Get started**: the commands, three steps for one Mac, what some devices also need, and the spare Mac last, as optional.
+4. **Get started**: the commands, three steps for one Mac, a table of the setups (one Mac, a phone, a spare Mac) that links to their steps in
+   the guide, and what each one needs. The guide opens with the same choice.
 5. **How it works**: a line on how the app reaches each kind of device, then the diagram.
 6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links
    `CONTRIBUTING.md` itself. There is no `SECURITY.md` (removed 2026-12-26).

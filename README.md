@@ -47,6 +47,8 @@ It is **early**: the [guide](docs/GUIDE.md#what-is-checked-so-far) says what has
   and it picks up your new build. It has no Google Play
   services, permission questions or camera, so use an emulator for those. [How](docs/GUIDE.md#android-apps-without-an-emulator)
 - **Ports** shows which project holds which port, such as Metro on 8081, for how long and with how much memory. One click stops it. [How](docs/GUIDE.md#ports)
+- **Your dev server on your emulators** (early). One switch in Ports lets a debug app load from it as `localhost`, on the spare Mac too.
+  [How](docs/GUIDE.md#let-devices-use-a-dev-server)
 - **Storage** shows what Gradle, Xcode, CocoaPods, npm and your projects' builds take. Clear one at a time, and it says
   first what the next build has to do again. [How](docs/GUIDE.md#storage)
 
@@ -76,20 +78,25 @@ make app                            # builds apps/mac/dist/MobileRig.app
 
 1. Move the app to Applications and open it. It lives in the menu bar, with no Dock icon.
 2. Choose **I only have this one**. Your emulators and simulators are listed already.
-3. To add a phone, press **+**, choose **Pair a phone**, then **Pair Android** or **Pair iPhone**.
+3. Press the power symbol on one. It opens in its own window.
 
-Some devices need a little more:
+Then add what you have. The [guide](docs/GUIDE.md) has every step:
+
+| Setup | In short |
+| --- | --- |
+| [One Mac](docs/GUIDE.md#set-up-one-mac) | The three steps above |
+| [A phone](docs/GUIDE.md#pair-your-phone) | Press **+**, choose **Pair a phone**, then scan the code, or pair in Device Hub for an iPhone |
+| [A spare Mac](docs/GUIDE.md#add-a-spare-mac) | Connect a Thunderbolt 4 or newer cable, open the app on both, and type the 6 digits yours shows on the spare one. The rest installs by itself |
+
+What each one needs:
 
 | For | You also need |
 | --- | --- |
 | An Android phone | Android 11 or later, and `adb`: from Android Studio, or `brew install android-platform-tools` |
 | An iPhone | iOS 27, and Xcode 27 on the Mac |
 | Emulators, simulators | Android Studio, Xcode |
+| A spare Mac | Apple silicon and macOS 26 or later, and Xcode for iOS simulators |
 | droidsim | Google's [Android CLI](https://developer.android.com/tools/agents/android-cli), and a 280 MB download |
-
-**Adding a spare Mac**, now or later: it needs to be an Apple silicon Mac on macOS 26 or later, joined by a Thunderbolt 4 or newer cable. Open the
-app on both, type the 6 digits yours shows on the spare one, and confirm. The rest installs by itself.
-[Every step](docs/GUIDE.md#add-a-spare-mac)
 
 ## How it works
 
