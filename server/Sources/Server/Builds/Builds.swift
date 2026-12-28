@@ -46,7 +46,7 @@ public let runStep: RunStep = { step in
     guard
         let child = try? Child(
             ["/bin/sh", "-c", "exec 2>&1\n\(step.command)"], env: step.env, cwd: step.cwd, output: .pipe,
-            errors: .toOutput)
+            errors: .toOutput, yields: true)
     else {
         step.line("The command could not be started.")
         return 127

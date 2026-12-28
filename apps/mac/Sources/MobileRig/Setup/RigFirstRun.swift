@@ -283,7 +283,11 @@ final class RigFirstRun {
         steering = Task {
             let ok = await setup.run(mayAsk: mayAsk) { now in Task { @MainActor in self.steps = now } }
             steering = nil
-            guard ok else { return }
+            guard ok else {
+                // Check again, called off: this rig works as it did, so back to its page and not to a half-done setup.
+                if isFinished, !steps.contains(where: { $0.state == .failed }) { page = .home }
+                return
+            }
             isFinished = true
             UserDefaults.standard.set(true, forKey: Self.finished)
             await look()

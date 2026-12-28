@@ -28,9 +28,10 @@ final class Child: @unchecked Sendable {
     private let lock = NSLock()
     private var status: Int32?
 
+    /// `yields`: it and all it starts give way to the devices and their picture.
     init(
         _ argv: [String], env: [String: String]? = nil, cwd: String? = nil,
-        input: Pipe = .none, output: Pipe = .none, errors: Pipe = .none
+        input: Pipe = .none, output: Pipe = .none, errors: Pipe = .none, yields: Bool = false
     ) throws {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
@@ -70,6 +71,7 @@ final class Child: @unchecked Sendable {
         posix_spawnattr_setsigdefault(&attributes, &defaults)
         posix_spawnattr_setsigmask(&attributes, &mask)
         posix_spawnattr_setpgroup(&attributes, 0)
+        if yields { posix_spawnattr_set_qos_class_np(&attributes, QOS_CLASS_UTILITY) }
         posix_spawnattr_setflags(
             &attributes,
             Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
@@ -167,8 +169,8 @@ final class Child: @unchecked Sendable {
     }
 
     /// Runs one tool without a shell and returns what it said. Killed after `timeout`.
-    static func run(_ argv: [String], env: [String: String]? = nil, cwd: String? = nil, timeout: TimeInterval = 60) -> Output {
-        guard let child = try? Child(argv, env: env, cwd: cwd, output: .pipe, errors: .pipe) else {
+    static func run(_ argv: [String], env: [String: String]? = nil, cwd: String? = nil, timeout: TimeInterval = 60, yields: Bool = false) -> Output {
+        guard let child = try? Child(argv, env: env, cwd: cwd, output: .pipe, errors: .pipe, yields: yields) else {
             return Output(code: 127, out: Data(), err: Data("could not start".utf8))
         }
         var out = Data(), err = Data()

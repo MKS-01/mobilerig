@@ -23,7 +23,7 @@ struct BuildTests {
                 name = "NAME"   # the folder's name
                 [android]
                 debug = \"\"\"
-                echo in $HOME; sleep 0.5
+                echo in $HOME; ps -o pri= -p $$; sleep 0.5
                 mkdir -p out && printf PK > out/app.apk\"\"\"
                 artifact = 'out/*.apk'
                 """, audit: audit)
@@ -34,6 +34,9 @@ struct BuildTests {
             #expect(builds.cancel(2).ok)
             #expect(eventually(20) { status(builds, 1) == .passed })
             #expect(builds.log(1, from: 0)?.lines.contains("in ~") == true)
+            // Behind the devices: a Mac's ordinary programs are at 31.
+            let priority = builds.log(1, from: 0)?.lines.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }.first
+            #expect(priority.map { $0 <= 20 } == true)
             #expect(builds.artifact(1)?.build.artifact?.bytes == 2)
             #expect(status(builds, 2) == .canceled && builds.artifact(2) == nil)
             #expect(audit.recent(9).contains { $0.action == "build.end" && $0.target == "alpha #1 passed" })

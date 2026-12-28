@@ -102,7 +102,7 @@ typealias Fetch = @Sendable (_ url: String, _ file: String, _ limit: Int, _ maki
         "--speed-limit", "1000", "--speed-time", "30", "--max-time", making == nil ? "15" : "14400",
         "--max-filesize", String(limit), "-o", file, url,
     ]
-    guard let child = try? Child(command) else { return "curl did not start." }
+    guard let child = try? Child(command, yields: true) else { return "curl did not start." }
     var stopped: String?
     while child.wait(0.5) == nil {
         let bytes = (try? FileManager.default.attributesOfItem(atPath: file)[.size] as? NSNumber)?.intValue ?? 0
@@ -212,7 +212,7 @@ final class AndroidImages: @unchecked Sendable {
         making.downloaded(nil, of: nil)
         guard sha1(zip) == image.sha1 else { return "\(name) arrived damaged and was thrown away. Try again." }
         // bsdtar refuses "..", absolute paths and writing through links unless told otherwise.
-        guard Child.run(["/usr/bin/bsdtar", "-xf", zip, "-C", work], timeout: 900).ok,
+        guard Child.run(["/usr/bin/bsdtar", "-xf", zip, "-C", work], timeout: 900, yields: true).ok,
             files.fileExists(atPath: "\(work)/arm64-v8a/system.img")
         else { return "\(name) could not be unpacked." }
         unlink(zip)

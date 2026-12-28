@@ -329,18 +329,20 @@ final class EmulatorScreen: @unchecked Sendable {
                 case .frame(let data, let key): frame(assembler.frame(data, key: key))
                 }
             }
-            var buffer: CVPixelBuffer?
+            let converter = Converter()
             // A still screen is encoded again at 2 fps.
             while let picture = self.pictures.next(idle: 0.5) {
                 autoreleasepool {
-                    buffer = Self.fill(buffer, with: picture)
-                    guard let buffer else { return }
+                    let converted = picture.message.withUnsafeBytes {
+                        converter.convert($0.baseAddress! + picture.pixels.lowerBound, width: picture.width, height: picture.height)
+                    }
+                    guard let converted else { return }
                     let (tuning, key) = self.lock.withLock {
                         defer { self.wantsKey = false }
                         return (self.tuning, self.wantsKey)
                     }
                     encoder.tune(tuning, key: key)
-                    encoder.encode(buffer, quarterTurns: 0)
+                    encoder.encode(converted, quarterTurns: 0)
                     encoder.drain()
                 }
                 if let why = encoder.failure {
@@ -351,28 +353,6 @@ final class EmulatorScreen: @unchecked Sendable {
         }
         encode.qualityOfService = .userInteractive
         encode.start()
-    }
-
-    /// Row by row: a buffer's rows may be padded, the emulator's never are.
-    private static func fill(_ reuse: CVPixelBuffer?, with picture: Picture) -> CVPixelBuffer? {
-        var buffer = reuse
-        if buffer.map({ CVPixelBufferGetWidth($0) != picture.width || CVPixelBufferGetHeight($0) != picture.height }) ?? true {
-            buffer = nil
-            let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
-            CVPixelBufferCreate(nil, picture.width, picture.height, kCVPixelFormatType_24RGB, attributes, &buffer)
-        }
-        guard let buffer else { return nil }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
-        let stride = CVPixelBufferGetBytesPerRow(buffer)
-        let row = picture.width * 3
-        picture.message.withUnsafeBytes { all in
-            for y in 0..<picture.height {
-                memcpy(base + y * stride, all.baseAddress! + picture.pixels.lowerBound + y * row, row)
-            }
-        }
-        return buffer
     }
 }
 
