@@ -249,3 +249,59 @@ func isBlack(_ picture: CVPixelBuffer) -> Bool {
     }
     return true
 }
+
+// MARK: The server's end
+
+/// The pipe to one `mobilerigd sim`. Its commands go in order on a queue of its own.
+final class MirrorLink: @unchecked Sendable {
+    private let child: Child
+    private let queue = DispatchQueue(label: "mobilerig.sim", qos: .userInteractive)
+    private let lock = NSLock()
+    private var input = SimulatorInput()
+    private var open = true
+
+    init(_ child: Child) { self.child = child }
+
+    func send(_ line: String) {
+        queue.async { [self] in
+            guard lock.withLock({ open }) else { return }
+            try? child.write(Data("\(line)\n".utf8))
+        }
+    }
+
+    func touch(id: Int, x: Double, y: Double, pressed: Bool) {
+        if let line = lock.withLock({ input.touch(id: id, x: x, y: y, pressed: pressed) }) { send(line) }
+    }
+
+    func start(frame: @escaping @Sendable (EncodedFrame) -> Void, failed: @escaping @Sendable (String) -> Void) {
+        Thread.detachNewThread { [self] in
+            var parser = PacketParser()
+            var lines = Lines()
+            var why = ""
+            var broken: String?
+            child.pump { isError, bytes in
+                if isError {
+                    lines.push(bytes) { why = $0 }
+                } else if broken == nil {
+                    do {
+                        for f in try parser.push(bytes) { frame(f) }
+                    } catch {
+                        broken = (error as? PacketParser.Broken)?.words ?? "the simulator's screen could not be read"
+                        child.signalGroup(SIGKILL)
+                    }
+                }
+            }
+            lines.flush { why = $0 }
+            guard lock.withLock({ open }) else { return }
+            let said = why.replacingOccurrences(of: "mobilerig-sim: ", with: "").cut(to: 200)
+            failed(broken ?? (said.isEmpty ? "the simulator's screen closed" : said))
+        }
+    }
+
+    func close() {
+        lock.withLock { open = false }
+        // The mirror leaves when its input closes; one that hangs is ended.
+        queue.async { [child] in child.closeInput() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [child] in child.signal(SIGKILL) }
+    }
+}

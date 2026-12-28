@@ -40,11 +40,11 @@ server/                     mobilerigd, the rig's server: one Swift package
                             WebSocket, TLS pinning, the wire contract (Wire.swift)
     Devices/                the device port (Devices.swift), making and deleting devices (Catalog.swift), and
                             DeviceCommand.swift (`mobilerigd devices`, for the rig's own panel)
-    Android/                emulators (their gRPC, encoded in-process), image downloads (AndroidImages.swift), USB
+    Android/                emulators (their files in Avds.swift, their gRPC, encoded in-process), `adb` (Adb.swift), image downloads (AndroidImages.swift), USB
                             phones (Phones.swift, through native/mobilerig-android)
-    Simulators/             iOS simulators (simctl, and the mirror child)
+    Simulators/             iOS simulators (simctl, the mirror child and the server's end of it, logs, and checking an uploaded app)
     Video/                  the H.264 encoder and packets
-    Builds/                 builds and the mobilerig.toml reader
+    Builds/                 the build queue, what its logs may say (BuildFiles.swift) and the mobilerig.toml reader
     Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log, and what every
                             kind of device waits with (Waiting.swift)
   Sources/SimBridge/        Objective-C over the private simulator APIs
