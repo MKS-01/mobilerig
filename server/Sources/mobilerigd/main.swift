@@ -227,7 +227,8 @@ if isLocal {
             guard n == 0 || (n < 0 && errno != EINTR) else { continue }
             // Downloads and what runs on a phone would outlive it; emulators and simulators are meant to.
             daemon.stop()
-            Thread.sleep(forTimeInterval: 1.5)
+            // Longer than `Child.stop` gives a tool before it kills it.
+            Thread.sleep(forTimeInterval: 2.5)
             exit(0)
         }
     }

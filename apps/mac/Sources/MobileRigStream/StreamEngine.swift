@@ -194,10 +194,10 @@ public actor StreamEngine: DeviceStream {
     private func wants(logs: Bool) {
         guard logs != wantsLogs else { return }
         wantsLogs = logs
+        // Its last lines come again, also when that has to wait for the connection. An older rig that shows our device never stopped.
+        if logs, canAskForLogs || !isOurs { logsTo.yield(.restarted) }
         // Until the rig shows our device, it would read another's.
         guard canAskForLogs, isOurs || !logs else { return }
-        // Its last lines come again.
-        if logs { logsTo.yield(.restarted) }
         write(.logs(on: logs))
     }
 

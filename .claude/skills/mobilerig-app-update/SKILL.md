@@ -1,6 +1,6 @@
 ---
 name: mobilerig-app-update
-description: Put a new build of the Mac app on both Macs and the matching server on the rig, after a fix. Use after any change to apps/mac, mobilerigd, the protocol or server/ that should reach the installed copies, or when asked to update, replace or reinstall the app on this Mac or the rig.
+description: Put a new build of the Mac app on both Macs and the matching server on the rig, after a fix. Use after any change to apps/mac, mobilerigd, the protocol, server/ or shared/ that should reach the installed copies, or when asked to update, replace or reinstall the app on this Mac or the rig.
 ---
 
 # Update the installed app on both Macs

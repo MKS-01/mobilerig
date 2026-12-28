@@ -35,11 +35,6 @@ public enum Keys {
         return SecIdentityCreate(nil, certificate, secKey)
     }
 
-    /// SHA-256 of the certificate, as colon-separated hex.
-    public static func fingerprint(pem: String) -> String {
-        SHA256.hash(data: der(pem: pem) ?? Data()).map { String(format: "%02X", $0) }.joined(separator: ":")
-    }
-
     /// The very certificate pinned at pairing, and still valid: public certificate authorities have no say. That says exactly
     /// who it is, so the address is not checked against the names in it: a rig may be on a new one.
     public static func isPinned(_ trust: SecTrust, to pinned: [SecCertificate]) -> Bool {

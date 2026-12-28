@@ -168,7 +168,7 @@ func simulatorLog(
 ) -> (@Sendable () -> Void)? {
     let command = [simctl, "spawn", udid, "log"], shape = ["--style", "ndjson", "--predicate", predicate]
     guard let live = try? Child(command + ["stream", "--level", "debug"] + shape, env: environment, output: .pipe) else { return nil }
-    let before = Held<Child>(), order = LogOrder(line)
+    let before = Held<Child>(ifLate: { $0.stop() }), order = LogOrder(line)
     @Sendable func readBefore() {
         guard let child = try? Child(command + ["show", "--last", "5m", "--info", "--debug"] + shape, env: environment, output: .pipe)
         else { return order.start() }
@@ -433,7 +433,8 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             return r.ok ? parseSimulatorCatalog(r.out) : nil
         }
         changing = ChangeLock(path: (notes ?? NSTemporaryDirectory() + "mobilerig-simulators") + ".lock")
-        measured = Shared(age: readingSeconds) { [weak self] in self?.measure() }
+        // Waited for, as for emulators: the memory limit counts on it.
+        measured = Shared(age: readingSeconds, patience: 60) { [weak self] in self?.measure() }
     }
 
     private func sim(_ arguments: [String], timeout: TimeInterval = 60) -> Output {

@@ -176,6 +176,13 @@ struct DeviceTests {
         #expect(slow.get() == 1)
         let started = Date()
         #expect(slow.get() == 1 && Date().timeIntervalSince(started) < 0.5)
+        // What the memory limit counts on is waited for instead.
+        let again = Counter()
+        let exact = Shared<Int>(age: 0, patience: 60) {
+            Thread.sleep(forTimeInterval: 0.2)
+            return again.next()
+        }
+        #expect(exact.get() == 1 && exact.get() == 2)
     }
 
     @Test func `what a running tool prints arrives while it runs, and is freed as it goes`() throws {

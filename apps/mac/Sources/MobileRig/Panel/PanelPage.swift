@@ -170,11 +170,13 @@ struct RowIcon: View {
 struct RowWords: View {
     let title: String
     let detail: Text?
+    /// About the detail alone.
+    var help = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).fontWeight(.semibold)
-            detail?.font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            detail?.font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true).help(help)
         }
     }
 }

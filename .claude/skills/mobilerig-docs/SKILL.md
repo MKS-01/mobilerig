@@ -92,7 +92,7 @@ Find the change, then update only the homes it touches:
 
 ```bash
 bash scripts/check-private.sh   # no emails, home paths or keys
-make check                      # the server and its tests still build
+make check                      # the server, shared/ and their tests still build
 ```
 
 Commit docs apart from code when they describe code already committed, with a sentence-case

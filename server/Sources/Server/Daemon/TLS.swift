@@ -1,5 +1,6 @@
 // Mutual TLS 1.3, pinned: this rig's key on one side and only the paired Macs' certificates on the
 // other. Nothing is added to a keychain.
+import CryptoKit
 import Foundation
 import MobileRigShared
 import Network
@@ -7,6 +8,13 @@ import Network
 
 /// One rig serves two Macs: a starting point, not a design limit; mobilerigd takes --max-macs.
 public let defaultMaxMacs = 2
+
+extension Keys {
+    /// SHA-256 of the certificate, as colon-separated hex.
+    static func fingerprint(pem: String) -> String {
+        SHA256.hash(data: der(pem: pem) ?? Data()).map { String(format: "%02X", $0) }.joined(separator: ":")
+    }
+}
 
 /// This rig's identity and the Macs it trusts.
 public struct Trust: Sendable {

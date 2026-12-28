@@ -45,8 +45,9 @@ struct DeviceRow: View {
     private var off: some View {
         HStack(spacing: 12) {
             icon
-            RowWords(title: device.name, detail: Text(device.detail ?? [device.system, expected].compactMap(\.self).joined(separator: " · ")))
-                .help(expected == nil ? "" : "What it took when it last ran, or about what to expect")
+            RowWords(
+                title: device.name, detail: Text(device.detail ?? [device.system, expected].compactMap(\.self).joined(separator: " · ")),
+                help: expected == nil ? "" : "What it took when it last ran, or about what to expect")
             Spacer(minLength: 8)
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
