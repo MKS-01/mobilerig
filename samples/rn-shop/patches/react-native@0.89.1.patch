@@ -1,0 +1,15 @@
+diff --git a/scripts/spm/download-spm-artifacts.js b/scripts/spm/download-spm-artifacts.js
+index 13d41a79cc88320bf777ecf7254d52a9afdedb53e56dec5a034929f2ff9c5251..b6783a68a68c57ec0f3670930a6bf2d0c89297c235f5c7ba14326f9bdec8b792 100644
+--- a/scripts/spm/download-spm-artifacts.js
++++ b/scripts/spm/download-spm-artifacts.js
+@@ -846,7 +846,9 @@ function findFirst(
+   if (depth <= 0 || !fs.existsSync(dir)) {
+     return null;
+   }
+-  for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
++  // Bun lists a folder in the disk's order, Node by name, and callers take the first match.
++  const entries = fs.readdirSync(dir, {withFileTypes: true}).sort((a, b) => (a.name < b.name ? -1 : 1));
++  for (const entry of entries) {
+     // $FlowFixMe[incompatible-type] Dirent.name is string|Buffer in Flow but always string here
+     const full /*: string */ = path.join(dir, entry.name);
+     // $FlowFixMe[incompatible-type] Dirent.name is string|Buffer in Flow but always string here

@@ -78,6 +78,8 @@ native/mobilerig-android/   what adb starts on a real Android phone, for its scr
                             Android's hidden calls live only in Hidden.kt
 design/app-icon/            the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/       NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
+samples/rn-shop/            Cartload, a heavy React Native shop for load, scrolling and stream checks (its README says how). Swift packages, no
+                            CocoaPods, and Bun answers for Node, since a rig has neither
 scripts/                    check-private.sh, latency.swift, uninstall-rig.sh (takes the rig setup off again,
                             run on the rig by a person with sudo)
 docs/                       GUIDE.md (how to use it), PROTOCOL.md (wire contract), media/ (pictures)
@@ -92,8 +94,8 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 ## Rules
 
 - **Framework-blind.** (The app's Ports and Storage pages name tools such as Metro and Gradle, and only name them.) The rig runs devices and shell recipes from `mobilerig.toml`. No code
-  path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI is
-  only the sample app.
+  path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI and React Native are
+  only the sample apps.
 - **Ports and adapters.** The device contract is `server/Sources/Server/Devices/Devices.swift`. Private Apple
   APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `server/Sources/SimBridge`
   and `native/mobilerig-iphone`, never elsewhere in the server or in the app.
@@ -203,7 +205,7 @@ make android-test # the tests of the program on an Android phone: who may connec
 make latency    # touch to changed frame on a paired rig (boots an emulator there if none runs)
 ```
 
-Swift only, but for `native/mobilerig-android` (Kotlin). `samples/nitro-sample` is a React Native app and keeps its own Bun files; never npm/npx there.
+Swift only, but for `native/mobilerig-android` (Kotlin). The apps in `samples/` are JavaScript and keep their own Bun files; never npm/npx there.
 Add a command here when the code it runs lands, and keep every line here runnable.
 
 ## Skills (`.claude/skills/`)

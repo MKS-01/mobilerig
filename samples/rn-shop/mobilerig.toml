@@ -1,0 +1,14 @@
+[project]
+name = "rn-shop"
+
+# A rig has Bun and no Node: `bun --bun` answers to `node` for all that Gradle and Xcode start.
+[android]
+prepare = "bun install --frozen-lockfile"
+debug = "bun --bun run apk"
+artifact = "android/app/build/outputs/apk/debug/*.apk"
+
+# FORCE_BUNDLING puts the JavaScript in the app, so it opens without Metro. With Metro running it loads from there.
+[ios]
+prepare = "bun install --frozen-lockfile && bun --bun run spm update --yes"
+debug = "xcodebuild -project ios/Cartload.xcodeproj -scheme Cartload -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build/derived ARCHS=arm64 FORCE_BUNDLING=1 'EXTRA_PACKAGER_ARGS=--dev false' build"
+artifact = "ios/build/derived/Build/Products/Debug-iphonesimulator/*.app"
