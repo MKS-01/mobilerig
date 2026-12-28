@@ -1,0 +1,71 @@
+// Written by tools/art.swift.
+export const kinds = ['trainer', 'watch', 'headphones', 'lamp', 'mug', 'chair', 'backpack', 'bottle'] as const;
+export const hues = ['blue', 'green', 'orange', 'red', 'yellow', 'graphite'] as const;
+
+/** pictures[kind][hue] */
+export const pictures: number[][] = [
+  [
+    require('./products/trainer-blue.jpg'),
+    require('./products/trainer-green.jpg'),
+    require('./products/trainer-orange.jpg'),
+    require('./products/trainer-red.jpg'),
+    require('./products/trainer-yellow.jpg'),
+    require('./products/trainer-graphite.jpg'),
+  ],
+  [
+    require('./products/watch-blue.jpg'),
+    require('./products/watch-green.jpg'),
+    require('./products/watch-orange.jpg'),
+    require('./products/watch-red.jpg'),
+    require('./products/watch-yellow.jpg'),
+    require('./products/watch-graphite.jpg'),
+  ],
+  [
+    require('./products/headphones-blue.jpg'),
+    require('./products/headphones-green.jpg'),
+    require('./products/headphones-orange.jpg'),
+    require('./products/headphones-red.jpg'),
+    require('./products/headphones-yellow.jpg'),
+    require('./products/headphones-graphite.jpg'),
+  ],
+  [
+    require('./products/lamp-blue.jpg'),
+    require('./products/lamp-green.jpg'),
+    require('./products/lamp-orange.jpg'),
+    require('./products/lamp-red.jpg'),
+    require('./products/lamp-yellow.jpg'),
+    require('./products/lamp-graphite.jpg'),
+  ],
+  [
+    require('./products/mug-blue.jpg'),
+    require('./products/mug-green.jpg'),
+    require('./products/mug-orange.jpg'),
+    require('./products/mug-red.jpg'),
+    require('./products/mug-yellow.jpg'),
+    require('./products/mug-graphite.jpg'),
+  ],
+  [
+    require('./products/chair-blue.jpg'),
+    require('./products/chair-green.jpg'),
+    require('./products/chair-orange.jpg'),
+    require('./products/chair-red.jpg'),
+    require('./products/chair-yellow.jpg'),
+    require('./products/chair-graphite.jpg'),
+  ],
+  [
+    require('./products/backpack-blue.jpg'),
+    require('./products/backpack-green.jpg'),
+    require('./products/backpack-orange.jpg'),
+    require('./products/backpack-red.jpg'),
+    require('./products/backpack-yellow.jpg'),
+    require('./products/backpack-graphite.jpg'),
+  ],
+  [
+    require('./products/bottle-blue.jpg'),
+    require('./products/bottle-green.jpg'),
+    require('./products/bottle-orange.jpg'),
+    require('./products/bottle-red.jpg'),
+    require('./products/bottle-yellow.jpg'),
+    require('./products/bottle-graphite.jpg'),
+  ],
+];
