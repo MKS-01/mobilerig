@@ -8,8 +8,6 @@ public enum RigDevices {
         public let device: RigDevice
         public let belongings: RigBelongings
         public var id: String { device.avd }
-
-        public init(device: RigDevice, belongings: RigBelongings) { (self.device, self.belongings) = (device, belongings) }
     }
 
     private struct Answer: Decodable {

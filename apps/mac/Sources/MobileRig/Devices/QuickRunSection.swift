@@ -8,7 +8,6 @@ struct QuickRunSection: View {
     @State private var isTargeted = false
     @Environment(Panel.self) private var panel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         VStack(spacing: 6) {
@@ -56,18 +55,12 @@ struct QuickRunSection: View {
         let run = quick.runs[app.id], isBad = run == nil && quick.endings[app.id] != nil
         return PanelRow(symbol: isBad ? "exclamationmark.triangle" : "macwindow", colour: isBad ? .orange : run == nil ? .secondary : .green, title: app.name, detail: detail(app, run)) {
             if let run {
-                if here.shown.contains(app.avd) {
-                    RowButton(symbol: "eye.slash", label: "Hide \(app.name)", help: "Hide its window. \(app.name) keeps running.") {
-                        dismissWindow(id: "device", value: here.windowID(app.avd))
-                    }
-                } else {
-                    RowButton(symbol: "eye", label: "Show \(app.name)") { show(app.avd) }
-                }
+                WindowButton(rig: here, avd: app.avd, name: app.name)
                 if run.isStopping { ProgressView().controlSize(.small) } else {
                     RowButton(symbol: "stop.fill", label: "Stop \(app.name)") { Task { await quick.stop(app.id) } }
                 }
             } else {
-                if quick.log(of: app.id) != nil { logs(app) }
+                if quick.log(of: app.id) != nil { RowButton(symbol: "text.alignleft", label: "Logs of \(app.name)") { openLogs(app) } }
                 RowButton(symbol: "arrow.up.forward.app", label: "Run \(app.name)", help: "Run it again. A new build is picked up.") { start(app.file) }
                     .disabled(!quick.isReady)
             }
@@ -90,16 +83,7 @@ struct QuickRunSection: View {
         }
     }
 
-    private func logs(_ app: QuickRunModel.App) -> some View {
-        RowButton(symbol: "text.alignleft", label: "Logs of \(app.name)") {
-            openLogs(app)
-        }
-    }
-
-    private func openLogs(_ app: QuickRunModel.App) {
-        openWindow(id: "quick-logs", value: app.id)
-        NSApp.activate()
-    }
+    private func openLogs(_ app: QuickRunModel.App) { openWindow.inFront("quick-logs", app.id) }
 
     private func start(_ file: URL, erasing: Bool = false) {
         Task {
@@ -108,10 +92,7 @@ struct QuickRunSection: View {
         }
     }
 
-    private func show(_ avd: String) {
-        openWindow(id: "device", value: here.windowID(avd))
-        NSApp.activate()
-    }
+    private func show(_ avd: String) { openWindow.inFront("device", here.windowID(avd)) }
 
     private func detail(_ app: QuickRunModel.App, _ run: QuickRunModel.Run?) -> String {
         if let run {

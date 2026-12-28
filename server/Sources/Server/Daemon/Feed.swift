@@ -70,7 +70,6 @@ final class Feed: @unchecked Sendable {
 
     init(avd: String, session: DeviceSession) { (self.avd, self.session) = (avd, session) }
 
-    var isOpen: Bool { lock.withLock { open } }
     var watchers: [Viewer] { lock.withLock { viewers } }
 
     func start() {

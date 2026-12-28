@@ -495,11 +495,15 @@ enum ControlMessage: Equatable {
     }
 }
 
+/// A request's body as an object with none but these keys. Nil for anything else.
+func fields(_ body: Data, _ allowed: Set<String>) -> [String: Any]? {
+    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], allowed.isSuperset(of: object.keys) else { return nil }
+    return object
+}
+
 /// The body of a build request: a project's name and nothing else.
 func projectName(inRequest body: Data) -> String? {
-    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], Set(object.keys) == ["project"],
-        let project = object["project"] as? String, Name.isProject(project)
-    else { return nil }
+    guard let project = fields(body, ["project"])?["project"] as? String, Name.isProject(project) else { return nil }
     return project
 }
 
@@ -509,9 +513,7 @@ struct BuildRequest {
     let platform: Device.Platform?
 
     init?(request body: Data) {
-        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-            Set(object.keys).isSubset(of: ["project", "platform"]),
-            let project = object["project"] as? String, Name.isProject(project)
+        guard let object = fields(body, ["project", "platform"]), let project = object["project"] as? String, Name.isProject(project)
         else { return nil }
         let platform = (object["platform"] as? String).flatMap(Device.Platform.init)
         guard platform != nil || object["platform"] == nil else { return nil }
@@ -521,8 +523,6 @@ struct BuildRequest {
 
 /// The body of a delete: the key of the device the person was asked about.
 func deleteKey(inRequest body: Data) -> String? {
-    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], Set(object.keys) == ["key"],
-        let key = object["key"] as? String, matches(key, #/[0-9a-f]{16}/#)
-    else { return nil }
+    guard let key = fields(body, ["key"])?["key"] as? String, matches(key, #/[0-9a-f]{16}/#) else { return nil }
     return key
 }

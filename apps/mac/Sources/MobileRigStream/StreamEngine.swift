@@ -42,6 +42,8 @@ public struct StreamSnapshot: Sendable, Equatable {
     public var notice: Notice?
 
     public init() {}
+
+    package mutating func say(_ text: String, isError: Bool) { notice = .init(id: (notice?.id ?? 0) + 1, isError: isError, text: text) }
 }
 
 /// What a device's window streams from: the rig's devices, or a phone on this Mac's Wi-Fi.
@@ -312,7 +314,7 @@ public actor StreamEngine: DeviceStream {
         case .drive(let allowed):
             snapshot.mayDrive = allowed
         case .notice(let isError, let text):
-            snapshot.notice = .init(id: (snapshot.notice?.id ?? 0) + 1, isError: isError, text: text)
+            snapshot.say(text, isError: isError)
         case .device(let shown):
             let answered = selectingSince != nil
             selectingSince = nil
@@ -412,13 +414,10 @@ public actor StreamEngine: DeviceStream {
     private func decoded(_ picture: CVPixelBuffer?, generation: Int, sent: ContinuousClock.Instant) {
         guard generation == self.generation else { return }
         inFlight -= 1
-        guard let picture, let sample = Self.sample(showing: picture) else {
+        guard let picture, renderer.show(picture) else {
             needKey = true
             return
         }
-        // Show the newest picture now, in place of any still waiting.
-        if renderer.status == .failed || !renderer.isReadyForMoreMediaData { renderer.flush() }
-        renderer.enqueue(sample)
         shown = picture
 
         drawn += 1
@@ -427,30 +426,11 @@ public actor StreamEngine: DeviceStream {
         starvedSince = nil
         autoResyncs = 0
         snapshot.gaveUp = false
-        let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
-        if snapshot.pictureSize != size { snapshot.pictureSize = size }
+        if snapshot.pictureSize != picture.pixelSize { snapshot.pictureSize = picture.pixelSize }
         if snapshot.status != .streaming { snapshot.status = .streaming }
     }
 
-    /// The picture exactly as decoded, in the device's own pixels.
-    public func screenshot() -> CGImage? {
-        guard let shown else { return nil }
-        var image: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
-        return image
-    }
-
-    package static func sample(showing picture: CVPixelBuffer) -> CMSampleBuffer? {
-        guard let format = try? CMVideoFormatDescription(imageBuffer: picture),
-            let sample = try? CMSampleBuffer(
-                imageBuffer: picture, formatDescription: format,
-                sampleTiming: CMSampleTimingInfo(
-                    duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
-            )
-        else { return nil }
-        sample.sampleAttachments[0][.displayImmediately] = true
-        return sample
-    }
+    public func screenshot() -> CGImage? { shown?.image }
 
     private func dropDecoder() {
         decoder = nil

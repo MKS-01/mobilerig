@@ -254,7 +254,7 @@ private struct RigHome: View {
                     if linked.contains(mac) {
                         Verdict(word: "linked", symbol: "checkmark", colour: .green).font(.subheadline)
                     } else {
-                        Text("not connected").font(.subheadline).foregroundStyle(.secondary)
+                        Hint("not connected")
                     }
                 }
             }

@@ -50,6 +50,9 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 - Every bar comes from `Bars.swift` (`PartsBar`, `DoneBar`, `WaitingBar`): a 6-point pill with no outline. Never the
   system's linear progress bar.
+- Rows and small pieces come from `PanelPage.swift` and `DeviceRow.swift`, never built again on a page: `PanelRow` (or `RowIcon` with
+  `RowWords` where a row has more in it), `Hint` for a line of small grey text, `Looking`, `UnderWay`, `Chevron`, `MoreMenu` and `WindowButton`.
+  A device's or a platform's symbol, colour and name are `device.symbol` and `platform.symbol`, `.colour` and `.word`.
 - Lists in the panel are plain stacks inside `PanelPage`, which grows to the screen and then scrolls. Not a `List`.
 
 **The panel**

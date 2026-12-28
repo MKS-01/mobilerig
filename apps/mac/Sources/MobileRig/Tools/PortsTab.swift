@@ -25,7 +25,7 @@ struct PortsTab: View {
                     }
                 }
             } else {
-                ProgressView("Looking for ports").controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+                Looking("Looking for ports")
             }
         }
         .task {

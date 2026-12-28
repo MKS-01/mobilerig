@@ -141,7 +141,7 @@ private struct HomePage: View {
                     if here.isAnswering == false || here.problem != nil {
                         PanelSign(title: "No emulators or simulators", line: here.problem ?? here.noAnswer, symbol: "exclamationmark.triangle")
                     } else {
-                        ProgressView("Looking for devices").controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+                        Looking("Looking for devices")
                     }
                     Divider()
                     PhoneList(rig: rig)
@@ -201,7 +201,7 @@ private struct HomePage: View {
             Button("Set up…") { panel.page = .setup }.buttonBorderShape(.capsule).frame(maxWidth: .infinity)
             leftRunning
         } else {
-            ProgressView("Reaching \(rig.title)").controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+            Looking("Reaching \(rig.title)")
         }
     }
 
@@ -227,7 +227,6 @@ private struct DevicesTab: View {
     let rig: RigModel
     /// Phones are this Mac's, whichever Mac is shown.
     let phones: RigModel
-    @Environment(Panel.self) private var panel
 
     var body: some View {
         Group {
@@ -238,8 +237,7 @@ private struct DevicesTab: View {
                     AdditionRow(addition: one) { Task { await rig.cancel(one) } } retry: { Task { await rig.retry(one) } }
                 }
                 if rig.additions.contains(where: { $0.phase != .failed }) {
-                    Text("You can close the panel. It goes on; only Cancel ends it.")
-                        .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Hint("You can close the panel. It goes on; only Cancel ends it.")
                 }
                 Divider()
             }
@@ -285,8 +283,7 @@ private struct FirstDevice: View {
         VStack(spacing: 0) {
             PanelSign(title: "Boot your first device", line: "\(device.name), \(device.system). It opens in its own window.", symbol: "smartphone", colour: .green)
             Button("Boot \(device.name)") {
-                openWindow(id: "device", value: device.avd)
-                NSApp.activate()
+                openWindow.inFront("device", device.avd)
                 Task { await rig.start(device.avd) }
             }
             .buttonBorderShape(.capsule).controlSize(.large)
@@ -366,8 +363,7 @@ private struct AddProjectPage: View {
                 if hasAsked {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(AskAI.hasClaudeCode ? "Press Return in Claude Code. The file shows here once it is written." : "Paste the prompt into your agent. The file shows here once it is written.")
-                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Hint(AskAI.hasClaudeCode ? "Press Return in Claude Code. The file shows here once it is written." : "Paste the prompt into your agent. The file shows here once it is written.")
                     }
                 }
             }
@@ -393,7 +389,7 @@ private struct AddProjectPage: View {
 
     private func ask(byLink: Bool) {
         hasAsked = true
-        if byLink { AskAI.open(AIPrompt.writeRecipe, in: folder) } else { AskAI.copy(AIPrompt.writeRecipe) }
+        if byLink { AskAI.open(AIPrompt.writeRecipe, in: folder) } else { NSPasteboard.copy(AIPrompt.writeRecipe) }
     }
 
     private func leave() { (panel.page, panel.tab) = (.home, .builds) }

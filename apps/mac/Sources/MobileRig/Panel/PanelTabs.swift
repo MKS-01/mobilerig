@@ -20,10 +20,7 @@ struct BuildsTab: View {
             if rig.isPaused { PausedNote(rig: rig) }
             if let problem = rig.buildProblem { PanelCard(text: problem) { Button("OK") { rig.buildProblem = nil } } }
             if let sending = rig.sending {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Sending \(sending)").foregroundStyle(.secondary)
-                }
+                UnderWay("Sending \(sending)")
             }
             if rig.hasProjectList, rig.projects.isEmpty {
                 PanelSign(title: "Build on the spare Mac", line: "Your Mac stays free while an app builds.", symbol: "shippingbox", colour: .secondary)
@@ -37,7 +34,7 @@ struct BuildsTab: View {
                     VStack(spacing: 6) {
                         BuildRow(title: project, build: last) {
                             if let last { BuildResult(build: last).font(.subheadline) }
-                            Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+                            Chevron()
                         }
                         if last?.status == .running { WaitingBar() }
                     }
@@ -69,12 +66,8 @@ struct BuildRow<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "shippingbox").font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).fontWeight(.semibold)
-                detail.font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-            }
-            .lineLimit(1)
+            RowIcon(symbol: "shippingbox", font: .title3)
+            RowWords(title: title, detail: detail).lineLimit(1)
             Spacer(minLength: 8)
             trailing
         }
@@ -141,7 +134,7 @@ struct RigTab: View {
                     ForEach(peers, id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) }
                 }
             }
-            Text("Pause, Kill and idle time are set on the rig.").font(.subheadline).foregroundStyle(.secondary)
+            Hint("Pause, Kill and idle time are set on the rig.")
         }
         .task { await rig.watchStatus(every: .seconds(5)) }
         .task { await rig.watchHeat() }
@@ -172,10 +165,10 @@ struct MacRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "laptopcomputer").symbolRenderingMode(.monochrome).font(.title3).frame(width: 24).accessibilityHidden(true)
+            RowIcon(symbol: "laptopcomputer", colour: .primary, font: .title3)
             Text(name).fontWeight(.semibold)
             Spacer()
-            if isThis { Text("This Mac").font(.subheadline).foregroundStyle(.secondary) }
+            if isThis { Hint("This Mac") }
         }
         .frame(minHeight: 36)
         .accessibilityElement(children: .combine)
@@ -196,7 +189,7 @@ struct MemoryBar: View {
             HStack {
                 Text("Memory").fontWeight(.semibold)
                 Spacer()
-                Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB").foregroundStyle(.secondary)
+                Text("\(memory.usedBytes.memoryGB) of \(memory.totalBytes.memoryGB) GB").foregroundStyle(.secondary)
             }
             PartsBar(parts: [
                 .init(id: "Devices", amount: Double(ours), fill: devicesFill),
@@ -216,7 +209,7 @@ struct MemoryBar: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices, \(word) pressure")
+        .accessibilityLabel("Memory: \(memory.usedBytes.memoryGB) of \(memory.totalBytes.memoryGB) gigabytes used, \(ours.memoryGB) by devices, \(word) pressure")
         .animation(.easeOut(duration: 0.2), value: memory.pressure)
     }
 
@@ -248,8 +241,6 @@ struct MemoryBar: View {
         case .critical: "exclamationmark.octagon"
         }
     }
-
-    private func gigabytes(_ bytes: Int) -> Int { Int((Double(bytes) / 1_073_741_824).rounded()) }
 
     private func key(_ name: String, _ style: some ShapeStyle) -> some View {
         HStack(spacing: 6) {

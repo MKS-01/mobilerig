@@ -329,31 +329,33 @@ func parseDiscovery(_ text: String) -> RunningEmulator? {
     return RunningEmulator(avd: avd, grpcPort: port, grpcToken: token, consolePort: serial)
 }
 
-/// Running emulators for this user. Each run writes a discovery file, and its token changes every boot.
-func runningEmulators(_ home: String) -> [RunningEmulator] {
+/// What each emulator that runs wrote about itself. A crashed one leaves its file behind, so only a live process counts.
+private func discoveries(_ home: String) -> [(pid: pid_t, text: String)] {
     let folder = "\(home)/Library/Caches/TemporaryItems/avd/running"
     let files = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
     return files.compactMap { file in
-        // A crashed emulator leaves its file behind; only a live process counts.
         guard let m = file.wholeMatch(of: #/pid_(\d+)\.ini/#), let pid = pid_t(m.1), kill(pid, 0) == 0 || errno == EPERM,
-            let text = try? String(contentsOfFile: "\(folder)/\(file)", encoding: .utf8), var found = parseDiscovery(text)
+            let text = try? String(contentsOfFile: "\(folder)/\(file)", encoding: .utf8)
         else { return nil }
-        found.pid = pid
+        return (pid, text)
+    }
+}
+
+/// Running emulators for this user. Each run writes a discovery file, and its token changes every boot.
+func runningEmulators(_ home: String) -> [RunningEmulator] {
+    discoveries(home).compactMap { pid, text in
+        var found = parseDiscovery(text)
+        found?.pid = pid
         return found
     }
 }
 
 /// AVDs that run without a token for us, as Android Studio starts them: they are used there, and left alone here.
 func emulatorsElsewhere(_ home: String) -> Set<String> {
-    let folder = "\(home)/Library/Caches/TemporaryItems/avd/running"
-    let files = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
-    return files.reduce(into: []) { found, file in
-        guard let m = file.wholeMatch(of: #/pid_(\d+)\.ini/#), let pid = pid_t(m.1), kill(pid, 0) == 0 || errno == EPERM,
-            let text = try? String(contentsOfFile: "\(folder)/\(file)", encoding: .utf8), parseDiscovery(text) == nil
-        else { return }
-        let values = ini(text)
-        found.formUnion([values["avd.name"], values["avd.id"]].compactMap(\.self))
-    }
+    Set(discoveries(home).filter { parseDiscovery($0.text) == nil }.flatMap { one in
+        let values = ini(one.text)
+        return [values["avd.name"], values["avd.id"]].compactMap(\.self)
+    })
 }
 
 // MARK: The manager

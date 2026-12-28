@@ -43,23 +43,23 @@ public struct RigTrust: Sendable {
 
     // MARK: Before pairing
 
-    private func identityFiles(_ config: String) -> [String] {
-        config.matches(of: /(?m)^identityfile (.+)$/).map { String($0.1) }.map { $0.hasPrefix("~") ? home.path + $0.dropFirst() : $0 }
+    /// The key files SSH would try for this rig, and the public keys ssh-agent holds.
+    private func offered(to rig: String) async throws -> (files: [String], agent: String) {
+        let config = try await Shell.run("/usr/bin/ssh", ["-G", rig]).out
+        let files = config.matches(of: /(?m)^identityfile (.+)$/).map { String($0.1) }.map { $0.hasPrefix("~") ? home.path + $0.dropFirst() : $0 }
+        return (files, (try? await Shell.run("/usr/bin/ssh-add", ["-L"]).out) ?? "")
     }
 
     /// Every public key this Mac could have offered the rig.
     public func publicKeys(for rig: String) async throws -> [String] {
-        let config = try await Shell.run("/usr/bin/ssh", ["-G", rig]).out
-        let agent = (try? await Shell.run("/usr/bin/ssh-add", ["-L"]).out) ?? ""
-        let files = identityFiles(config).map { URL(filePath: $0 + ".pub") } + [ownKey.appendingPathExtension("pub")]
+        let (known, agent) = try await offered(to: rig)
+        let files = known.map { URL(filePath: $0 + ".pub") } + [ownKey.appendingPathExtension("pub")]
         return (files.compactMap(read) + [agent]).flatMap { $0.split(separator: "\n") }.compactMap { Self.withoutComment(String($0)) }
     }
 
     /// The key SSH would offer this rig, or a new one when this Mac has none.
     public func key(for rig: String) async throws -> Key {
-        let config = try await Shell.run("/usr/bin/ssh", ["-G", rig]).out
-        let agent = (try? await Shell.run("/usr/bin/ssh-add", ["-L"]).out) ?? ""
-        let files = identityFiles(config)
+        let (files, agent) = try await offered(to: rig)
         for path in files.filter({ $0.hasSuffix("ed25519") }) + files.filter({ !$0.hasSuffix("ed25519") }) {
             guard let line = read(URL(filePath: path + ".pub")).flatMap(Self.withoutComment) else { continue }
             if agent.contains(line) { return Key(line: line, file: nil, secret: nil) }

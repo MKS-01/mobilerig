@@ -8,7 +8,6 @@ struct DeviceRow: View {
     @State private var isTargeted = false
     @Environment(Panel.self) private var panel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         Group { if device.state == .off { off } else { on } }
@@ -46,12 +45,8 @@ struct DeviceRow: View {
     private var off: some View {
         HStack(spacing: 12) {
             icon
-            VStack(alignment: .leading, spacing: 1) {
-                Text(device.name).fontWeight(.semibold)
-                Text(device.detail ?? [device.system, expected].compactMap(\.self).joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .help(expected == nil ? "" : "What it took when it last ran, or about what to expect")
-            }
+            RowWords(title: device.name, detail: Text(device.detail ?? [device.system, expected].compactMap(\.self).joined(separator: " · ")))
+                .help(expected == nil ? "" : "What it took when it last ran, or about what to expect")
             Spacer(minLength: 8)
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
@@ -59,9 +54,7 @@ struct DeviceRow: View {
                 RowButton(symbol: "xmark", label: "Remove \(device.name) from the list") { rig.phones.forget(device.avd) }
                 RowButton(symbol: "wifi", label: "Connect \(device.name)") { Task { await rig.connect(device.avd) } }
             } else if !device.isPhone, device.detail == nil {
-                Menu { choices } label: { RowSymbol(symbol: "ellipsis") }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                    .help("More").accessibilityLabel("More for \(device.name)")
+                MoreMenu(name: device.name) { choices }
                 RowButton(symbol: "power", label: "Boot \(device.name)") { boot() }
             }
         }
@@ -69,17 +62,14 @@ struct DeviceRow: View {
     }
 
     private var expected: String? {
-        rig.expectedMemory(of: device.avd).map { "~\(Int((Double($0) / 1_073_741_824).rounded())) GB" }
+        rig.expectedMemory(of: device.avd).map { "~\(Int($0).memoryGB) GB" }
     }
 
     private var on: some View {
         VStack(spacing: 6) {
             HStack(spacing: 12) {
                 icon
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(device.name).fontWeight(.semibold)
-                    status.font(.subheadline).foregroundStyle(.secondary)
-                }
+                RowWords(title: device.name, detail: status)
                 Spacer(minLength: 8)
                 actions
             }
@@ -90,29 +80,20 @@ struct DeviceRow: View {
     }
 
     private var icon: some View {
-        Image(systemName: symbol)
-            .symbolRenderingMode(.monochrome)
-            .font(device.state == .off ? .callout : .body)
-            .foregroundStyle(tint)
-            .exactColour()
-            .frame(width: 24)
-            .accessibilityHidden(true)
+        let isOff = device.state == .off
+        return RowIcon(symbol: device.symbol, colour: isOff ? .secondary : device.platform.colour, font: isOff ? .callout : .body)
     }
 
-    @ViewBuilder private var status: some View {
+    private var status: Text {
         switch device.state {
         case .booting:
-            let words = "\(device.platform == .ios ? "iOS" : "Android") is booting"
-            if let since = rig.startingSince[device.avd] {
-                Text("\(words) · \(Text(since, style: .timer))").monospacedDigit()
-            } else {
-                Text(words)
-            }
-        case .stopping: Text("Stopping")
+            let words = "\(device.platform.word) is booting"
+            return rig.startingSince[device.avd].map { Text("\(words) · \(Text($0, style: .timer))") } ?? Text(words)
+        case .stopping: return Text("Stopping")
         case .running, .off:
             let memory = rig.memory(of: device.avd).map { Int64($0).formatted(.byteCount(style: .memory)) }
             // Only a panel that stays open is still there when a file is dragged from another app.
-            Text([device.system, memory, panel.isPinned ? "drop an app here" : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
+            return Text([device.system, memory, panel.isPinned ? "drop an app here" : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
         }
     }
 
@@ -123,7 +104,7 @@ struct DeviceRow: View {
             if canStop { stopButton }
         } else {
             HStack(spacing: 6) {
-                showOrHide
+                WindowButton(rig: rig, avd: device.avd, name: device.name)
                 if canStop { stopButton }
                 if isConnectedPhone {
                     RowButton(
@@ -131,16 +112,6 @@ struct DeviceRow: View {
                         action: disconnect)
                 }
             }
-        }
-    }
-
-    @ViewBuilder private var showOrHide: some View {
-        if rig.shown.contains(device.avd) {
-            RowButton(symbol: "eye.slash", label: "Hide \(device.name)", help: "Hide its window. \(device.name) keeps running.") {
-                dismissWindow(id: "device", value: rig.windowID(device.avd))
-            }
-        } else {
-            RowButton(symbol: "eye", label: "Show \(device.name)", action: show)
         }
     }
 
@@ -161,21 +132,50 @@ struct DeviceRow: View {
 
     private func disconnect() { Task { await rig.disconnect(device.avd) } }
 
-    private func show() {
-        openWindow(id: "device", value: rig.windowID(device.avd))
-        // From the menu bar another app is in front.
-        NSApp.activate()
-    }
+    private func show() { openWindow.inFront("device", rig.windowID(device.avd)) }
+}
 
-    private var symbol: String {
-        if device.postures != nil || device.name.contains("Duo") { return "rectangle.split.2x1" }
-        if device.isTablet { return "ipad" }
-        return device.platform == .ios ? "iphone" : "smartphone"
-    }
+extension RigDevice.Platform {
+    var word: String { self == .ios ? "iOS" : "Android" }
+    var symbol: String { self == .ios ? "iphone" : "smartphone" }
+    var colour: Color { self == .ios ? .blue : .green }
+}
 
-    private var tint: Color {
-        if device.state == .off { return .secondary }
-        return device.platform == .ios ? .blue : .green
+extension RigDevice {
+    var symbol: String {
+        if postures != nil || name.contains("Duo") { return "rectangle.split.2x1" }
+        return isTablet ? "ipad" : platform.symbol
+    }
+}
+
+/// Shows or hides the window of something that runs, which goes on either way.
+struct WindowButton: View {
+    let rig: RigModel
+    let avd: String
+    let name: String
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View {
+        if rig.shown.contains(avd) {
+            RowButton(symbol: "eye.slash", label: "Hide \(name)", help: "Hide its window. \(name) keeps running.") {
+                dismissWindow(id: "device", value: rig.windowID(avd))
+            }
+        } else {
+            RowButton(symbol: "eye", label: "Show \(name)") { openWindow.inFront("device", rig.windowID(avd)) }
+        }
+    }
+}
+
+/// What is done seldom, behind three dots that look like a `RowButton`.
+struct MoreMenu<Choices: View>: View {
+    let name: String
+    @ViewBuilder let choices: Choices
+
+    var body: some View {
+        Menu { choices } label: { RowSymbol(symbol: "ellipsis") }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .help("More").accessibilityLabel("More for \(name)")
     }
 }
 

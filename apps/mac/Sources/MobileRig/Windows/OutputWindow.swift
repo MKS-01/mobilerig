@@ -28,10 +28,7 @@ struct OutputWindow: View {
             .navigationTitle(build.map { "\($0.project) Build \(id)" } ?? "Build \(id)")
             .navigationSubtitle(status)
             .toolbar {
-                Button("Copy all", systemImage: "document.on.document") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
-                }
+                Button("Copy all", systemImage: "document.on.document") { NSPasteboard.copy(lines.joined(separator: "\n")) }
                 .help("Copy all the lines shown here")
                 .disabled(lines.isEmpty)
             }

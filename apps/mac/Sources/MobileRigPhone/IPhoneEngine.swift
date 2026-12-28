@@ -2,7 +2,6 @@ import AVFoundation
 import Foundation
 import MobileRigStream
 import Synchronization
-import VideoToolbox
 
 /// A real iPhone's screen and input, with the same face as the rig's stream. The `mobilerig-iphone` program
 /// beside the app talks to the phone; this decodes what it prints and tells it what was pressed.
@@ -26,8 +25,7 @@ public actor IPhoneEngine: DeviceStream {
     private var commands: FileHandle?
     private var screen = CGSize.zero
     private var isDown = false
-    private var decoder: VideoDecoder?
-    private var generation = 0
+    private var decoder = PhoneDecoder()
     private var shown: CVPixelBuffer?
     private var drawn = 0
 
@@ -51,7 +49,8 @@ public actor IPhoneEngine: DeviceStream {
         defer {
             ticker.cancel()
             publishTo.finish()
-            (decoder, shown) = (nil, nil)
+            decoder.stop()
+            shown = nil
             renderer.flush(removingDisplayedImage: true) {}
         }
         while !Task.isCancelled {
@@ -106,8 +105,8 @@ public actor IPhoneEngine: DeviceStream {
         defer {
             errors.fileHandleForReading.readabilityHandler = nil
             end()
-            (commands, decoder, isDown) = (nil, nil, false)
-            generation += 1
+            (commands, isDown) = (nil, false)
+            decoder.stop()
         }
 
         var video = PhoneVideo()
@@ -131,7 +130,7 @@ public actor IPhoneEngine: DeviceStream {
     /// While the picture is up, a sentence is a notice over it.
     private func tell(_ words: String) {
         guard snapshot.status == .streaming else { return }
-        snapshot.notice = .init(id: (snapshot.notice?.id ?? 0) + 1, isError: true, text: words)
+        snapshot.say(words, isError: true)
     }
 
     @concurrent private static func read(_ pipe: FileHandle) async -> Data? {
@@ -148,26 +147,19 @@ public actor IPhoneEngine: DeviceStream {
         case .size(let width, let height):
             screen = CGSize(width: width, height: height)
         case .config(let bytes):
-            let sets = AccessUnit(annexB: bytes)
-            guard let sps = sets.sps, let pps = sets.pps, let format = VideoDecoder.format(sps: sps, pps: pps), format != decoder?.format
-            else { return }
-            generation += 1
-            decoder = try? VideoDecoder(format: format)
+            try? decoder.configure(bytes)
         case .frame(let bytes):
-            let unit = AccessUnit(annexB: bytes)
-            guard let decoder, !unit.lengthPrefixed.isEmpty else { return }
-            let mine = generation
-            try? decoder.decode(unit) { [queue] picture in
+            try? decoder.decode(bytes) { [queue] picture, generation in
                 // Handed over once and not touched again by VideoToolbox.
                 nonisolated(unsafe) let picture = picture
-                queue.async { self.assumeIsolated { $0.decoded(picture, generation: mine) } }
+                queue.async { self.assumeIsolated { $0.decoded(picture, generation) } }
             }
         }
     }
 
-    private func decoded(_ picture: CVPixelBuffer?, generation: Int) {
-        guard generation == self.generation, let picture else { return }
-        let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
+    private func decoded(_ picture: CVPixelBuffer, _ generation: Int) {
+        guard decoder.isCurrent(generation) else { return }
+        let size = picture.pixelSize
         let visible = Self.visible(screen, in: size)
         if visible != size {
             CVBufferSetAttachment(picture, kCVImageBufferCleanApertureKey, [
@@ -177,9 +169,7 @@ public actor IPhoneEngine: DeviceStream {
                 kCVImageBufferCleanApertureVerticalOffsetKey: (visible.height - size.height) / 2,
             ] as CFDictionary, .shouldNotPropagate)
         }
-        guard let sample = StreamEngine.sample(showing: picture) else { return }
-        if renderer.status == .failed || !renderer.isReadyForMoreMediaData { renderer.flush() }
-        renderer.enqueue(sample)
+        guard renderer.show(picture) else { return }
         shown = picture
         drawn += 1
         snapshot.pictureSize = visible
@@ -223,9 +213,7 @@ public actor IPhoneEngine: DeviceStream {
     private var size: CGSize? { snapshot.pictureSize == .zero ? nil : snapshot.pictureSize }
 
     public func screenshot() -> CGImage? {
-        guard let shown, let size else { return nil }
-        var image: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
-        return image?.cropping(to: CGRect(origin: .zero, size: size))
+        guard let size else { return nil }
+        return shown?.image?.cropping(to: CGRect(origin: .zero, size: size))
     }
 }

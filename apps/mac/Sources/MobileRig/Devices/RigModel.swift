@@ -43,14 +43,11 @@ final class RigModel {
     var buildProblem: String?
     @ObservationIgnored private var hasAskedName = false
 
-    /// A Mac as the screen names it: this one by its own name, another by its callsign.
-    func title(of mac: String) -> String {
-        mac == callsign ? myTitle : status?.peers.first { $0.name == mac }?.computer ?? mac
-    }
     /// For words shown where no model is at hand, such as a dialog's.
     static func shownName(of rig: String) -> String {
         UserDefaults.standard.string(forKey: "computer.\(rig)") ?? rig
     }
+    /// A Mac as the screen names it.
     func title(of peer: RigStatus.Peer) -> String {
         peer.name == callsign ? myTitle : peer.computer ?? peer.name
     }
@@ -260,7 +257,7 @@ final class RigModel {
         watchers += 1
         poll()
         defer { watchers -= 1 }
-        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        await untilCanceled()
     }
 
     /// For the page that says how warm the rig is: the rig runs a tool for it, only while asked.
@@ -268,7 +265,7 @@ final class RigModel {
         heatWatchers += 1
         poll()
         defer { heatWatchers -= 1 }
-        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        await untilCanceled()
     }
 
     func refresh() async {
@@ -404,17 +401,17 @@ final class RigModel {
         await repeating(every: pause) { self.status = try await $0.status() }
     }
 
-    /// Once, for a view that only needs to know whether there are any.
+    /// Once: for a view that only needs to know whether there are any, and after a change to them.
     func loadProjects() async {
-        guard let now = try? await paired().builds() else { return }
-        (projects, builds, hasProjectList) = (now.projects, now.builds, true)
+        if let now = try? await paired().builds() { take(now) }
+    }
+
+    private func take(_ now: RigBuilds) {
+        (projects, builds, platforms, hasProjectList) = (now.projects, now.builds, now.platforms ?? [:], true)
     }
 
     func watchBuilds(every pause: Duration = .seconds(1.5)) async {
-        await repeating(every: pause) { link in
-            let now = try await link.builds()
-            (self.projects, self.builds, self.platforms, self.hasProjectList) = (now.projects, now.builds, now.platforms ?? [:], true)
-        }
+        await repeating(every: pause) { self.take(try await $0.builds()) }
     }
 
     private func repeating(every pause: Duration, _ ask: (RigLink) async throws -> Void) async {
@@ -480,13 +477,13 @@ final class RigModel {
         let submodules = try await project.send(to: name)
         sendFailed = false
         leftOut[project.name] = submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", "))."
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
     }
 
     /// Nil when they are gone, else why not.
     func clearBuilds(of project: String) async -> String? {
         guard let reply = try? await paired().clearBuilds(of: project) else { return noAnswer }
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
         return reply.ok ? nil : reply.text
     }
 
@@ -500,7 +497,7 @@ final class RigModel {
         guard reply.ok else { return reply.text }
         (folders[project], leftOut[project], buildNotes[project]) = (nil, nil, nil)
         UserDefaults.standard.set(folders, forKey: "projectFolders")
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
         return nil
     }
 
@@ -516,7 +513,7 @@ final class RigModel {
             }
         }
         guard let reply = try? await paired().build(project, for: platform) else { return noAnswer }
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
         return reply.ok ? nil : reply.text
     }
 

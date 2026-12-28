@@ -2,7 +2,6 @@ import AVFoundation
 import Foundation
 import MobileRigSetup
 import MobileRigStream
-import VideoToolbox
 
 /// A phone's screen and input over Wi-Fi, with the same face as the rig's stream. Every picture is
 /// decoded and the newest is shown.
@@ -27,8 +26,7 @@ public actor PhoneEngine: DeviceStream {
     private var link: LocalSocket?
     private var serial: String?
     private var isDown = false
-    private var decoder: VideoDecoder?
-    private var generation = 0
+    private var decoder = PhoneDecoder()
     private var shown: CVPixelBuffer?
     private var drawn = 0
     private var wantsLogs = false
@@ -57,7 +55,8 @@ public actor PhoneEngine: DeviceStream {
             ticker.cancel()
             publishTo.finish()
             logsTo.finish()
-            (decoder, shown) = (nil, nil)
+            decoder.stop()
+            shown = nil
             renderer.flush(removingDisplayedImage: true) {}
         }
         while !Task.isCancelled {
@@ -84,8 +83,8 @@ public actor PhoneEngine: DeviceStream {
                 await endLog?()
                 await session.stop()
             }
-            (link, serial, decoder, isDown, self.endLog) = (nil, nil, nil, false, nil)
-            generation += 1
+            (link, serial, isDown, self.endLog) = (nil, nil, false, nil)
+            decoder.stop()
         }
         (link, serial) = (session.link, phone.serial)
         startLog()
@@ -127,31 +126,22 @@ public actor PhoneEngine: DeviceStream {
         case .size:
             break // the pictures say it too
         case .config(let bytes):
-            let sets = AccessUnit(annexB: bytes)
-            guard let sps = sets.sps, let pps = sets.pps, let format = VideoDecoder.format(sps: sps, pps: pps), format != decoder?.format
-            else { return }
-            generation += 1
-            decoder = try VideoDecoder(format: format)
+            try decoder.configure(bytes)
         case .frame(let bytes):
             link?.send(PhoneMessage.gotPicture)
-            let unit = AccessUnit(annexB: bytes)
-            guard let decoder, !unit.lengthPrefixed.isEmpty else { return }
-            let mine = generation
-            try decoder.decode(unit) { [queue] picture in
+            try decoder.decode(bytes) { [queue] picture, generation in
                 // Handed over once and not touched again by VideoToolbox.
                 nonisolated(unsafe) let picture = picture
-                queue.async { self.assumeIsolated { $0.decoded(picture, generation: mine) } }
+                queue.async { self.assumeIsolated { $0.decoded(picture, generation) } }
             }
         }
     }
 
-    private func decoded(_ picture: CVPixelBuffer?, generation: Int) {
-        guard generation == self.generation, let picture, let sample = StreamEngine.sample(showing: picture) else { return }
-        if renderer.status == .failed || !renderer.isReadyForMoreMediaData { renderer.flush() }
-        renderer.enqueue(sample)
+    private func decoded(_ picture: CVPixelBuffer, _ generation: Int) {
+        guard decoder.isCurrent(generation), renderer.show(picture) else { return }
         shown = picture
         drawn += 1
-        snapshot.pictureSize = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
+        snapshot.pictureSize = picture.pixelSize
         snapshot.status = .streaming
     }
 
@@ -192,15 +182,8 @@ public actor PhoneEngine: DeviceStream {
         // Auto-rotate off first, or the phone turns straight back.
         let line = "settings put system accelerometer_rotation 0; settings put system user_rotation \(to == .landscape ? 1 : 0)"
         let ok = (try? await Shell.run(adb, ["-s", serial, "shell", line]).ok) == true
-        snapshot.notice = .init(
-            id: (snapshot.notice?.id ?? 0) + 1, isError: !ok,
-            text: ok ? "Auto-rotate is now off on the phone" : "The phone did not turn")
+        snapshot.say(ok ? "Auto-rotate is now off on the phone" : "The phone did not turn", isError: !ok)
     }
 
-    public func screenshot() -> CGImage? {
-        guard let shown else { return nil }
-        var image: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
-        return image
-    }
+    public func screenshot() -> CGImage? { shown?.image }
 }

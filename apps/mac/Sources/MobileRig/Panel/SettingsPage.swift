@@ -20,14 +20,11 @@ struct SettingsPage: View {
             }
             if agent.isOn {
                 PanelRow(symbol: "terminal", title: "Set up Claude Code", detail: "Run the command once in Terminal") {
-                    Button("Copy Command") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(AgentAccess.setupCommand, forType: .string)
-                    }
+                    Button("Copy Command") { NSPasteboard.copy(AgentAccess.setupCommand) }
                 }
             }
             if agent.recent.isEmpty {
-                Text("When on, each agent action is listed here.").font(.subheadline).foregroundStyle(.secondary)
+                Hint("When on, each agent action is listed here.")
             } else {
                 actions
             }

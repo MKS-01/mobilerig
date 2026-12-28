@@ -28,7 +28,6 @@ final class MacSetup {
     /// Why the last thing the person asked for did not work.
     var problem: String?
     private(set) var isWorking = false
-    var turnedAway: String? { if case .turnedAway(let why) = page { why } else { nil } }
 
     /// Past the code: closing the panel must not lead back to the first page.
     var isUnderWay: Bool {

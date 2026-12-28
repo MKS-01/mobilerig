@@ -195,17 +195,24 @@ final class ChromeView: NSView {
         let scale = max(0.1, 1 + (x != 0 && y != 0 ? (wider + taller) / 2 : wider + taller))
         let body = bodySize(of: device, on: screen, longest: max(pull.body.width, pull.body.height) * scale)
         let size = CGSize(width: body.width + extra.width, height: body.height + extra.height)
-        var frame = CGRect(
+        let frame = CGRect(
             x: x > 0 ? pull.frame.minX : x < 0 ? pull.frame.maxX - size.width : pull.frame.midX - size.width / 2,
             y: y > 0 ? pull.frame.minY : pull.frame.maxY - size.height, width: size.width, height: size.height)
-        frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
-        frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
-        window.setFrame(frame, display: true)
-        fitted = window.frame
-        window.aspectRatio = frame.size
+        place(window, at: frame, on: screen)
     }
 
     func endPull() { pull = nil }
+
+    /// Whole on the screen, wherever it was asked for.
+    private func place(_ window: NSWindow, at asked: CGRect, on screen: CGRect) {
+        var frame = asked
+        frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
+        frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
+        window.setFrame(frame, display: true)
+        fitted = window.frame // rounded to whole points
+        // Close enough while the edge is dragged; the exact shape follows when it is let go.
+        window.aspectRatio = frame.size
+    }
 
     /// The body's size in this window, keeping the longer side the person chose.
     private func bodySize(of device: DeviceBody, on screen: CGRect) -> CGSize {
@@ -226,16 +233,11 @@ final class ChromeView: NSView {
         guard let window, let device, let screen = window.screen?.visibleFrame else { return }
         let body = held ?? bodySize(of: device, on: screen)
         let size = CGSize(width: body.width + extra.width, height: body.height + extra.height)
-        var frame = CGRect(
+        let frame = CGRect(
             x: (center?.x ?? window.frame.midX) - size.width / 2,
             y: center.map { $0.y - body.height / 2 - WindowChrome.margin } ?? window.frame.maxY - size.height,
             width: size.width, height: size.height)
-        frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
-        frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
-        window.setFrame(frame, display: true)
-        fitted = window.frame // rounded to whole points
-        // Close enough while the edge is dragged; the exact shape follows when it is let go.
-        window.aspectRatio = frame.size
+        place(window, at: frame, on: screen)
     }
 
     // MARK: Turning

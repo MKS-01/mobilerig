@@ -353,10 +353,8 @@ private struct EmptyScreen: View {
         Group {
             if model.isApp {
                 app
-            } else if model.isIPhone {
-                iPhone
-            } else if model.isOnThisMac {
-                wireless
+            } else if model.isIPhone || model.isOnThisMac {
+                phone
             } else if let problem = model.rig.problem {
                 EmptyState(title: "Can’t connect to \(model.rig.title)", symbol: "exclamationmark.triangle", line: problem) {
                     Button("Try again", action: retry)
@@ -409,37 +407,23 @@ private struct EmptyScreen: View {
         }
     }
 
-    /// A real iPhone, which this Mac reaches itself.
-    @ViewBuilder private var iPhone: some View {
+    /// A real iPhone, or an Android phone on Wi-Fi. This Mac reaches both itself: the rig's troubles are not theirs.
+    @ViewBuilder private var phone: some View {
+        let isIPhone = model.isIPhone, name = isIPhone ? model.handset : "phone"
         switch model.stream.status {
         case .streaming: EmptyView()
-        case .connecting: ProgressView("Reaching the \(model.handset)")
+        case .connecting: ProgressView("Reaching the \(name)")
         case .waiting:
             VStack(spacing: 12) {
                 ProgressView("Waiting for the first picture")
-                Text("Unlock the \(model.handset). The first time takes a minute.").font(.subheadline).foregroundStyle(.secondary)
+                Hint(isIPhone ? "Unlock the \(name). The first time takes a minute." : "Wake the phone if its screen is off.")
             }
             .multilineTextAlignment(.center)
         case .lost(let reason):
-            EmptyState(title: "No picture from the \(model.handset)", symbol: "iphone.slash", line: reason ?? "Check that it is unlocked and near this Mac. This window keeps trying.") {
-                Button("Try again", action: retry)
-            }
-        }
-    }
-
-    /// A phone on Wi-Fi: the rig's troubles are not its troubles.
-    @ViewBuilder private var wireless: some View {
-        switch model.stream.status {
-        case .streaming: EmptyView()
-        case .connecting: ProgressView("Reaching the phone")
-        case .waiting:
-            VStack(spacing: 12) {
-                ProgressView("Waiting for the first picture")
-                Text("Wake the phone if its screen is off.").font(.subheadline).foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.center)
-        case .lost(let reason):
-            EmptyState(title: "The phone isn’t answering", symbol: "wifi.slash", line: reason ?? "Check that Wireless debugging is on and it is on this Wi-Fi. This window keeps trying.") {
+            EmptyState(
+                title: isIPhone ? "No picture from the \(name)" : "The phone isn’t answering", symbol: isIPhone ? "iphone.slash" : "wifi.slash",
+                line: reason ?? "Check that \(isIPhone ? "it is unlocked and near this Mac" : "Wireless debugging is on and it is on this Wi-Fi"). This window keeps trying."
+            ) {
                 Button("Try again", action: retry)
             }
         }

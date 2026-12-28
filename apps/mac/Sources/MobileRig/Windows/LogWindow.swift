@@ -302,9 +302,7 @@ private final class CopyingTable: NSTableView {
 
     @objc func copy(_ sender: Any?) {
         let text = copied()
-        guard !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        if !text.isEmpty { NSPasteboard.copy(text) }
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {

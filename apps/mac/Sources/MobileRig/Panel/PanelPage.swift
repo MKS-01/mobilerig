@@ -6,7 +6,6 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
     var detail: String?
     /// Beside the heading of a page with no way back.
     var symbol = "macmini"
-    /// Build output and long texts need more width.
     var back: (() -> Void)?
     @ViewBuilder var actions: Actions
     /// Tabs and cards: they stay in sight over a long list.
@@ -41,7 +40,7 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
             if let back {
                 RowButton(symbol: "chevron.left", label: "Back", action: back)
             } else {
-                Image(systemName: symbol).symbolRenderingMode(.monochrome).font(.title3).frame(width: 24).accessibilityHidden(true)
+                RowIcon(symbol: symbol, colour: .primary, font: .title3)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.headline).accessibilityAddTraits(.isHeader)
@@ -155,6 +154,73 @@ struct PanelCard<Buttons: View>: View {
     }
 }
 
+/// The symbol at the left of every row, in one column.
+struct RowIcon: View {
+    let symbol: String
+    var colour: Color = .secondary
+    var font: Font = .body
+
+    var body: some View {
+        Image(systemName: symbol).symbolRenderingMode(.monochrome).font(font).foregroundStyle(colour).exactColour()
+            .frame(width: 24).accessibilityHidden(true)
+    }
+}
+
+/// What every row says: a name, and under it what it is now.
+struct RowWords: View {
+    let title: String
+    let detail: Text?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).fontWeight(.semibold)
+            detail?.font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A line of small grey text.
+struct Hint: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What a tab says until its list is there.
+struct Looking: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        ProgressView(words).controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+    }
+}
+
+/// Something under way whose row is elsewhere.
+struct UnderWay: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(words).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// At the end of a row that leads somewhere.
+struct Chevron: View {
+    var symbol = "chevron.right"
+
+    var body: some View {
+        Image(systemName: symbol).imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+    }
+}
+
 /// A setting or a fact, with its button at the right.
 struct PanelRow<Control: View>: View {
     let symbol: String
@@ -165,13 +231,8 @@ struct PanelRow<Control: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).symbolRenderingMode(.monochrome).foregroundStyle(colour).exactColour().frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).fontWeight(.semibold)
-                if let detail {
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            RowIcon(symbol: symbol, colour: colour)
+            RowWords(title: title, detail: detail.map { Text($0) })
             Spacer(minLength: 8)
             control.buttonBorderShape(.capsule)
         }
@@ -190,7 +251,7 @@ struct PanelLink: View {
     var body: some View {
         Button(action: open) {
             PanelRow(symbol: symbol, colour: colour, title: title, detail: detail) {
-                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+                Chevron()
             }
             .contentShape(.rect)
         }
