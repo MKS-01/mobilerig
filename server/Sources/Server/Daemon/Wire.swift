@@ -209,6 +209,8 @@ public struct Hardware: Encodable, Sendable {
         var pct: Double
         var mhz: Int
         var cores: Int
+        /// The kind of core: `E`, `P` or `S`.
+        var label: String
     }
     public struct GPU: Encodable, Sendable {
         var pct: Double

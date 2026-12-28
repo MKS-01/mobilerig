@@ -278,11 +278,12 @@ hostname and private network addresses replaced.
 ### `GET /v1/activity`
 
 What the rig is doing now. The Mac app asks with the device list, every 2 s, and only while it shows the
-rig. With `?hardware=0`, `hardware` is `null` and macmon is left alone: the app asks for the hardware only on
-the page that shows it. What each device takes is read at most every 3.5 s, whoever asks. `rig`, then:
+rig. With `?hardware=0`, `hardware` is `null` and macmon is left alone: the app asks for the hardware only
+while it shows it. What each device takes is read at most every 3.5 s, whoever asks. `rig`, then:
 
-- `hardware`: `chip`, `gpuCores`, `p` and `e` (`pct`, `mhz`, `cores`), `gpu` (`pct`,
-  `mhz`), `power` (`cpuW`, `gpuW`, `mediaW`, `totalW`), `tempC`, `fansRpm`. From macmon, which
+- `hardware`: `chip`, `gpuCores`, `p` and `e` (`pct`, `mhz`, `cores`, and `label`, macmon's
+  letter for the kind of core: `E`, `P` or `S`; which two a chip has differs), `gpu` (`pct`, `mhz`), `power` (`cpuW`, `gpuW`, `mediaW`, `totalW`), `tempC`, `fansRpm`. A `pct` is the share
+  of time it was busy, 0 to 100. From macmon, which
   mobilerigd runs only while someone asks for it (it stops 6 s after the last request). `null` where
   macmon is not installed.
 - `memory`: the same `HostMemory` as `/v1/rig`.

@@ -1,6 +1,7 @@
 // What this Mac has and what runs on it: memory, processes, hardware, and how many devices fit.
 import Darwin
 import Foundation
+import MobileRigShared
 
 // MARK: Capacity
 
@@ -150,34 +151,14 @@ public func ownPath() -> String {
 
 // MARK: Hardware
 
-/// One line of `macmon pipe --soc-info`, or nil when it is not one.
-func parseMacmon(_ line: String) -> Hardware? {
-    guard let d = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any], d["pcpu_usage"] != nil
-    else { return nil }
-    let soc = d["soc"] as? [String: Any] ?? [:]
-    let temp = d["temp"] as? [String: Any] ?? [:]
-    let fans = d["fans"] as? [[String: Any]] ?? []
-    func number(_ v: Any?) -> Double? { (v as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite ? $0 : nil } }
-    // [MHz, busy fraction]
-    func pair(_ v: Any?) -> (mhz: Int, pct: Double) {
-        let both = v as? [Any] ?? []
-        guard both.count >= 2 else { return (0, 0) }
-        return (Int((number(both[0]) ?? 0).rounded()), ((number(both[1]) ?? 0) * 1000).rounded() / 10)
+extension Hardware {
+    init(_ now: Macmon) {
+        func cluster(_ one: Macmon.Cluster) -> Cluster { .init(pct: one.pct, mhz: one.mhz, cores: one.cores, label: one.label) }
+        self.init(
+            chip: now.chip, gpuCores: now.gpuCores, p: cluster(now.p), e: cluster(now.e), gpu: .init(pct: now.gpuPct, mhz: now.gpuMhz),
+            power: .init(cpuW: now.cpuW, gpuW: now.gpuW, mediaW: now.mediaW, totalW: now.totalW),
+            tempC: .init(cpu: now.cpuC, gpu: now.gpuC), fansRpm: now.fansRpm)
     }
-    func watts(_ v: Any?) -> Double { ((number(v) ?? 0) * 10).rounded() / 10 }
-    func degrees(_ v: Any?) -> Int? { number(v).map { Int($0.rounded()) } }
-    let p = pair(d["pcpu_usage"]), e = pair(d["ecpu_usage"]), gpu = pair(d["gpu_usage"])
-    return Hardware(
-        chip: (soc["chip_name"] as? String)?.cut(to: 64) ?? "Apple silicon",
-        gpuCores: number(soc["gpu_cores"]).map { Int($0) },
-        p: .init(pct: p.pct, mhz: p.mhz, cores: Int(number(soc["pcpu_cores"]) ?? 0)),
-        e: .init(pct: e.pct, mhz: e.mhz, cores: Int(number(soc["ecpu_cores"]) ?? 0)),
-        gpu: .init(pct: gpu.pct, mhz: gpu.mhz),
-        power: .init(
-            cpuW: watts(d["cpu_power"]), gpuW: watts(d["gpu_power"]),
-            mediaW: number(d["media_power"]).map { watts($0) }, totalW: watts(d["all_power"] ?? d["sys_power"])),
-        tempC: .init(cpu: degrees(temp["cpu_temp_avg"]), gpu: degrees(temp["gpu_temp_avg"])),
-        fansRpm: fans.isEmpty ? nil : Int((fans.map { number($0["rpm"]) ?? 0 }.max() ?? 0).rounded()))
 }
 
 public protocol Sampler: Sendable {
@@ -188,6 +169,7 @@ public protocol Sampler: Sendable {
 /// Keeps macmon running only while someone asks: with no question for six seconds it is stopped, so
 /// a rig nobody is watching samples nothing.
 public final class MacmonSampler: Sampler, @unchecked Sendable {
+    public static let path = Macmon.path
     private let path: String
     private let lock = NSLock()
     private var child: Child?
@@ -222,7 +204,7 @@ public final class MacmonSampler: Sampler, @unchecked Sendable {
                 return
             }
             lines.push(piece) { line in
-                if let sample = parseMacmon(line) { self.lock.withLock { self.last = sample } }
+                if let sample = Macmon(line: line) { self.lock.withLock { self.last = Hardware(sample) } }
             }
             if self.lock.withLock({ Date().timeIntervalSince(self.asked) > 6 }) { started.signalGroup(SIGKILL) }
         } end: { [weak self] in

@@ -41,6 +41,9 @@ final class RigFirstRun {
     var isReady: Bool { isFinished || done.contains(.password) }
     var isFileVaultOn = false
     var stats: HostStats?
+    private(set) var load = MacLoad()
+    /// Pages that say how busy this Mac is. For the others macmon is left alone.
+    @ObservationIgnored private var loadWatchers = 0
     var idleMinutes = 30
     /// What the server says of itself; nil before it has.
     var server: RigSetup.ServerState?
@@ -89,8 +92,23 @@ final class RigFirstRun {
                 if page == .needs, done.count == 3, RigSetup.isConfirmed() { start() }
             }
             // Each look starts a dozen tools, and once set up what is done here shows at once anyway.
-            try? await Task.sleep(for: page == .home ? .seconds(5) : .seconds(2))
+            let awaitsLoad = loadWatchers > 0 && load.hardware == nil && !load.lacksMacmon
+            try? await Task.sleep(for: page != .home ? .seconds(2) : awaitsLoad ? .seconds(1) : .seconds(5))
         }
+    }
+
+    func watchLoad() async {
+        loadWatchers += 1
+        defer { loadWatchers -= 1 }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
+    /// The first time without macmon, whose sample takes half a second.
+    private func lookAtLoad(isReady: Bool) async {
+        let asks = isReady && loadWatchers > 0 && stats != nil
+        let now = await HostStats.now(isReady: isReady, withHardware: asks)
+        stats = now
+        load.add(now.memory, now.hardware, asked: asks)
     }
 
     private func look() async {
@@ -108,7 +126,7 @@ final class RigFirstRun {
         (done, macs, isServerUp) = (now, notes.macs, await up)
         if isReady { computers = notes.names }
         isCabled = await Bridge.state().isConnected
-        stats = await HostStats.now(isReady: isReady)
+        await lookAtLoad(isReady: isReady)
         // Read before a change that was made meanwhile, they would put the old value back until the next look.
         if isReady, changes == changed, changes.begun == changes.ended {
             (idleMinutes, server, isPaused, isWireless) = (notes.idleMinutes, notes.server, notes.isPaused, notes.isWireless)
@@ -147,7 +165,7 @@ final class RigFirstRun {
         killProblem = nil
         let wasUp = isServerUp
         do { try await Reset.killDevices() } catch { killProblem = error.localizedDescription }
-        stats = await HostStats.now(isReady: true)
+        await lookAtLoad(isReady: true)
         // The server went too, and launchd takes some 10 s to start it: no trouble until it stays away.
         let clock = ContinuousClock(), end = clock.now + .seconds(15)
         repeat {

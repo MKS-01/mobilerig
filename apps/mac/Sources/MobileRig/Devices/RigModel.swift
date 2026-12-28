@@ -100,6 +100,7 @@ final class RigModel {
     /// The device a delete was asked for, and what would go with it.
     var deleting: (device: RigDevice, takes: RigBelongings)?
     private(set) var activity: RigActivity?
+    private(set) var load = MacLoad()
     var message: Message?
     /// Which link this Mac is on, and how quick it is.
     private(set) var reach: RigReach?
@@ -145,7 +146,7 @@ final class RigModel {
     /// Says when the cable comes or goes, sooner than the next look.
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var watchers = 0
-    @ObservationIgnored private var heatWatchers = 0
+    @ObservationIgnored private var loadWatchers = 0
     /// How to close each open device window.
     @ObservationIgnored private var close: [String: () -> Void] = [:]
     @ObservationIgnored private var polling: Task<Void, Never>?
@@ -263,11 +264,10 @@ final class RigModel {
         await untilCanceled()
     }
 
-    /// For the page that says how warm the rig is: the rig runs a tool for it, only while asked.
-    func watchHeat() async {
-        heatWatchers += 1
-        poll()
-        defer { heatWatchers -= 1 }
+    /// For a view that says how busy and warm that Mac is: a tool runs there for it, only while asked.
+    func watchLoad() async {
+        loadWatchers += 1
+        defer { loadWatchers -= 1 }
         await untilCanceled()
     }
 
@@ -276,23 +276,29 @@ final class RigModel {
             // First, so another version is said as such and not as a reply that can't be read.
             let (link, reach) = try await reachRig()
             (problem, needsUpdate) = (nil, false)
+            // Macmon takes a second to begin, so the first look goes without it and the memory is there at once.
             // What the rig takes is work to find out: only for a view that shows it.
-            let isWatched = watchers > 0, wantsHeat = heatWatchers > 0
-            async let activity = isWatched ? try? link.activity(withHardware: wantsHeat) : nil
+            let isWatched = watchers > 0, wantsLoad = loadWatchers > 0 && self.activity != nil
+            async let activity = isWatched ? try? link.activity(withHardware: wantsLoad) : nil
             let list = try await link.devices(), devices = list.devices
-            let now = await activity
             guard !Task.isCancelled else { return }
             // An addition that has gone and left a device of its name was made.
             let done = additions.filter { one in one.phase != .failed && !list.additions.contains { $0.id == one.id } }.map(\.name)
             if !done.isEmpty { made = devices.filter { done.contains($0.name) }.map(\.avd) + made }
             self.devices = devices
             additions = list.additions
+            (isAnswering, isUnplugged) = (true, false)
+            // After the list, which must not wait for macmon to begin.
+            let now = await activity
+            guard !Task.isCancelled else { return }
             saysPaused = list.paused ?? now?.paused ?? false
             // The last one stays for a panel that opens: it is put right within a moment.
-            if isWatched { self.activity = now }
+            if isWatched {
+                self.activity = now
+                load.add(now?.memory, now?.hardware, asked: wantsLoad)
+            }
             self.reach = reach
             if !isHere { remember(wireless: reach.wireless) }
-            (isAnswering, isUnplugged) = (true, false)
             // Also how one ended that ran on while the rig was away.
             if builds.contains(where: \.isGoing) { await loadProjects() }
             if !isHere, !hasAskedName, let status = try? await link.status() {
@@ -312,14 +318,14 @@ final class RigModel {
         } catch {
             guard !Task.isCancelled else { return }
             if isHere {
-                (isAnswering, activity) = (false, nil)
+                (isAnswering, activity, load) = (false, nil, MacLoad())
                 problem = (error as? Shell.Failure)?.localizedDescription
                 return
             }
             let cable = await Bridge.state()
             guard !Task.isCancelled else { return }
             (isAnswering, isUnplugged) = (false, !cable.isConnected)
-            activity = nil
+            (activity, load) = (nil, MacLoad())
         }
     }
 

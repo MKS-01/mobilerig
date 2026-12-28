@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigShell
 import MobileRigStream
 
@@ -9,12 +10,14 @@ public struct HostStats: Sendable, Equatable {
         public let platform: RigDevice.Platform
         /// Nil when it can't be told apart from the rest, as with a simulator's many processes.
         public let bytes: Int?
+        /// Of one core. Nil as above.
+        public let cpuPct: Double?
         public var id: String { name }
     }
 
     public let memory: RigActivity.Memory?
-    /// Busy share of all cores, 0 to 1.
-    public let load: Double
+    /// Nil without macmon, or when it was not asked.
+    public let hardware: RigActivity.Hardware?
     public let devices: [Device]
 
     /// Asked of the kernel and split as server/Sources/Server/Host/Host.swift does, so the rig and the Mac show the same number.
@@ -30,28 +33,31 @@ public struct HostStats: Sendable, Equatable {
         let page = Int(getpagesize())
         var level: Int32 = 1, size = MemoryLayout<Int32>.size
         sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0)
+        var swap = xsw_usage(), swapSize = MemoryLayout<xsw_usage>.size
+        sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0)
         return .init(
             totalBytes: Int(ProcessInfo.processInfo.physicalMemory), pressure: level == 4 ? .critical : level == 2 ? .warn : .normal,
             appBytes: max(0, Int(stats.internal_page_count) - Int(stats.purgeable_count)) * page,
-            wiredBytes: Int(stats.wire_count) * page, compressedBytes: Int(stats.compressor_page_count) * page)
+            wiredBytes: Int(stats.wire_count) * page, compressedBytes: Int(stats.compressor_page_count) * page,
+            swapUsedBytes: Int(swap.xsu_used))
     }
 
-    /// From `ps -o pid=,command=`: emulators by their AVD, and how many simulators are booted. `footprint` says
+    /// From `ps -o pid=,pcpu=,command=`: emulators by their AVD, and how many simulators are booted. `footprint` says
     /// what each emulator holds.
     static func devices(_ processes: String, footprints text: String) -> [Device] {
         let memory = footprints(text)
         var emulators: [Device] = [], simulators = 0
         for line in processes.split(separator: "\n") {
             let words = line.split(whereSeparator: \.isWhitespace).map(String.init)
-            guard words.count > 1, let pid = Int(words[0]) else { continue }
-            let program = words[1].split(separator: "/").last.map(String.init) ?? ""
+            guard words.count > 2, let pid = Int(words[0]) else { continue }
+            let program = words[2].split(separator: "/").last.map(String.init) ?? ""
             if program.hasPrefix("qemu-system"), let flag = words.firstIndex(of: "-avd"), flag + 1 < words.count {
-                emulators.append(.init(name: words[flag + 1].replacing("_", with: " "), platform: .android, bytes: memory[pid]))
+                emulators.append(.init(name: words[flag + 1].replacing("_", with: " "), platform: .android, bytes: memory[pid], cpuPct: Double(words[1])))
             } else if program == "launchd_sim" {
                 simulators += 1
             }
         }
-        let booted = simulators == 0 ? [] : [Device(name: simulators == 1 ? "1 iOS simulator" : "\(simulators) iOS simulators", platform: .ios, bytes: nil)]
+        let booted = simulators == 0 ? [] : [Device(name: simulators == 1 ? "1 iOS simulator" : "\(simulators) iOS simulators", platform: .ios, bytes: nil, cpuPct: nil)]
         return emulators.sorted { $0.name < $1.name } + booted
     }
 
@@ -63,18 +69,22 @@ public struct HostStats: Sendable, Equatable {
     }
 
     /// `isReady`: the owner may act as `_mobilerig`. Before that sudo refuses, and every refusal goes into the system's log.
-    public static func now(isReady: Bool) async -> HostStats {
-        let running = (try? await Shell.run("/bin/ps", ["-axww", "-o", "pid=,command="]).out) ?? ""
+    public static func now(isReady: Bool, withHardware: Bool) async -> HostStats {
+        async let hardware = withHardware ? hardware() : nil
+        let running = (try? await Shell.run("/bin/ps", ["-axww", "-o", "pid=,pcpu=,command="]).out) ?? ""
         let emulators = running.split(separator: "\n").filter { $0.contains("qemu-system") }.compactMap { $0.split(separator: " ").first }
         // Another user's process, so it is asked as that user; `ps` would show some 2 GiB too much.
         let sizes = emulators.isEmpty || !isReady ? "" : (try? await Shell.script(
             "cd /tmp && \(RigTrust.asMobileRig) /usr/bin/footprint -f bytes --noCategories "
                 + emulators.map { "-p \($0)" }.joined(separator: " ")).out) ?? ""
-        var loads = [Double](repeating: 0, count: 1)
-        getloadavg(&loads, 1)
-        return HostStats(
-            memory: memory(),
-            load: min(1, max(0, loads[0] / Double(max(1, ProcessInfo.processInfo.activeProcessorCount)))),
-            devices: devices(running, footprints: sizes))
+        return HostStats(memory: memory(), hardware: await hardware, devices: devices(running, footprints: sizes))
+    }
+
+    /// One sample, taken over half a second, so nothing runs between two looks.
+    private static func hardware() async -> RigActivity.Hardware? {
+        guard FileManager.default.isExecutableFile(atPath: Macmon.path),
+            let line = try? await Shell.run(Macmon.path, ["pipe", "--soc-info", "-s", "1", "-i", "500"]).out
+        else { return nil }
+        return Macmon(line: line).map(RigActivity.Hardware.init)
     }
 }

@@ -53,6 +53,8 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 - Rows and small pieces come from `PanelPage.swift` and `DeviceRow.swift`, never built again on a page: `PanelRow` (or `RowIcon` with
   `RowWords` where a row has more in it), `Hint` for a line of small grey text, `Looking`, `UnderWay`, `Chevron`, `MoreMenu` and `WindowButton`.
   A device's or a platform's symbol, colour and name are `device.symbol` and `platform.symbol`, `.colour` and `.word`.
+- How busy a Mac is: one `LoadLine` under the memory bar, and the rest on the `ActivityPage` it opens. CPU and GPU are blue, since busy is not bad; memory
+  has the colour of its pressure.
 - Lists in the panel are plain stacks inside `PanelPage`, which grows to the screen and then scrolls. Not a `List`.
 
 **The panel**

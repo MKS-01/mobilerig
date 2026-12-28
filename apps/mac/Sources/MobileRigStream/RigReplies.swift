@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 
 /// How a foldable is held, by the wire's names.
 public enum Posture: String, Decodable, Sendable { case closed, half, open }
@@ -165,9 +166,9 @@ public struct RigActivity: Decodable, Sendable, Equatable {
 
         public let totalBytes: Int
         public let pressure: Pressure
-        let appBytes, wiredBytes, compressedBytes: Int
-        public init(totalBytes: Int, pressure: Pressure, appBytes: Int, wiredBytes: Int, compressedBytes: Int) {
-            (self.totalBytes, self.pressure) = (totalBytes, pressure)
+        public let appBytes, wiredBytes, compressedBytes, swapUsedBytes: Int
+        public init(totalBytes: Int, pressure: Pressure, appBytes: Int, wiredBytes: Int, compressedBytes: Int, swapUsedBytes: Int) {
+            (self.totalBytes, self.pressure, self.swapUsedBytes) = (totalBytes, pressure, swapUsedBytes)
             (self.appBytes, self.wiredBytes, self.compressedBytes) = (appBytes, wiredBytes, compressedBytes)
         }
         public var usedBytes: Int { appBytes + wiredBytes + compressedBytes }
@@ -175,13 +176,42 @@ public struct RigActivity: Decodable, Sendable, Equatable {
 
     /// Nil on a rig without macmon.
     public struct Hardware: Decodable, Sendable, Equatable {
+        public struct Cluster: Decodable, Sendable, Equatable {
+            public let pct: Double
+            public let cores: Int
+            /// `E`, `P` or `S`; an older mobilerigd does not say.
+            public let label: String?
+        }
+        public struct GPU: Decodable, Sendable, Equatable {
+            public let pct: Double
+            public let mhz: Int
+        }
+        public struct Power: Decodable, Sendable, Equatable { public let totalW: Double }
         public struct Heat: Decodable, Sendable, Equatable { public let cpu: Double? }
+
+        public let p, e: Cluster
+        public let gpu: GPU
+        public let power: Power
         public let tempC: Heat
+        public let fansRpm: Int?
+
+        public init(_ now: Macmon) {
+            p = Cluster(pct: now.p.pct, cores: now.p.cores, label: now.p.label)
+            e = Cluster(pct: now.e.pct, cores: now.e.cores, label: now.e.label)
+            (gpu, power) = (GPU(pct: now.gpuPct, mhz: now.gpuMhz), Power(totalW: now.totalW))
+            (tempC, fansRpm) = (Heat(cpu: now.cpuC.map(Double.init)), now.fansRpm)
+        }
+
+        public var cores: Int { p.cores + e.cores }
+        /// Of all cores, 0 to 100.
+        public var cpuPct: Double { cores == 0 ? 0 : (p.pct * Double(p.cores) + e.pct * Double(e.cores)) / Double(cores) }
     }
 
     public struct Workload: Decodable, Sendable, Equatable {
-        public let id: String
+        public let id, name, kind: String
         public let memBytes: Int
+        /// Of one core, so four busy ones are 400.
+        public let cpuPct: Int?
     }
 
     public let capacity: Capacity?
@@ -208,8 +238,6 @@ public struct RigStatus: Decodable, Sendable, Equatable {
         public var expected: Int? { expectedBytes ?? configuredBytes.map { $0 + 1_395_864_371 } }
     }
 
-    /// Busy share of all cores, 0 to 1.
-    public let cpu: Double
     /// How long mobilerigd has run, not the Mac.
     public let uptimeS: Int
     /// The rig's name in System Settings; an older mobilerigd does not say.

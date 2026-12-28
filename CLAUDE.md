@@ -51,7 +51,7 @@ server/                     mobilerigd, the rig's server: one Swift package
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
 shared/                     what the server and the app must do the same way, once: reading keys and certificates and the pinned check
-                            (Keys.swift), what an Android phone's program is told, reading Android's log, and Google's terms. Only what both use
+                            (Keys.swift), what an Android phone's program is told, reading Android's log and macmon's figures, and Google's terms. Only what both use
 apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/MobileRigStream/  the pinned link to mobilerigd, stream client, VideoToolbox decode, input mapping
   Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
@@ -175,7 +175,7 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 - Builds are debug only, iOS for simulators only. Source goes by rsync over pairing's SSH link, never a `mobilerigd` route.
   Commands come from the synced `mobilerig.toml`, never from a request. One build at a time.
 - Pause is a file the rig's own app writes: no route sets or clears it.
-- Nothing runs for a page nobody sees: the rig's numbers are asked for only while shown, its temperature only on the Rig page, and a device's
+- Nothing runs for a page nobody sees: a Mac's numbers are asked for only while shown, `macmon` runs only while the panel shows what it says, and a device's
   log is read only while a log window or an agent wants it.
 - Nothing boots by itself, and watching a device is not using it. Memory limits booting, never making a device.
 - Measure an emulator's memory with `footprint` only: `ps` and the kernel's counter have Android's RAM in twice.

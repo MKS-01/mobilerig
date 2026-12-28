@@ -195,7 +195,7 @@ if given["no-devices"] == nil {
     DispatchQueue.global().async { android.tidy() }
     let manager = deviceManager(android)
     daemonOptions.devices = .init(manager: manager, uploads: "\(home)/uploads")
-    if !isLocal { daemonOptions.sampler = MacmonSampler(value("macmon", "/opt/homebrew/bin/macmon")) }
+    daemonOptions.sampler = MacmonSampler(value("macmon", MacmonSampler.path))
     daemonOptions.source = "emulator"
 }
 

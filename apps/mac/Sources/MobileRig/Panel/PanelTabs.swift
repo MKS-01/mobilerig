@@ -110,6 +110,7 @@ struct BuildResult: View {
 /// The rig's memory, how busy and warm it is, and which Macs are paired with it.
 struct RigTab: View {
     let rig: RigModel
+    @Environment(Panel.self) private var panel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -119,19 +120,12 @@ struct RigTab: View {
             }
             if rig.isPaused { PausedNote(rig: rig) }
             if let memory = rig.activity?.memory { MemoryBar(memory: memory, devices: rig.activity?.capacity?.devicesBytes ?? 0) }
-            VStack(spacing: 14) {
-                if let status = rig.status {
-                    row("Processor", status.cpu.formatted(.percent.precision(.fractionLength(0))))
-                }
-                if let heat = rig.activity?.hardware?.tempC.cpu {
-                    row("Temperature", "\(Int(heat.rounded())) °C")
-                }
-                if let status = rig.status {
-                    row("Rig service up for", Duration.seconds(status.uptimeS)
-                        .formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1)))
-                }
+            LoadLine(load: rig.load, place: " on the spare Mac") { panel.page = .activity }
+            if let status = rig.status {
+                FactRow(name: "Rig service up for", value: Duration.seconds(status.uptimeS)
+                    .formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1)))
+                    .monospacedDigit()
             }
-            .monospacedDigit()
             if let peers = rig.status?.peers, !peers.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
@@ -142,10 +136,8 @@ struct RigTab: View {
             Hint("Pause, Kill and idle time are set on the rig.")
         }
         .task { await rig.watchStatus(every: .seconds(5)) }
-        .task { await rig.watchHeat() }
+        .task { await rig.watchLoad() }
     }
-
-    private func row(_ name: String, _ value: String) -> some View { FactRow(name: name, value: value) }
 }
 
 /// A name, and what it is now.
@@ -177,6 +169,25 @@ struct MacRow: View {
         }
         .frame(minHeight: 36)
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension RigActivity.Memory.Pressure {
+    /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.
+    var colour: Color {
+        switch self {
+        case .normal: .green
+        case .warn: .yellow
+        case .critical: .red
+        }
+    }
+
+    var word: String {
+        switch self {
+        case .normal: "normal"
+        case .warn: "high"
+        case .critical: "critical"
+        }
     }
 }
 
@@ -218,26 +229,12 @@ struct MemoryBar: View {
         .animation(.easeOut(duration: 0.2), value: memory.pressure)
     }
 
-    /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.
-    private var colour: Color {
-        switch memory.pressure {
-        case .normal: .green
-        case .warn: .yellow
-        case .critical: .red
-        }
-    }
+    private var colour: Color { memory.pressure.colour }
+    private var word: String { memory.pressure.word }
 
     /// Large areas of a system colour glare on a dark panel and fade on a light one.
     private var devicesFill: AnyShapeStyle { scheme == .dark ? AnyShapeStyle(colour.secondary) : AnyShapeStyle(colour) }
     private var systemFill: AnyShapeStyle { scheme == .dark ? AnyShapeStyle(colour.tertiary) : AnyShapeStyle(colour.secondary) }
-
-    private var word: String {
-        switch memory.pressure {
-        case .normal: "normal"
-        case .warn: "high"
-        case .critical: "critical"
-        }
-    }
 
     private var symbol: String {
         switch memory.pressure {

@@ -72,7 +72,7 @@ private struct MacPages: View {
 
     private var place: RigModel.Place { rig.hasRig ? panel.mac : .here }
     /// While this Mac is shown only the heading's tooltip is about the spare one, which it learns without this.
-    private var showsSpare: Bool { place == .spare || ![.home, .setup].contains(panel.page) }
+    private var showsSpare: Bool { place == .spare || ![.home, .setup, .activity].contains(panel.page) }
 
     var body: some View {
         Group {
@@ -85,6 +85,14 @@ private struct MacPages: View {
             case .add: AddPage(rig: place == .here ? here : rig)
             case .phone: PairPhonePage(rig: rig) { panel.page = .home }
             case .settings: SettingsPage(rig: rig)
+            case .activity:
+                let shown = place == .here ? here : rig
+                ActivityPage(
+                    title: place == .here ? rig.myTitle : rig.title, load: shown.load, uses: shown.uses,
+                    isAway: shown.isAnswering == false || shown.problem != nil
+                ) { panel.page = .home }
+                    .task(id: place) { if place == .here { await here.watch() } }
+                    .task(id: place) { await shown.watchLoad() }
             case .project(let name): ProjectPage(rig: rig, project: name).id(name)
             case .adding(let folder): AddProjectPage(rig: rig, folder: folder).id(folder)
             }
@@ -165,7 +173,11 @@ private struct HomePage: View {
             let memory = model.activity?.memory, isOnWiFi = !isHere && rig.isOnWiFi
             if hasTabs, tab == .devices, memory != nil || isOnWiFi {
                 VStack(spacing: 10) {
-                    if let memory { MemoryBar(memory: memory, devices: model.activity?.capacity?.devicesBytes ?? 0, isShort: true) }
+                    if let memory {
+                        MemoryBar(memory: memory, devices: model.activity?.capacity?.devicesBytes ?? 0, isShort: true)
+                        LoadLine(load: model.load, place: isHere ? "" : " on the spare Mac") { panel.page = .activity }
+                            .task(id: model.place) { await model.watchLoad() }
+                    }
                     if isOnWiFi { FactRow(name: "Link", value: "Wi-Fi, the cable is out") }
                 }
             }

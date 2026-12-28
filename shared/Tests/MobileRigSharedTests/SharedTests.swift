@@ -31,4 +31,15 @@ struct SharedTests {
                 == LogcatLine(t: 1_734_412_345_023, level: "W", tag: "Tag one", pid: 1234, msg: "at a: b"))
         #expect(LogcatLine.read("--------- beginning of main") == nil && LogcatLine.read("1.02 1 2 I Tag: cut") == nil)
     }
+
+    @Test func `macmon's line is read by busy time and its own core names, and an older one by what it has`() throws {
+        let soc = #""soc":{"chip_name":"Apple M5 Pro","pcpu_cores":6,"ecpu_cores":12,"pcpu_label":"S","ecpu_label":"P","gpu_cores":20}"#
+        let old = #""pcpu_usage":[1308,0.1],"ecpu_usage":[1344,0.02],"gpu_usage":[338,0.03],"temp":{"cpu_temp_avg":40.9},"fans":[]"#
+        let now = try #require(Macmon(line: "{\(soc),\(old),\"pcpu_active_ratio\":0.5,\"ecpu_active_ratio\":0.25,\"gpu_active_ratio\":0.17}"))
+        #expect((now.p.label, now.p.pct, now.p.cores) == ("S", 50, 6) && (now.e.label, now.e.pct, now.e.cores) == ("P", 25, 12))
+        #expect(now.gpuPct == 17 && now.gpuMhz == 338 && now.cpuC == 41 && now.gpuC == nil && now.fansRpm == nil)
+        let older = try #require(Macmon(line: "{\(old)}"))
+        #expect((older.p.label, older.p.pct, older.e.label) == ("P", 10, "E"))
+        #expect(Macmon(line: "not found") == nil)
+    }
 }

@@ -46,6 +46,8 @@ shows its window and the square stops it. **+** makes a new one. What runs is on
 
 - An emulator that is open in Android Studio stays there: stop it first.
 - Quitting MobileRig leaves running devices running.
+- The line under the memory bar says how busy and warm the Mac is. Click it for graphs of the last minute and what each device uses. The spare
+  Mac's own panel has the same. These figures come from [macmon](https://github.com/vladkens/macmon): setting up a spare Mac installs it there, and on this Mac you run `brew install macmon`.
 
 ### Android apps without an emulator
 

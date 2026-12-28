@@ -8,7 +8,7 @@ import SwiftUI
 final class Panel: NSObject {
     /// Where the Mac you work on is in the panel. The first run and the spare Mac have pages of their own.
     enum Page: Equatable {
-        case home, add, phone, settings, setup
+        case home, add, phone, settings, setup, activity
         case project(String)
         /// A folder chosen as a project: its commands are written or read here before it is sent.
         case adding(URL)
@@ -134,7 +134,7 @@ final class Panel: NSObject {
         if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
         switch page {
-        case .add, .phone, .settings: page = .home
+        case .add, .phone, .settings, .activity: page = .home
         // Kept for when the person is back from their agent.
         case .home, .project, .setup, .adding: break
         }

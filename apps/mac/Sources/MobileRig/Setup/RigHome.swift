@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The rig once it runs: how it is doing. What is set once is behind the gear.
 struct RigHome: View {
-    enum Page { case home, devices, settings }
+    enum Page { case home, devices, settings, activity }
 
     let model: RigFirstRun
     @State private var devices = RigDeviceList()
@@ -16,6 +16,8 @@ struct RigHome: View {
         case .home: home
         case .devices: RigDevicesPage(model: model, list: devices) { page = .home }
         case .settings: RigSettings(model: model) { page = .home }
+        case .activity: ActivityPage(title: model.title, load: model.load, uses: model.stats?.uses ?? []) { page = .home }
+            .task { await model.watchLoad() }
         }
     }
 
@@ -49,6 +51,7 @@ struct RigHome: View {
                 .help("Force quits every emulator, simulator and build on this Mac, at once. The rig server starts again by itself.")
         }
         .task(id: model.isReady) { if model.isReady { await devices.look() } }
+        .task { await model.watchLoad() }
     }
 
     /// Whether the rig answers its Macs, and how many are there.
@@ -102,7 +105,7 @@ struct RigHome: View {
     /// Read on this Mac, which holds no key to ask its own server.
     @ViewBuilder private func numbers(_ stats: HostStats) -> some View {
         if let memory = stats.memory { MemoryBar(memory: memory, devices: stats.devices.compactMap(\.bytes).reduce(0, +)) }
-        FactRow(name: "Processor", value: stats.load.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+        if model.isReady { LoadLine(load: model.load) { page = .activity } }
         if !model.isCabled, model.isWireless, !model.macs.isEmpty { FactRow(name: "Link", value: "Wi-Fi, the cable is out") }
     }
 
