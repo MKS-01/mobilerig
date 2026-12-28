@@ -26,9 +26,9 @@ for this repo; use that one's sweep only where this is silent.
 | How to verify a change | `.claude/skills/mobilerig-verify/SKILL.md` | README |
 
 A claim about the future (a roadmap, "next", "planned") goes in `.mobilerig/PLAN.md` only. The
-README and the guide say what works now, and mark anything built but not yet tried on real hardware with
-the word **Early** and what is unchecked. Drop the word only
-once the user says they checked it on hardware.
+README and the guide say what works now, without "early" labels (the user, 2026-12-29). What is built but not yet tried on
+real hardware is listed once, at the end of the guide, under "What is checked so far". Take an item off only once the user
+says they checked it.
 
 ## README style
 

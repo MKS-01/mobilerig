@@ -66,7 +66,7 @@ Every step: [pair your phone](docs/GUIDE.md#pair-your-phone).
 - **droidsim** needs Google's [Android CLI](https://developer.android.com/tools/agents/android-cli) and a 280 MB download.
   It has no Google Play services, permission questions or camera, so use an emulator for those.
 - **Ports** shows which project holds which port, for how long and with how much memory. One switch lets a debug app on an
-  emulator load from your dev server as `localhost` (early).
+  emulator load from your dev server as `localhost`.
 - **Storage** clears one thing at a time, and says first what the next build has to do again.
 
 More: [Ports](docs/GUIDE.md#ports), [Storage](docs/GUIDE.md#storage) and

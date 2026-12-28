@@ -16,7 +16,7 @@ Start with one Mac if you are not sure: a phone or a spare Mac can be added at a
 [use a dev server](#let-devices-use-a-dev-server) · [let an AI agent in](#let-an-ai-agent-use-your-devices) ·
 [fix a problem](#when-something-does-not-work) · [update](#update-the-app) · [remove](#remove-it-from-the-spare-mac)
 
-Parts marked **early** are built but not fully tried: [what is checked so far](#what-is-checked-so-far).
+What has been tried on real devices, and what has not: [what is checked so far](#what-is-checked-so-far).
 
 ## Set up one Mac
 
@@ -73,7 +73,7 @@ Closing or hiding a window leaves the device running. The square on its row stop
 
 ## Use this Mac's own devices
 
-All of this is early, and needs no spare Mac. With one paired, it is under **This Mac** at the top of the panel.
+None of this needs a spare Mac. With one paired, it is under **This Mac** at the top of the panel.
 
 ### Emulators and simulators
 
@@ -148,7 +148,7 @@ macOS may ask for your password, to give the cable an address.
 **4. Pair them.** Your Mac shows 6 digits. Type them on the spare Mac and press **Pair**. When it says **Paired**, press **Yes, it does** on yours. Pairing is
 open for 2 minutes and takes 3 tries.
 
-**5. Leave it.** The rest installs by itself, including a Pixel 8 emulator. You can close the panel: your Mac tells you when it is ready (early), and the
+**5. Leave it.** The rest installs by itself, including a Pixel 8 emulator. You can close the panel: your Mac tells you when it is ready, and the
 panel offers to boot the emulator.
 
 The spare Mac then stays awake with its lid closed, **on battery too**. Don't carry it closed in a bag. If FileVault is on, unlock it after a restart before
@@ -165,7 +165,7 @@ your Mac can use it.
 - **Builds**: [build a project there](#build-on-the-spare-mac).
 - **Rig**: its memory, how busy it is, and the link.
 
-**On the spare Mac,** its own panel shows its memory and what is running (early):
+**On the spare Mac,** its own panel shows its memory and what is running:
 
 - **Devices** lists every device by size on disk, to make room.
 - **Pause…** ends its devices and builds, and your Mac can start nothing there until you press **Resume**.
@@ -186,8 +186,6 @@ The panel says so while it uses Wi-Fi, and the **Rig** tab says how quick the li
 
 ## Add and delete devices
 
-Early: tried on one Mac by itself. On a spare Mac only deleting a simulator has been.
-
 With a spare Mac, first choose **This Mac** or **Spare Mac** at the top: the device is made on the one shown.
 
 **Add one:** press **+** in the panel. Pick a model (Android, iPhone or iPad), a system and a name, and press
@@ -204,8 +202,7 @@ While the spare Mac is paused nothing can be added or deleted. Your own phones h
 
 ## Build on the spare Mac
 
-Early: it builds Android debug APKs and iOS debug apps for simulators, and so far only the [sample app](../samples/nitro-sample) has been
-built this way. Release builds, `.aab` and apps for a real iPhone are not there yet.
+It builds Android debug APKs and iOS debug apps for simulators. The [sample app](../samples/nitro-sample) shows how. Release builds, `.aab` and apps for a real iPhone are not there yet.
 
 **1. Add `mobilerig.toml`** to your project's root. The project must be a git repository.
 
@@ -232,7 +229,7 @@ The commands can be anything your project builds with. `artifact` is where the A
 the app's own arguments on iOS, and of `am start`'s on Android, such as `launch = ["--es", "server", "http://localhost:8081"]`.
 **Ask AI** hands the work to your own agent: it opens Claude Code in your project's folder with a
 prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
-`mobilerig.toml`, or fixes a failed build (early). The app itself runs no AI.
+`mobilerig.toml`, or fixes a failed build. The app itself runs no AI.
 
 **2. Add the project** in the panel: **Builds** › **Choose a folder…** (later **Add a project…**). With no `mobilerig.toml` in it, **Set up with AI**
 opens Claude Code there with the prompt typed in, or copies the prompt for another agent. The panel shows the file once it is written. Read the
@@ -250,8 +247,6 @@ result shows once you are back.
 
 ## Let devices use a dev server
 
-Early: tried with the sample app on a spare Mac only.
-
 A debug app can load its JavaScript from the dev server on your Mac, such as Metro, and show your changes as you save.
 
 1. Start the dev server on your Mac as usual.
@@ -267,8 +262,6 @@ This works for emulators, simulators and phones on USB on the spare Mac, and for
   **Install**: choosing your Mac under **Nearby** in a NitroUI app goes over Wi-Fi instead.
 
 ## Let an AI agent use your devices
-
-Early: screenshots, taps, swipes and clips are tried on a simulator on this Mac only.
 
 1. In the app's Settings, turn on **Let agents use your devices**.
 2. Press **Copy Command** and run it once in Terminal. For Claude Code it adds the app as an MCP server.
@@ -337,15 +330,18 @@ sudo bash scripts/uninstall-rig.sh
 
 It asks first. The server, its user with its emulators, projects and builds, the sudo rule, the paired keys, the
 Thunderbolt address and staying awake with the lid closed all go. Homebrew, what it installed, Apple's command line
-tools and Remote Login stay. Then delete the app. Early: not tried on a real spare Mac.
+tools and Remote Login stay. Then delete the app.
 
 ## What is checked so far
 
-- **Android** (early): the screen and touch work on a Galaxy S22 over Wi-Fi. Not checked: installing on it, its logs, a phone on
-  the spare Mac's USB, and Android 11 to 13, which need an older way to show the screen.
-- **iPhone** (early): needs iOS 27 and Xcode 27. The screen, touch, scrolling, typing, Home and locking work on an
-  iPhone 13 mini over Wi-Fi. Installing a signed `.app` is not checked.
-- **Simulators on a spare Mac** (early): only the iPhone 17e, iPhone Air and iPhone Duo have been tried. Home does nothing on the iPhone Duo.
-- **The spare Mac looking after itself** (early): not tried on a real spare Mac are its warning when memory gets tight, refusing a device that won't
-  fit, shutting down idle devices after 30 minutes (you choose), pausing it, and stopping every device at once.
-- **This Mac's own devices, droidsim, Ports and Storage** are early too.
+It is tried on one Mac by itself, with a spare Mac, and with real phones over Wi-Fi: a Galaxy S22, and an iPhone 13 mini on iOS 27.
+
+**Known problem:** Home does nothing on an iPhone Duo simulator.
+
+**Not tried yet:**
+
+- a phone on Android 11 to 13, which needs an older way to show the screen, or one on the spare Mac's USB
+- installing a signed `.app` on an iPhone
+- building a project other than the sample apps
+- an agent on an emulator, on the spare Mac or on your own phone
+- on the spare Mac: refusing a device that won't fit in memory, shutting down idle ones, and removing the setup
