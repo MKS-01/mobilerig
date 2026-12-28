@@ -42,7 +42,7 @@ struct SettingsPage: View {
                 symbol: "macmini", title: rig.hasRig ? "Set up again" : "Set up a spare Mac",
                 detail: rig.hasRig ? "Pairs with a spare Mac" : "Runs devices and builds for this one"
             ) {
-                Button("Set up…") { panel.page = .setup }
+                Button("Set up…") { (panel.picked, panel.page) = (nil, .setup) }
             }
             Divider()
             PanelRow(symbol: "arrow.counterclockwise", title: "Start over", detail: rig.hasRig ? "Removes the pairing" : "Forgets this app’s settings") {

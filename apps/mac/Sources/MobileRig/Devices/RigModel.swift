@@ -56,15 +56,18 @@ final class RigModel {
     static var savedName: String {
         // One named at launch is meant, pinned or not.
         if let named = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] as? String { return named }
-        let saved = UserDefaults.standard.string(forKey: "rig")
+        let saved = UserDefaults.standard.string(forKey: "rig") ?? UserDefaults.standard.string(forKey: MacSetup.unfinished)
         return RigTrust().rig(preferred: saved) ?? saved ?? "rig-alpha"
     }
 
     /// False on a Mac used on its own: nothing is asked of a rig it never had.
     private(set) var hasRig = RigModel.isPaired
     private static var isPaired: Bool {
-        UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] != nil
-            || RigTrust().rig(preferred: UserDefaults.standard.string(forKey: "rig")) != nil
+        if UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] != nil { return true }
+        let saved = UserDefaults.standard.string(forKey: "rig"), unfinished = UserDefaults.standard.string(forKey: MacSetup.unfinished)
+        // Its certificate comes before the rig is ready, and until then there is nothing to ask it.
+        guard let found = RigTrust().rig(preferred: saved ?? unfinished) else { return false }
+        return saved != nil || found != unfinished
     }
 
     /// Why this Mac can't even try the rig (not paired, for one), or nil.

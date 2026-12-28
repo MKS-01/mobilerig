@@ -24,7 +24,7 @@ struct RigPages: View {
         case .open(let until)?:
             PanelPage(title: "Now your Mac", detail: "On the spare Mac") {
                 PanelSign(
-                    title: "Waiting for your Mac", line: "Open the app on the Mac you work on and pick “The one I work on”.",
+                    title: "Waiting for your Mac", line: "Open the app on the Mac you work on and pick “I have a spare Mac too”, or “Set up a spare Mac” if you use it there already.",
                     symbol: "laptopcomputer", colour: .blue)
                 TimeLeft(until: until).frame(maxWidth: .infinity)
             } foot: {

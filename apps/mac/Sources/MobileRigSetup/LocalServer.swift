@@ -63,11 +63,7 @@ public actor LocalServer {
         var arguments = ["--local", "--home", home.path, "--rig", name, "--port", "0", "--idle-minutes", "0"]
         arguments += ["--sdk", AndroidTools.sdk()]
         if let java = await AndroidTools.java() { arguments += ["--java-home", java] }
-        if let xcode = try? await Shell.run("/usr/bin/xcode-select", ["-p"]), xcode.ok {
-            let folder = xcode.out.trimmingCharacters(in: .whitespacesAndNewlines)
-            // The command line tools alone have no simulators.
-            if folder.hasSuffix("/Contents/Developer") { arguments += ["--developer-dir", folder] }
-        }
+        if let xcode = await MacTools.xcode() { arguments += ["--developer-dir", xcode] }
         return arguments
     }
 
@@ -95,10 +91,21 @@ public enum AndroidTools {
 
     /// Android Studio's own Java, or the one macOS knows.
     static func java() async -> String? {
-        let studio = "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-        if FileManager.default.isExecutableFile(atPath: "\(studio)/bin/java") { return studio }
-        guard let found = try? await Shell.run("/usr/libexec/java_home", []), found.ok else { return nil }
-        let folder = found.out.trimmingCharacters(in: .whitespacesAndNewlines)
-        return folder.isEmpty ? nil : folder
+        let found = try? await Shell.run("/usr/libexec/java_home", [])
+        let known = found?.ok == true ? found?.out.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        return java(known: known) { FileManager.default.isExecutableFile(atPath: "\($0)/bin/java") }
+    }
+
+    public static let studio = "/Applications/Android Studio.app"
+    static let studioJava = "\(studio)/Contents/jbr/Contents/Home"
+    /// Where the server looks when it is told nothing.
+    static let homebrewJava = "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+
+    /// With no Java yet, Android Studio's place all the same: the server keeps this until the app quits, and the person
+    /// may install Android Studio meanwhile.
+    static func java(known: String?, isThere: (String) -> Bool) -> String? {
+        if isThere(studioJava) { return studioJava }
+        if let known, !known.isEmpty { return known }
+        return isThere(homebrewJava) ? nil : studioJava
     }
 }
