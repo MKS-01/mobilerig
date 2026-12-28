@@ -21,6 +21,17 @@ import Testing
         #expect(VideoFrame(message: Data(header) + Data(count: VideoFrame.maxBytes)) == nil)
     }
     do {
+        // An agent gets more of a test device than of a real phone, and an emulator's kind is left out.
+        func isVirtual(_ kind: String) throws -> Bool {
+            let json = #"{"avd":"a","name":"A","platform":"android","state":"running","api":37\#(kind)}"#
+            return try JSONDecoder().decode(RigDevice.self, from: Data(json.utf8)).isVirtual
+        }
+        #expect(try isVirtual("") && isVirtual(#","kind":"simulator""#))
+        #expect(try !isVirtual(#","kind":"usb""#) && !RigDevice(phone: "wifi-0", name: "A", api: 37).isVirtual)
+        #expect(!RigDevice(iPhone: "iphone-0", name: "A", os: nil).isVirtual)
+        #expect(throws: DecodingError.self) { try isVirtual(#","kind":"other""#) }
+    }
+    do {
         func batch(_ lines: Int, level: String = "W") -> String {
             let line = #"{"t":1766440445123,"level":"\#(level)","tag":"Player","pid":42,"msg":"Skipped 3 frames"}"#
             return LogEvent.start + #""lines":["# + Array(repeating: line, count: lines).joined(separator: ",") + "]}"

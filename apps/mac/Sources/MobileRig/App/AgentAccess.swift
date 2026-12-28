@@ -361,11 +361,6 @@ final class AgentAccess {
     }
 }
 
-extension RigDevice {
-    /// Made for testing, with nothing of anyone's on it. A device of no known kind counts as real.
-    fileprivate var isVirtual: Bool { kind == .emulator || kind == .simulator }
-}
-
 extension String {
     fileprivate var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }

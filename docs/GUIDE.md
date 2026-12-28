@@ -268,7 +268,7 @@ This works for emulators, simulators and phones on USB on the spare Mac, and for
 
 ## Let an AI agent use your devices
 
-Early: Claude Code connects and lists devices, but no action on a device has been tried yet.
+Early: screenshots, taps, swipes and clips are tried on a simulator on this Mac only.
 
 1. In the app's Settings, turn on **Let agents use your devices**.
 2. Press **Copy Command** and run it once in Terminal. For Claude Code it adds the app as an MCP server.
