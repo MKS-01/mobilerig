@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import MobileRigShared
 import MobileRigStream
 import Network
 import Testing
@@ -81,7 +82,7 @@ struct PhoneEngineTests {
             // The picture is answered first, then what the hand did.
             let expected = PhoneMessage.gotPicture + PhoneMessage.touch(.down, x: 0, y: 0)
                 + PhoneMessage.touch(.up, x: 1, y: 1)
-                + PhoneMessage.key(down: true, code: 4) + PhoneMessage.key(down: false, code: 4)
+                + PhoneMessage.key(down: true, 4) + PhoneMessage.key(down: false, 4)
             var sent = Data()
             for await piece in server.heard {
                 sent += piece

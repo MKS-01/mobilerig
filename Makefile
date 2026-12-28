@@ -1,11 +1,13 @@
 .PHONY: check test app app-test tools-test phone-test android-test latency
 
-# The rig server builds with its tests, then the repo is scanned for personal details.
+# The rig server and what it shares with the app build with their tests, then the repo is scanned for personal details.
 check:
+	cd shared && swift build --build-tests
 	cd server && swift build --build-tests
 	scripts/check-private.sh
 
 test:
+	cd shared && swift test
 	cd server && swift test
 
 # The tests of the real iPhone's stream, in the helper only your Mac runs.

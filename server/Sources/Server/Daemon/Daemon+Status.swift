@@ -2,6 +2,7 @@
 
 import Darwin
 import Foundation
+import MobileRigShared
 
 extension Daemon {
     func deviceList() -> DeviceList {

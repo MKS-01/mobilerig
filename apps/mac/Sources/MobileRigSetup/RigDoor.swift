@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigStream
 import Security
 
@@ -42,7 +43,7 @@ public struct RigDoor: Sendable {
         let made = try await Shell.run("/bin/sh", ["-c", RigTrust.identityScript(folder.path, name: name)])
         guard made.ok, let key = try? String(contentsOf: folder.appending(path: "identity.key"), encoding: .utf8),
             let pem = try? String(contentsOf: folder.appending(path: "identity.crt"), encoding: .utf8),
-            let certificate = RigLink.certificate(pem: pem), let identity = RigLink.identity(key: key, certificate: certificate)
+            let identity = Keys.identity(key: key, certificate: pem)
         else { throw Shell.Failure("This Mac could not make a certificate for pairing.") }
         return identity
     }

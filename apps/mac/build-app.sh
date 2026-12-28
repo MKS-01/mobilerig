@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 RIG="$(mktemp -d)"
 trap 'rm -rf "$RIG"' EXIT
 # The number is Info.plist's; commits come from git, with "+" for work not committed. The server is stamped
-# with the last commit under its own folders and the phone program's, so a change to the app alone doesn't replace it on a rig.
+# with the last commit under its own folders, the shared one and the phone program's, so a change to the app alone doesn't replace it on a rig.
 VERSION="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
 stamp() {
   local commit
@@ -16,7 +16,7 @@ stamp() {
   echo "${commit:-nogit}"
 }
 COMMIT="$(stamp ../..)"
-SERVED="$VERSION+$(stamp ../../server ../../native/mobilerig-android)"
+SERVED="$VERSION+$(stamp ../../server ../../shared ../../native/mobilerig-android)"
 # The server reads its version from an Info.plist linked into it. In the temporary folder, so it is linked again each time.
 plutil -create xml1 "$RIG/mobilerigd.plist"
 plutil -insert CFBundleIdentifier -string io.github.mks-01.mobilerig.mobilerigd "$RIG/mobilerigd.plist"

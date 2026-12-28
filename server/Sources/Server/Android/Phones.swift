@@ -3,6 +3,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import MobileRigShared
 
 struct UsbPhone {
     var serial: String
@@ -27,44 +28,7 @@ func parseUsbPhones(_ text: String) -> [UsbPhone] {
     }
 }
 
-// MARK: What a phone is told
-
-/// Messages to the program on the phone, big-endian. The app has the same for a phone on Wi-Fi.
-enum PhoneMessage {
-    enum Phase: UInt8 { case down = 0, move, up }
-
-    private static func short(_ value: Int) -> [UInt8] { [UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)] }
-
-    /// `x` and `y` are fractions of the screen, so a turn on the way can't put them outside it.
-    static func touch(_ phase: Phase, finger: Int, x: Double, y: Double) -> Data {
-        func part(_ value: Double) -> [UInt8] { short(Int((min(1, max(0, value)) * 65535).rounded())) }
-        return Data([1, phase.rawValue, UInt8(clamping: finger)] + part(x) + part(y))
-    }
-
-    static func key(down: Bool, _ code: Int) -> Data { Data([2, down ? 1 : 0] + short(code)) }
-
-    static func text(_ text: String) -> Data {
-        let bytes = [UInt8](text.cut(to: 300).utf8)
-        return Data([3] + short(bytes.count) + bytes)
-    }
-
-    /// Said for each picture that has arrived, so the phone knows when the link is slow and sends less.
-    static let gotPicture = Data([4])
-
-    /// Android keycodes for the app's named keys; anything else printable is typed as text.
-    static let keycodes = [
-        "GoBack": 4, "GoHome": 3, "AppSwitch": 187, "Enter": 66, "Backspace": 67, "Delete": 112, "Tab": 61,
-        "Escape": 111, "ArrowUp": 19, "ArrowDown": 20, "ArrowLeft": 21, "ArrowRight": 22,
-    ]
-
-    static let program = "/data/local/tmp/mobilerig-android.jar"
-
-    /// The shell line that starts the program. Every value here is ours, not a user's.
-    static func start(_ name: String) -> String { "CLASSPATH=\(program) app_process / io.github.mks01.mobilerig.Main \(name)" }
-
-    /// A new one each time: a program from before may still be ending.
-    static func newName() -> String { "mobilerig_" + String(format: "%016llx", UInt64.random(in: .min ... .max)) }
-}
+// MARK: Its screen
 
 /// A TCP connection to the rig's own loopback, where adb's forward listens.
 private final class Loopback: @unchecked Sendable {
@@ -129,13 +93,13 @@ private final class PhoneSession: @unchecked Sendable {
 
     init?(adb: String, serial: String, jar: String) {
         (self.adb, self.serial) = (adb, serial)
-        let name = PhoneMessage.newName()
-        guard Adb.run(adb, serial, ["push", jar, PhoneMessage.program]).ok else { return nil }
+        let name = PhoneProgram.newName()
+        guard Adb.run(adb, serial, ["push", jar, PhoneProgram.path]).ok else { return nil }
         let forwarded = Adb.run(adb, serial, ["forward", "tcp:0", "localabstract:\(name)"])
         guard let port = Int(forwarded.text.trimmingCharacters(in: .whitespaces)), port > 0 else { return nil }
         self.port = port
         func unforward() { _ = Adb.run(adb, serial, ["forward", "--remove", "tcp:\(port)"], timeout: 10) }
-        guard let program = try? Child([adb, "-s", serial, "shell", PhoneMessage.start(name)]) else {
+        guard let program = try? Child([adb, "-s", serial, "shell", PhoneProgram.start(name)]) else {
             unforward()
             return nil
         }

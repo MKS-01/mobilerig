@@ -8,13 +8,13 @@ description: MobileRig's verify recipe, in tiers (static, unit + security-refusa
 Run the tiers in order and report each as **passed**, **failed** or **skipped** (with the
 reason). Never imply a skipped tier passed.
 
-1. **Static:** `make check` (the server and its tests build; the personal-details scan).
-2. **Unit:** `make test`. A change to `TLS.swift`, `HTTP.swift`, `Wire.swift` or a route must keep the
+1. **Static:** `make check` (the server, `shared/` and their tests build; the personal-details scan).
+2. **Unit:** `make test`. A change to `shared/` (`Keys.swift` above all), `TLS.swift`, `HTTP.swift`, `Wire.swift` or a route must keep the
    **refusal tests** green: an unpaired peer, an oversized frame and an out-of-scope action are all
    rejected. A new control adds its own refusal test.
    Keep the suite lean: a change adds at most one test per new behaviour or refusal,
    extending an existing test where one fits. No case matrices or helper-by-helper tests.
-3. **App:** `make app-test` and `make app` when `apps/mac` changed (pairing included), or when the wire or
+3. **App:** `make app-test` and `make app` when `apps/mac` or `shared/` changed (pairing included), or when the wire or
    `mobilerigd` did: the app has its own copy of the message shapes and its own refusal tests for the pinned
    link, run against the real `mobilerigd`. `make android-test` when `native/mobilerig-android` changed, `make phone-test` when `native/mobilerig-iphone` changed. A change to how
    the app looks also needs **The Mac app's look**, below.

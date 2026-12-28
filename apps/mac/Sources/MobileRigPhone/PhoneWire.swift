@@ -50,32 +50,3 @@ struct PhoneVideo {
 
     private func number(_ at: Int) -> Int { buffer[at..<at + 4].reduce(0) { $0 << 8 | Int($1) } }
 }
-
-/// What the program on an Android phone is told to do, big-endian. The rig has the same for a phone on its USB.
-enum PhoneMessage {
-    enum Phase: UInt8 { case down = 0, move, up }
-
-    /// Android's keycodes for the names a window sends; anything else printable is typed as text.
-    static let keycodes: [String: UInt16] = [
-        "GoBack": 4, "GoHome": 3, "AppSwitch": 187, "Enter": 66, "Backspace": 67, "Delete": 112, "Tab": 61,
-        "Escape": 111, "ArrowUp": 19, "ArrowDown": 20, "ArrowLeft": 21, "ArrowRight": 22,
-    ]
-
-    /// `x` and `y` are fractions of the screen, so a turn on the way can't put them outside it.
-    static func touch(_ phase: Phase, x: Double, y: Double) -> Data {
-        func part(_ value: Double) -> [UInt8] { short(UInt16((min(1, max(0, value)) * 65535).rounded())) }
-        return Data([1, phase.rawValue, 0] + part(x) + part(y)) // the 0: one finger
-    }
-
-    static func key(down: Bool, code: UInt16) -> Data { Data([2, down ? 1 : 0] + short(code)) }
-
-    static func text(_ text: String) -> Data {
-        let bytes = Array(text.prefix(300).utf8.prefix(1200))
-        return Data([3] + short(UInt16(bytes.count)) + bytes)
-    }
-
-    /// Said for each picture that has arrived, so the phone knows when the link is slow and sends less.
-    static let gotPicture = Data([4])
-
-    private static func short(_ value: UInt16) -> [UInt8] { [UInt8(value >> 8), UInt8(truncatingIfNeeded: value)] }
-}

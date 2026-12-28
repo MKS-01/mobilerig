@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigStream
 
 /// What this Mac keeps about a rig: who it is over SSH, and then the certificates that every later
@@ -185,7 +186,7 @@ public struct RigTrust: Sendable {
 
         _ = try await asMobileRig(Self.identityScript(Self.rigHome, name: rig, addresses: addresses))
         let theirs = try await asMobileRig("cat \(Self.rigHome)/identity.crt")
-        guard RigLink.certificate(pem: theirs) != nil else { throw Shell.Failure("\(rig) sent no certificate.") }
+        guard Keys.certificate(pem: theirs) != nil else { throw Shell.Failure("\(rig) sent no certificate.") }
         _ = try await asMobileRig("umask 077; cat > \(Self.rigHome)/peers/\(place).crt", input: own)
         try write(theirs, to: folder.appending(path: "rigs/\(rig).crt"))
         // Pairing before _mobilerig existed left its audit lines in the owner's home.

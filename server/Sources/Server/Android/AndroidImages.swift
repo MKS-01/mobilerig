@@ -2,6 +2,7 @@
 // owner, so what mobilerigd downloads goes into a folder of its own user, and an AVD names it by its full path.
 import CryptoKit
 import Foundation
+import MobileRigShared
 
 /// One system image in Google's list.
 struct RemoteImage: Equatable {
@@ -49,18 +50,10 @@ private final class ImageList: NSObject, XMLParserDelegate {
                 let file = v["complete/url"], matches(file, #/[A-Za-z0-9][A-Za-z0-9._\-]*\.zip/#),
                 let licence = v["licence"], matches(licence, #/[a-z][a-z0-9\-]*/#), let terms = texts[licence]
             else { return nil }
-            let hash = Insecure.SHA1.hash(data: Data(Self.tidy(terms).utf8)).map { String(format: "%02x", $0) }.joined()
             return RemoteImage(
-                id: id, bytes: bytes, sha1: sha1, file: file, licence: licence, licenceHash: hash,
+                id: id, bytes: bytes, sha1: sha1, file: file, licence: licence, licenceHash: GoogleTerms.hash(GoogleTerms.tidy(terms)),
                 emulator: ["major", "minor", "micro"].map { v["min-revision/\($0)"].flatMap { Int($0) } ?? 0 })
         }
-    }
-
-    /// The spaces and lines as Android's own tools join them before they hash the text (AndroidTerms.swift in the app too).
-    private static func tidy(_ text: String) -> String {
-        [("(?<=\\s)[ \\t]*", ""), ("(?<!\\n)\\n(?!\\n)", " "), (" +", " ")]
-            .reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func parser(

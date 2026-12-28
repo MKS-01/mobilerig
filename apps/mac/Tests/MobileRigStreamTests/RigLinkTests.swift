@@ -83,14 +83,6 @@ final class RigLinkTests {
             await #expect(throws: (any Error).self) { try await stranger.install(apk, on: "none") { _ in } }
             await #expect(throws: (any Error).self) { try await self.firstMessage(on: stranger) }
         }
-        do {
-            let whole = Data([0] + (1...31).map(UInt8.init))
-            // Only the part that is read: a sequence, version 1, and the 31 bytes left of the key.
-            let der = Data([0x30, 36, 2, 1, 1, 4, 31]) + whole.dropFirst()
-            let label = "EC PRIVATE " + "KEY-----"
-            let pem = "-----BEGIN \(label)\n\(der.base64EncodedString())\n-----END \(label)\n"
-            #expect(RigLink.privateKey(pem: pem)?.rawRepresentation == whole)
-        }
     }
 
     @Test func `the right certificate on TLS 1_2 is refused`() async throws {

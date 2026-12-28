@@ -1,5 +1,5 @@
-import CryptoKit
 import Foundation
+import MobileRigShared
 
 /// Google's terms for the Android tools. The person reads and accepts them in the app; the tools then
 /// look for the SHA-1 of the text that was accepted, in a file named after it.
@@ -8,7 +8,7 @@ public struct AndroidTerms: Sendable, Equatable, Identifiable {
     public let text: String
 
     /// The hash the Android tools expect.
-    var hash: String { Insecure.SHA1.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
+    var hash: String { GoogleTerms.hash(text) }
 
     /// The tools and the emulator, and the system image with Google Play.
     private static let sources = [
@@ -36,14 +36,7 @@ public struct AndroidTerms: Sendable, Equatable, Identifiable {
         parser.delegate = finder
         // It stops as soon as it has the text, which counts as a failure.
         _ = parser.parse()
-        return finder.text.map { AndroidTerms(id: id, text: tidy($0)) }
-    }
-
-    /// The spaces and lines as Android's own tools join them before they hash the text.
-    private static func tidy(_ text: String) -> String {
-        [("(?<=\\s)[ \\t]*", ""), ("(?<!\\n)\\n(?!\\n)", " "), (" +", " ")]
-            .reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return finder.text.map { AndroidTerms(id: id, text: GoogleTerms.tidy($0)) }
     }
 
     private final class Finder: NSObject, XMLParserDelegate {

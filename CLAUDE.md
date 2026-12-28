@@ -49,6 +49,8 @@ server/                     mobilerigd, the rig's server: one Swift package
   Sources/SimBridge/        Objective-C over the private simulator APIs
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
+shared/                     what the server and the app must do the same way, once: reading keys and certificates and the pinned check
+                            (Keys.swift), what an Android phone's program is told, reading Android's log, and Google's terms. Only what both use
 apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/MobileRigStream/  the pinned link to mobilerigd, stream client, VideoToolbox decode, input mapping
   Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
@@ -79,8 +81,8 @@ docs/                       GUIDE.md (how to use it), PROTOCOL.md (wire contract
 .claude/skills/             project skills (below)
 ```
 
-The server is one library and a thin `mobilerigd` executable; nothing in it imports the app. Tests live next to
-their code (`server/Tests/`, `apps/mac/Tests/`); the server's refusal tests are in
+The server is one library and a thin `mobilerigd` executable; nothing in it imports the app, and `shared/` imports neither. Tests live next to
+their code (`server/Tests/`, `apps/mac/Tests/`, `shared/Tests/`); the server's refusal tests are in
 `server/Tests/ServerTests/RefusalTests.swift`, and pairing's in `apps/mac/Tests/MobileRigSetupTests/`.
 The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules below, and nothing private goes in it.
 
@@ -186,8 +188,8 @@ it. Read it before proposing something new, and record there what does not belon
 ## Commands
 
 ```bash
-make check      # swift build of the server and its tests, then scripts/check-private.sh
-make test       # the server's tests
+make check      # swift build of the server, shared/ and their tests, then scripts/check-private.sh
+make test       # the server's tests and shared/'s
 make app        # the Mac app, as apps/mac/dist/MobileRig.app, with mobilerigd inside
 make app-test   # its Swift tests; builds mobilerigd first and runs it on loopback for the link tests
 make phone-test # the tests of the real iPhone stream's wire code and refusals

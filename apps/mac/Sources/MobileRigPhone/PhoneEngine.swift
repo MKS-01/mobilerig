@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import MobileRigSetup
+import MobileRigShared
 import MobileRigStream
 
 /// A phone's screen and input over Wi-Fi, with the same face as the rig's stream. Every picture is
@@ -161,11 +162,11 @@ public actor PhoneEngine: DeviceStream {
             link.send(PhoneMessage.touch(phase, x: x, y: y))
         case .key(let key):
             if let code = PhoneMessage.keycodes[key] {
-                link.send(PhoneMessage.key(down: true, code: code))
+                link.send(PhoneMessage.key(down: true, code))
                 // Samsung's navigation can drop a down and up with one time between them.
                 Task {
                     try? await Task.sleep(for: .milliseconds(50))
-                    link.send(PhoneMessage.key(down: false, code: code))
+                    link.send(PhoneMessage.key(down: false, code))
                 }
             } else if key.count == 1 {
                 link.send(PhoneMessage.text(key))

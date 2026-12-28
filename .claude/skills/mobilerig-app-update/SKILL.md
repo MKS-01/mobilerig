@@ -6,7 +6,7 @@ description: Put a new build of the Mac app on both Macs and the matching server
 # Update the installed app on both Macs
 
 One build serves both: the app on each Mac, and the rig's server inside it (`mobilerigd`). A change to
-`server/` needs this too, not only a change to the app.
+`server/` or `shared/` needs this too, not only a change to the app.
 
 1. **Checks first.** `make check`, `make test`, `make app-test`, then `make app`. A multi-file change
    has passed review (`change-evaluator`).

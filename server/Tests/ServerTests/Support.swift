@@ -1,6 +1,7 @@
 // Stand-ins shared by the tests: throwaway identities, a pinned client, a fake rig of devices and a
 // viewer that only remembers what it was sent.
 import Foundation
+import MobileRigShared
 import Network
 import Security
 
