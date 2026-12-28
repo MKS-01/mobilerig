@@ -1,8 +1,8 @@
 import Accelerate
 import CoreVideo
 
-/// An emulator's RGB pictures in the encoder's own format. By hand, because VideoToolbox takes three times as long
-/// for this format. One thread: vImage's own are shared with every other device.
+/// An emulator's RGB pictures in the encoder's own format. By hand, because VideoToolbox takes two to three times
+/// as long for this format. One thread: vImage's own are shared with every other device.
 final class Converter {
     private var buffer: CVPixelBuffer?
     private var argb: UnsafeMutableRawPointer?

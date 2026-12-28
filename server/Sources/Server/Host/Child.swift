@@ -169,8 +169,8 @@ final class Child: @unchecked Sendable {
     }
 
     /// Runs one tool without a shell and returns what it said. Killed after `timeout`.
-    static func run(_ argv: [String], env: [String: String]? = nil, cwd: String? = nil, timeout: TimeInterval = 60) -> Output {
-        guard let child = try? Child(argv, env: env, cwd: cwd, output: .pipe, errors: .pipe) else {
+    static func run(_ argv: [String], env: [String: String]? = nil, cwd: String? = nil, timeout: TimeInterval = 60, yields: Bool = false) -> Output {
+        guard let child = try? Child(argv, env: env, cwd: cwd, output: .pipe, errors: .pipe, yields: yields) else {
             return Output(code: 127, out: Data(), err: Data("could not start".utf8))
         }
         var out = Data(), err = Data()

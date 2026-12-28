@@ -83,7 +83,7 @@ final class SetupTests {
             #expect(RigSetup.shared.hasPrefix("/Library/Application Support/"))
             #expect(script.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && script.contains("SERVER=\"$SUPPORT/server\""))
             #expect(script.contains("chown \"$OWNER\" \"$SERVER\""))
-            // What Check again looks for: without it macOS slows every device.
+            // What Check again looks for: without it macOS slows the emulators.
             #expect(script.contains("<key>ProcessType</key><string>Interactive</string>"))
             // The one sudo rule: run as _mobilerig, never as root, and checked before it is installed.
             #expect(script.contains("echo \"$OWNER ALL=(_mobilerig) NOPASSWD: ALL\" >\"$rule\"") && script.matches(of: /ALL=\(/).count == 1)

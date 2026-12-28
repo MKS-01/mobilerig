@@ -177,7 +177,7 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 - Pause is a file the rig's own app writes: no route sets or clears it.
 - Nothing runs for a page nobody sees: a Mac's numbers are asked for only while shown, `macmon` runs only while the panel shows what it says, and a device's
   log is read only while a log window or an agent wants it.
-- The rig's service is `ProcessType` `Interactive`, so devices run at full speed, and builds are put behind them (`yields` in `Host/Child.swift`).
+- The rig's service is `ProcessType` `Interactive`, so emulators and every picture run at full speed, and builds and downloads are put behind them (`yields` in `Host/Child.swift`).
 - Nothing boots by itself, and watching a device is not using it. Memory limits booting, never making a device.
 - Measure an emulator's memory with `footprint` only: `ps` and the kernel's counter have Android's RAM in twice.
 - Simulators boot light: services are stopped after `bootstatus`, at every boot. `sleepd` stays: without it Health loops.

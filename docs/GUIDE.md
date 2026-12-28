@@ -303,7 +303,8 @@ to the service that agent runs on.
 
 1. In your clone, run `git pull`, then `make app`.
 2. Quit the app and replace it in Applications, on each Mac.
-3. With a spare Mac: there, press the gear and then **Check again**, with the cable in, so its server is updated too.
+3. With a spare Mac: there, press the gear and then **Check again**, with the cable in, so its server is updated too. macOS may ask for
+   the password again, when what runs there has changed.
 
 ## Remove it from the spare Mac
 

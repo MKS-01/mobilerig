@@ -62,7 +62,7 @@ if ! grep -qF "<string>$shared/mobilerigd</string>" /Library/LaunchDaemons/io.gi
 fi
 # A service from before 2026-12-28 still runs, only slower.
 grep -qF "<string>Interactive</string>" /Library/LaunchDaemons/io.github.mks-01.mobilerig.mobilerigd.plist \
-  || echo "service: runs as slow background work. Open the app on the rig, press Check again in Settings and type the password."
+  || echo "service: runs as slow background work. Open the app on the rig, press Check again in Settings and type the password. Then stop and boot any running emulator."
 # The server and the program it puts on a phone, which an app built without the Android SDK lacks.
 changed=""
 for f in mobilerig-android.jar mobilerigd; do
