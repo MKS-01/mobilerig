@@ -35,14 +35,15 @@ once the user says they checked it on hardware.
 Short, but not bare (the user, 2026-12-25: 1,500 words was too much text, 700 was cut too far: keep it around 1,000). Each thing is said once;
 steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. In this order:
 
-1. Left-aligned mark and `h1` on one line, a bold tagline that says plainly what it does, two short lines, and one line of links and facts
-   (Get started, Guide, macOS, Swift, license). No badges.
+1. The same head as readback and appscreenmap (the user, 2026-12-29: the left-aligned one without badges did not look like the other
+   READMEs): centred mark, `h1`, an `h3` tagline that says plainly what it does, one sub-line, a row of flat black badges, and a row of links.
 2. **One picture, the poster**, with no caption; its alt text says it is a drawing. No other product picture
-   anywhere: the user found one per section ruined the page. Under it, one note that the app is early.
-3. **Get started**, before the features: the commands, then a fold for each setup (this Mac, open; an Android phone; an iPhone; a spare Mac)
-   with what it needs, two steps and a link to all of them in the guide.
-4. **What you can do**: a table named by the task, one or two sentences each with a link, and a second one for a spare Mac.
-5. **How it works**: the diagram, then a table of how the app reaches each kind of device.
+   anywhere: the user found one per section ruined the page. Under it, two sentences on why, five bullets of what it does, and one
+   note that the app is early.
+3. **Get started**: what it needs in one line, the commands, and three steps for one Mac. No folds.
+4. A short section for each part: **Phones**, **On your Mac**, **A spare Mac**, **AI agents**. What it needs, the steps in short, and a
+   link to all of them in the guide.
+5. **How it works**: the diagram, then a bullet for how the app reaches each kind of device.
 6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links
    `CONTRIBUTING.md` itself. There is no `SECURITY.md` (removed 2026-12-26).
 
