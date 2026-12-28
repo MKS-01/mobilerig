@@ -37,8 +37,6 @@ final class ChromeView: NSView {
     }
 
     private var observers: [NSKeyValueObservation] = []
-    private var resizes: Task<Void, Never>?
-    private var moves: Task<Void, Never>?
     private var hiding: Task<Void, Never>?
     private var isPointerNear = false
     private var isTurning = false
@@ -47,8 +45,10 @@ final class ChromeView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         observers = []
-        resizes?.cancel()
-        moves?.cancel()
+        // By selector: a task that waits for these would hold the closed window, and its picture, for ever.
+        for name in [NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+        }
         guard let window else { return }
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -65,27 +65,29 @@ final class ChromeView: NSView {
                 Task { @MainActor in self?.updateBar(animated: true) }
             },
         ]
-        // Zoom and tiling set any shape they like: give the window the device's again.
-        resizes = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: NSWindow.didResizeNotification, object: window)
-                .map({ _ in () })
-            {
-                guard let self, !window.inLiveResize, !self.isTurning, self.pull == nil, window.frame.size != self.fitted.size else { continue }
-                self.fitWindow()
-            }
-        }
-        // On a smaller display, or after a change of resolution, it may be taller than the screen.
-        moves = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: NSWindow.didChangeScreenNotification, object: window).map({ _ in () }) {
-                // Not under the pointer: a drag goes on until the button is up.
-                while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
-                guard let self, !Task.isCancelled else { return }
-                guard !self.isTurning, let area = window.screen?.visibleFrame.size else { continue }
-                if window.frame.height > area.height || window.frame.width > area.width { self.fitWindow() }
-            }
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSWindow.didResizeNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(changedScreen), name: NSWindow.didChangeScreenNotification, object: window)
         updateBar(animated: false)
         fitWindow()
+    }
+
+    /// Zoom and tiling set any shape they like: give the window the device's again.
+    @objc private func resized() {
+        // Not while it is being set: our own resize ends up here too.
+        Task { [weak self] in
+            guard let self, let window, !window.inLiveResize, !isTurning, pull == nil, window.frame.size != fitted.size else { return }
+            fitWindow()
+        }
+    }
+
+    /// On a smaller display, or after a change of resolution, it may be taller than the screen.
+    @objc private func changedScreen() {
+        Task { [weak self] in
+            // Not under the pointer: a drag goes on until the button is up.
+            while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
+            guard let self, let window, !isTurning, let area = window.screen?.visibleFrame.size else { return }
+            if window.frame.height > area.height || window.frame.width > area.width { fitWindow() }
+        }
     }
 
     /// Only a backdrop: clicks go to the screen and the body.

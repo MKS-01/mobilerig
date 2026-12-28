@@ -22,6 +22,10 @@ final class RigModel {
     enum Place { case spare, here }
     let place: Place
     var isHere: Bool { place == .here }
+    /// Which Mac a device's window is of, in the panel's words. Nil while there is only this one.
+    var placeName: String? { isHere ? spare?.hasRig == true ? "This Mac" : nil : "Spare Mac" }
+    /// Set for this Mac's own devices only.
+    @ObservationIgnored private weak var spare: RigModel?
 
     /// Both Macs can have a device of one name, so windows and agents know this Mac's by another.
     func windowID(_ avd: String) -> String { isHere ? Self.hereMark + avd : avd }
@@ -160,7 +164,7 @@ final class RigModel {
 
     /// This Mac's own simulators and emulators. Nothing is started or asked until something shows them.
     init(besides spare: RigModel) {
-        (place, phones, agent) = (.here, spare.phones, spare.agent)
+        (place, phones, agent, self.spare) = (.here, spare.phones, spare.agent, spare)
         recent = UserDefaults.standard.stringArray(forKey: "recentDevicesHere") ?? []
         (name, computer, hasRig, wireless) = ("this-mac", nil, true, nil)
     }
@@ -677,6 +681,7 @@ final class RigModel {
 
     func windowOpened(_ avd: String, close: @escaping () -> Void) {
         shown.insert(avd)
+        DeviceArt.keep(for: self)
         self.close[avd] = close
         remember(avd)
         // Its polling may have ended with the panel.
@@ -689,6 +694,7 @@ final class RigModel {
         shown.remove(avd)
         close[avd] = nil
         dropLog(of: avd)
+        if shown.isEmpty { DeviceArt.letGo(of: self) }
     }
 
     // MARK: Logs

@@ -45,7 +45,10 @@ struct DeviceWindow: View {
                     clip.fill(.black.opacity(0.6))
                     DropHint(isIOS: model.isIOS, handset: model.isIPhone ? model.handset : nil)
                 }
-                ScreenMessage(stream: stream, note: model.note, install: model.install, isLive: model.isLive)
+                ScreenMessage(
+                    stream: stream, note: model.note, install: model.install, isLive: model.isLive,
+                    // Two Macs can have a device of one name. A wide window says it in its title.
+                    place: !model.isLive || (showsBar && !fitsTitle) ? model.placeName : nil, isHere: model.rig.isHere)
             }
             .animation(.easeOut(duration: 0.15), value: isTargeted)
             .frame(width: screen.width, height: screen.height)
@@ -93,7 +96,7 @@ struct DeviceWindow: View {
         // While there is no picture the rig's list says why.
         .task(id: model.isLive) { if !model.isLive, !model.isOnThisMac, !model.isApp { await model.rig.watch() } }
         .navigationTitle(model.name)
-        .navigationSubtitle(subtitle)
+        .modifier(Subtitle(model: model))
         .toolbar {
             // Without a title nothing else holds the buttons at the right.
             if !fitsTitle { ToolbarSpacer(.flexible, placement: .primaryAction) }
@@ -148,16 +151,25 @@ struct DeviceWindow: View {
     private var least: CGSize { device.size(shortSide: WindowChrome.minShortSide) }
 
     private var screenLabel: String {
-        let name = "\(model.name) screen"
+        let name = ["\(model.name) screen", model.placeName].compactMap(\.self).joined(separator: ", ")
         let held = model.isLive && !model.postures.isEmpty ? "\(name), \(model.posture.label.lowercased())" : name
         return model.isLive && !stream.mayDrive ? "\(held), view only" : held
     }
+}
 
-    private var subtitle: String {
-        guard model.isLive else { return "" }
-        var parts = ["\(stream.fps) fps"]
-        if let ms = stream.roundTripMs { parts.append("\(ms.formatted(.number.precision(.fractionLength(1)))) ms") }
-        if !stream.mayDrive { parts.insert("View only", at: 0) }
+/// Apart from the window, so new figures every second draw only this again.
+private struct Subtitle: ViewModifier {
+    let model: DeviceModel
+
+    func body(content: Content) -> some View { content.navigationSubtitle(text) }
+
+    private var text: String {
+        var parts = [model.placeName].compactMap(\.self)
+        if model.isLive {
+            if !model.stream.mayDrive { parts.append("View only") }
+            parts.append("\(model.figures.fps) fps")
+            if let ms = model.figures.roundTripMs { parts.append("\(ms.formatted(.number.precision(.fractionLength(1)))) ms") }
+        }
         return parts.joined(separator: " · ")
     }
 }
@@ -281,6 +293,9 @@ private struct ScreenMessage: View {
     let note: StreamSnapshot.Notice?
     let install: RigModel.Install?
     let isLive: Bool
+    /// The Mac it runs on, while that is worth saying.
+    let place: String?
+    let isHere: Bool
     @State private var notice: StreamSnapshot.Notice?
 
     var body: some View {
@@ -291,11 +306,13 @@ private struct ScreenMessage: View {
             }
             if let install { progress(of: install) }
             if isLive, !stream.mayDrive { label("View only", symbol: "eye") }
+            if let place { label(place, symbol: isHere ? "laptopcomputer" : "macmini") }
         }
         .padding(16)
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.15), value: notice)
         .animation(.easeOut(duration: 0.15), value: install == nil)
+        .animation(.easeOut(duration: 0.15), value: place)
         // News still shows once the screen is gone: the rig says why it shut the device down.
         .task(id: stream.notice?.id) { if isLive || stream.notice?.isError == false { await show(stream.notice) } }
         .task(id: note?.id) { await show(note) }
