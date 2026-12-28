@@ -33,6 +33,9 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 - Service `io.github.mks-01.mobilerig.mobilerigd` under launchd, as `_mobilerig`. The server is
   `mobilerigd`, in `/Library/Application Support/MobileRig/server`, with `mobilerig-android.jar` beside it, which it
   puts on a phone; `mobilerig-app-update` replaces both.
+- That service is `ProcessType` `Interactive`. Without it macOS runs the server, and every emulator and simulator it starts, as background work, and a
+  touch takes about twice as long to show. `ps -o pri` tells: 31 is right, 20 is not. A device takes this from the server that booted it, so one that was
+  already running stays slow until it is booted again. Builds are kept at 20 on purpose (`yields` in `Host/Child.swift`).
 - Home `/var/mobilerig`. Logs: `ssh rig-alpha 'cd /tmp && sudo -n -u _mobilerig tail /var/mobilerig/mobilerigd.log'`; the audit log is
   `/var/mobilerig/.mobilerig/audit.log`, read the same way.
 - With no Mac paired the server exits with "no pinned peers" and launchd retries every 10 s. That is expected.

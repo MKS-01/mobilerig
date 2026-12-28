@@ -43,7 +43,7 @@ server/                     mobilerigd, the rig's server: one Swift package
     Android/                emulators (their files in Avds.swift, their gRPC, encoded in-process), `adb` (Adb.swift), image downloads (AndroidImages.swift), USB
                             phones (Phones.swift, through native/mobilerig-android), `adb reverse` for tunnels (Reverse.swift)
     Simulators/             iOS simulators (simctl, the mirror child and the server's end of it, logs, and checking an uploaded app)
-    Video/                  the H.264 encoder and packets
+    Video/                  the H.264 encoder, an emulator's pictures in its format (Convert.swift) and packets
     Builds/                 the build queue, what its logs may say (BuildFiles.swift) and the mobilerig.toml reader
     Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log, and
                             helpers for slow or late work (Waiting.swift)
@@ -177,6 +177,7 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 - Pause is a file the rig's own app writes: no route sets or clears it.
 - Nothing runs for a page nobody sees: a Mac's numbers are asked for only while shown, `macmon` runs only while the panel shows what it says, and a device's
   log is read only while a log window or an agent wants it.
+- The rig's service is `ProcessType` `Interactive`, so devices run at full speed, and builds are put behind them (`yields` in `Host/Child.swift`).
 - Nothing boots by itself, and watching a device is not using it. Memory limits booting, never making a device.
 - Measure an emulator's memory with `footprint` only: `ps` and the kernel's counter have Android's RAM in twice.
 - Simulators boot light: services are stopped after `bootstatus`, at every boot. `sleepd` stays: without it Health loops.

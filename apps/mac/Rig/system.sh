@@ -105,6 +105,8 @@ cat >"$new" <<PLIST
     <string>--home</string><string>$HOME_OF_MOBILERIG/.mobilerig</string>
     <string>--rig</string><string>$RIG</string>
   </array>
+  <!-- Without it macOS slows the server, and every device it starts, as background work: a touch took twice as long. -->
+  <key>ProcessType</key><string>Interactive</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>

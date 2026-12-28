@@ -36,7 +36,7 @@ public struct RigSetup: Sendable {
         case .done, .going: break
         }
         let folder = Shell.quoted(Self.shared)
-        let line = "sudo -n -u _mobilerig /usr/bin/true && \(Self.serviceStartsServer) && test -d \(folder) && test -O \(folder)"
+        let line = "sudo -n -u _mobilerig /usr/bin/true && \(Self.serviceStartsServer) && \(Self.serviceIsQuick) && test -d \(folder) && test -O \(folder)"
         return (try? await Shell.script(line).ok) ?? false
     }
 
@@ -44,6 +44,9 @@ public struct RigSetup: Sendable {
     private static var serviceStartsServer: String {
         "grep -qF \(Shell.quoted("<string>\(server)</string>")) /Library/LaunchDaemons/\(service).plist"
     }
+
+    /// A service from before this still runs, slower, so only Check again asks for it.
+    private static var serviceIsQuick: String { "grep -qF '<string>Interactive</string>' /Library/LaunchDaemons/\(service).plist" }
 
     // MARK: The big downloads
 

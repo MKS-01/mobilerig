@@ -7,6 +7,7 @@ import VideoToolbox
 /// Screen surfaces to H.264, scaled and turned upright on the media engine. Frames are
 /// encoded as they come and never queued: a busy encoder skips to the newest picture.
 final class Encoder {
+    private static let format = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
     private let box: Int
     private var bitrate: Int
     private var hasRegularKeys = true
@@ -54,7 +55,8 @@ final class Encoder {
         if let session { VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber) }
     }
 
-    /// `quarterTurns` clockwise, applied so the picture is upright.
+    /// `quarterTurns` clockwise, applied so the picture is upright. A picture in the encoder's own format, as
+    /// `Converter` makes, is taken as it is: it must not change until `drain` returns.
     func encode(_ source: CVPixelBuffer, quarterTurns: Int) {
         let w = CVPixelBufferGetWidth(source)
         let h = CVPixelBufferGetHeight(source)
@@ -62,10 +64,14 @@ final class Encoder {
         if want != shape { rebuild(want) }
         guard let session, let transfer, let scaled else { return }
 
-        // Copy first: the simulator keeps drawing into its surface while we encode.
-        guard var picture = buffer(from: scaled),
-            VTPixelTransferSessionTransferImage(transfer, from: source, to: picture) == noErr
-        else { return }
+        var picture = source
+        if !isReady(source) {
+            // Copy first: the simulator keeps drawing into its surface while we encode.
+            guard let copy = buffer(from: scaled),
+                VTPixelTransferSessionTransferImage(transfer, from: source, to: copy) == noErr
+            else { return }
+            picture = copy
+        }
         if let rotation, let turned {
             guard let out = buffer(from: turned),
                 VTPixelRotationSessionRotateImage(rotation, picture, out) == noErr
@@ -81,6 +87,11 @@ final class Encoder {
             self?.output(sample)
         }
         wantsKey = false
+    }
+
+    private func isReady(_ source: CVPixelBuffer) -> Bool {
+        let (w, h) = (CVPixelBufferGetWidth(source), CVPixelBufferGetHeight(source))
+        return CVPixelBufferGetPixelFormatType(source) == Self.format && max(w, h) <= box && w % 2 == 0 && h % 2 == 0
     }
 
     /// Waits until every picture given so far has come out.
@@ -137,7 +148,8 @@ final class Encoder {
             return
         }
         let props: [CFString: Any] = [
-            kVTCompressionPropertyKey_RealTime: true,
+            // On, the first picture after a quiet moment takes twice as long: the encoder paces itself to the frame rate.
+            kVTCompressionPropertyKey_RealTime: false,
             kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality: true,
             kVTCompressionPropertyKey_AllowFrameReordering: false,
             kVTCompressionPropertyKey_ProfileLevel: kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel,
@@ -201,7 +213,7 @@ final class Encoder {
 
     private func pool(_ w: Int, _ h: Int) -> CVPixelBufferPool? {
         let attrs = [
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferPixelFormatTypeKey: Self.format,
             kCVPixelBufferWidthKey: w,
             kCVPixelBufferHeightKey: h,
             kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,

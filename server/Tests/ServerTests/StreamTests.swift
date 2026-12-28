@@ -1,3 +1,4 @@
+import CoreVideo
 import Foundation
 import Testing
 
@@ -6,6 +7,31 @@ import Testing
 private let start = Data([0, 0, 0, 1])
 
 struct StreamTests {
+    @Test func `an emulator's picture keeps its colours, an odd edge left out, and comes out of the encoder`() throws {
+        let (w, h) = (65, 49)
+        // White, black, red and blue in 709 video range, as luma, blue and red difference.
+        for (colour, want) in [([255, 255, 255], [235, 128, 128]), ([0, 0, 0], [16, 128, 128]), ([255, 0, 0], [63, 102, 240]), ([0, 0, 255], [32, 240, 118])] {
+            let rgb = (0..<w * h * 3).map { UInt8(colour[$0 % 3]) }
+            let picture = try #require(rgb.withUnsafeBytes { Converter().convert($0.baseAddress!, width: w, height: h) })
+            #expect(CVPixelBufferGetWidth(picture) == 64 && CVPixelBufferGetHeight(picture) == 48)
+            CVPixelBufferLockBaseAddress(picture, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+            func at(_ plane: Int, _ x: Int, _ y: Int) -> Int {
+                let base = CVPixelBufferGetBaseAddressOfPlane(picture, plane)!.assumingMemoryBound(to: UInt8.self)
+                return Int(base[y * CVPixelBufferGetBytesPerRowOfPlane(picture, plane) + x])
+            }
+            let got = [at(0, 63, 47), at(1, 62, 23), at(1, 63, 23)]
+            #expect(zip(got, want).allSatisfy { abs($0 - $1) <= 1 }, "\(got), not \(want)")
+        }
+        let rgb = [UInt8](repeating: 90, count: 320 * 640 * 3)
+        let picture = try #require(rgb.withUnsafeBytes { Converter().convert($0.baseAddress!, width: 320, height: 640) })
+        var keys: [Bool] = []
+        let encoder = Encoder(box: 1600, bitrate: 8_000_000) { if case .frame(_, let key) = $0 { keys.append(key) } }
+        for _ in 0..<3 { encoder.encode(picture, quarterTurns: 0) }
+        encoder.drain()
+        #expect(keys == [true, false, false])
+    }
+
     @Test func `the video stream and the messages keep to the wire, and a bad stream is refused`() throws {
         do {
             let config = start + Data([0x68, 0xCE])
