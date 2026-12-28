@@ -53,7 +53,7 @@ server/                     mobilerigd, the rig's server: one Swift package
 shared/                     what the server and the app must do the same way, once: reading keys and certificates and the pinned check
                             (Keys.swift), what an Android phone's program is told, reading Android's log and macmon's figures, and Google's terms. Only what both use
 apps/mac/                   the Mac app: Swift package, macOS 26 or later
-  Sources/MobileRigStream/  the pinned link to mobilerigd, the tunnel to a dev server here, stream client, VideoToolbox decode, input mapping
+  Sources/MobileRigStream/  the pinned link to mobilerigd, the tunnel to a dev server here, stream client, VideoToolbox decode, input mapping, short clips (`ClipRecorder.swift`)
   Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
                             screen and input through native/mobilerig-android. A real iPhone:
                             devicectl for the list and installs, mobilerig-iphone for the screen
@@ -131,7 +131,7 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
     bound only to that private address, hearing only the phone, open only while its window is.
   - AI agents reach the app only by a Unix socket (folder 0700, socket 0600, the caller's user checked), never
     a network port, listening only while the user has agent access on, which starts off. Tools act only on
-    devices the app lists; a real phone gets no logs, rotation, start or stop; no tool makes or deletes a device, runs a build or a shell
+    devices the app lists; a real phone gets no logs, rotation, clip, start or stop; a saved picture or clip goes to Downloads under a name the app gives it; no tool makes or deletes a device, runs a build or a shell
     command. Each action is listed in the app, never with the typed text.
   - adb and tunnels never listen on a network interface; they ride the TLS channel to
     loopback. `adb` on your Mac, for a wireless phone, keeps its server on loopback: never `-a`. The one

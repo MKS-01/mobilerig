@@ -94,7 +94,7 @@ Every step: [add a spare Mac](docs/GUIDE.md#add-a-spare-mac) and [build on it](d
 
 ## AI agents
 
-Turn on agent access in Settings, and Claude Code or another agent can see, tap and type on your devices. It can't delete a
+Turn on agent access in Settings, and Claude Code or another agent can see, tap and type on your devices, and record a short demo clip. It can't delete a
 device or run a command, and Settings lists what it did. [Set it up](docs/GUIDE.md#let-an-ai-agent-use-your-devices).
 
 ## How it works

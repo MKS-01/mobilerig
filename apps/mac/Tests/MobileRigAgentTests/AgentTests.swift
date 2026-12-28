@@ -75,14 +75,18 @@ struct AgentTests {
             call(8, "tap", #"{"device":"\#(phone)","x":true,"y":20}"#),
             call(9, "install_app", #"{"device":"\#(phone)","path":"/a/../b.apk"}"#),
             call(10, "list_devices", "[1]"),
+            // Too long a clip, and an agent choosing where a file goes.
+            call(11, "start_recording", #"{"device":"\#(phone)","seconds":61}"#),
+            call(12, "screenshot", #"{"device":"\#(phone)","save":"/tmp/a.png"}"#),
         ])
-        #expect(replies.count == 10)
+        #expect(replies.count == 12)
         #expect(replies[1].contains("set_appearance") && replies[2].contains("done"))
         #expect(replies.dropFirst(3).allSatisfy { $0.contains(#""error""#) })
         #expect(heard.calls == [.tap(device: phone, at: CGPoint(x: 10, y: 20))])
         #expect(AgentCall.type(device: phone, text: "hunter2").words == "Typed 7 characters")
-        // A real phone gets no logs, rotation, start or stop.
-        let virtualOnly: [AgentCall] = [.logs(device: phone, lines: 1, atLeast: .info), .rotate(device: phone, isLandscape: true), .start(device: phone), .stop(device: phone)]
+        // A real phone gets no logs, rotation, clip, start or stop.
+        let virtualOnly: [AgentCall] = [.logs(device: phone, lines: 1, atLeast: .info), .rotate(device: phone, isLandscape: true), .start(device: phone), .stop(device: phone),
+            .startRecording(device: phone, seconds: 5), .stopRecording(device: phone)]
         #expect(virtualOnly.allSatisfy { !$0.isAllowed(onVirtual: false) && $0.isAllowed(onVirtual: true) })
 
         // A second copy of the app does not take the socket, and callers that hang up do not end this one.

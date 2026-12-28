@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Screenshots of your devices are saved here.</string>
+	<string>Screenshots and clips of your devices are saved here.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>

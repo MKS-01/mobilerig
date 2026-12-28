@@ -7,7 +7,9 @@ public enum AgentCall: Equatable, Sendable {
     public enum Level: String, Sendable, CaseIterable { case verbose, debug, info, warning, error, fatal }
 
     case list
-    case screenshot(device: String)
+    case screenshot(device: String, isSaved: Bool)
+    case startRecording(device: String, seconds: Int)
+    case stopRecording(device: String)
     case tap(device: String, at: CGPoint)
     case swipe(device: String, from: CGPoint, to: CGPoint, ms: Int)
     case type(device: String, text: String)
@@ -23,7 +25,7 @@ public enum AgentCall: Equatable, Sendable {
     public var device: String? {
         switch self {
         case .list: nil
-        case .screenshot(let id), .tap(let id, _), .swipe(let id, _, _, _), .type(let id, _), .press(let id, _),
+        case .screenshot(let id, _), .startRecording(let id, _), .stopRecording(let id), .tap(let id, _), .swipe(let id, _, _, _), .type(let id, _), .press(let id, _),
             .appearance(let id, _), .launch(let id, _), .install(let id, _), .rotate(let id, _), .logs(let id, _, _),
             .start(let id), .stop(let id): id
         }
@@ -32,7 +34,7 @@ public enum AgentCall: Equatable, Sendable {
     /// A real phone is someone's own, so it gets less than a test device does.
     public func isAllowed(onVirtual: Bool) -> Bool {
         switch self {
-        case .rotate, .logs, .start, .stop: onVirtual
+        case .rotate, .logs, .start, .stop, .startRecording, .stopRecording: onVirtual
         default: true
         }
     }
@@ -46,7 +48,9 @@ public enum AgentCall: Equatable, Sendable {
     public var words: String {
         switch self {
         case .list: "Listed the devices"
-        case .screenshot: "Took a screenshot"
+        case .screenshot(_, let isSaved): isSaved ? "Saved a screenshot" : "Took a screenshot"
+        case .startRecording: "Started recording"
+        case .stopRecording: "Saved a clip"
         case .tap: "Tapped"
         case .swipe: "Swiped"
         case .type(_, let text): "Typed \(text.count) \(text.count == 1 ? "character" : "characters")"
@@ -64,11 +68,11 @@ public enum AgentCall: Equatable, Sendable {
 
 /// The tools as an agent is told of them, and the only way a call is made from what it sends.
 public enum AgentTool: String, CaseIterable, Sendable {
-    case list_devices, screenshot, tap, swipe, type_text, press, set_appearance, launch_app, install_app
+    case list_devices, screenshot, start_recording, stop_recording, tap, swipe, type_text, press, set_appearance, launch_app, install_app
     case rotate, read_logs, start_device, stop_device
 
     enum Field: String {
-        case device, x, y, from_x, from_y, to_x, to_y, duration_ms, text, button, mode, app_id, path, orientation, lines, level
+        case device, x, y, from_x, from_y, to_x, to_y, duration_ms, text, button, mode, app_id, path, orientation, lines, level, save, seconds
 
         var schema: [String: Any] {
             switch self {
@@ -82,6 +86,8 @@ public enum AgentTool: String, CaseIterable, Sendable {
             case .path: ["type": "string", "description": "Absolute path of an app file on this Mac: .app or .apk"]
             case .orientation: ["type": "string", "enum": ["portrait", "landscape"]]
             case .lines: ["type": "integer", "minimum": 1, "maximum": 500]
+            case .save: ["type": "boolean", "description": "Also saves it, full size, to Downloads and says where"]
+            case .seconds: ["type": "integer", "minimum": 1, "maximum": 60, "description": "Ends by itself after this long. 30 if left out"]
             case .level: ["type": "string", "enum": AgentCall.Level.allCases.map(\.rawValue)]
             }
         }
@@ -91,6 +97,8 @@ public enum AgentTool: String, CaseIterable, Sendable {
         switch self {
         case .list_devices: "The devices this Mac can reach: real phones, and the emulators and simulators on this Mac and on a spare Mac."
         case .screenshot: "The device's screen. tap and swipe use this picture's pixels. Opens the device's window if needed."
+        case .start_recording: "Starts a short clip of an emulator's or simulator's screen and returns at once. Do what the clip should show, then call stop_recording."
+        case .stop_recording: "Ends the clip and says where in Downloads it is. Also for one that ended by itself."
         case .tap: "Taps the screen once."
         case .swipe: "Drags one finger across the screen."
         case .type_text: "Types into the field that has focus. A newline presses Enter."
@@ -108,7 +116,7 @@ public enum AgentTool: String, CaseIterable, Sendable {
     var needed: [Field] {
         switch self {
         case .list_devices: []
-        case .screenshot, .read_logs, .start_device, .stop_device: [.device]
+        case .screenshot, .start_recording, .stop_recording, .read_logs, .start_device, .stop_device: [.device]
         case .tap: [.device, .x, .y]
         case .swipe: [.device, .from_x, .from_y, .to_x, .to_y]
         case .type_text: [.device, .text]
@@ -122,6 +130,8 @@ public enum AgentTool: String, CaseIterable, Sendable {
 
     var optional: [Field] {
         switch self {
+        case .screenshot: [.save]
+        case .start_recording: [.seconds]
         case .swipe: [.duration_ms]
         case .read_logs: [.lines, .level]
         default: []
@@ -164,7 +174,15 @@ public enum AgentTool: String, CaseIterable, Sendable {
         guard let device = text(.device, /(?:here\.)?[A-Za-z0-9][A-Za-z0-9._\-]{0,63}/) else { return nil }
         switch self {
         case .list_devices: return nil
-        case .screenshot: return .screenshot(device: device)
+        case .screenshot:
+            guard has(.save) else { return .screenshot(device: device, isSaved: false) }
+            // A 1 or a 0 would read as true or false.
+            guard let save = arguments[Field.save.rawValue] as? NSNumber, CFGetTypeID(save) == CFBooleanGetTypeID() else { return nil }
+            return .screenshot(device: device, isSaved: save.boolValue)
+        case .start_recording:
+            let seconds = has(.seconds) ? whole(.seconds) ?? 0 : 30
+            return (1...60).contains(seconds) ? .startRecording(device: device, seconds: seconds) : nil
+        case .stop_recording: return .stopRecording(device: device)
         case .tap: return point(.x, .y).map { .tap(device: device, at: $0) }
         case .swipe:
             let ms = has(.duration_ms) ? whole(.duration_ms) ?? 0 : 300

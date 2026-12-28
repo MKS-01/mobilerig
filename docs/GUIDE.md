@@ -277,7 +277,11 @@ Early: Claude Code connects and lists devices, but no action on a device has bee
 | Device | The agent can |
 | --- | --- |
 | Your phone | take screenshots, tap, swipe, type, press Home, open and install apps, switch dark mode |
-| Emulators and simulators | screenshots, tap, swipe, type, install, rotate, read logs, start and shut down. Dark mode and opening an app by name are not there yet |
+| Emulators and simulators | screenshots, clips of up to 60 seconds, tap, swipe, type, install, rotate, read logs, start and shut down. Dark mode and opening an app by name are not there yet |
+
+**For a picture or a short demo,** ask for one: "record a 10 second clip of the new cart screen". The agent records while it taps, and the file lands in
+Downloads, as does a screenshot you ask it to save. The device's window says when it records. A clip has no sound, ends if the device is turned, and is not
+possible on your own phone.
 
 It cannot add or delete a device, or run a build or a command. Settings lists the last 100 actions until you quit the app. What the agent sees on a screen goes
 to the service that agent runs on.

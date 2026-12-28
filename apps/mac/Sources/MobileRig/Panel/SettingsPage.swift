@@ -14,7 +14,7 @@ struct SettingsPage: View {
         PanelPage(title: "Settings", back: { panel.page = .home }) {
             PanelRow(
                 symbol: "sparkles", title: "Let agents use your devices",
-                detail: agent.problem ?? (agent.isOn ? "Any program you run can use this while it is on" : "Screenshots, taps, typing and installs")
+                detail: agent.problem ?? (agent.isOn ? "Any program you run can use this while it is on" : "Screenshots, clips, taps, typing and installs")
             ) {
                 Toggle("Let agents use your devices", isOn: $agent.isOn).toggleStyle(.switch).labelsHidden()
             }

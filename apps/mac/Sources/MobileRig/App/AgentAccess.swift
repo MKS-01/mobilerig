@@ -38,6 +38,11 @@ final class AgentAccess {
     @ObservationIgnored private var round = 0
     /// The last thing asked of each device, so two agents' fingers never mix.
     @ObservationIgnored private var turns: [String: Task<AgentResult, Never>] = [:]
+    /// Each device's clip, running or ended, until an agent has asked for it.
+    @ObservationIgnored private var clips: [String: (recorder: ClipRecorder, name: String)] = [:]
+    /// Those whose file is not finished yet, claimed or not.
+    @ObservationIgnored private var recording: [ObjectIdentifier: ClipRecorder] = [:]
+    var isRecording: Bool { !recording.isEmpty }
 
     func start(with rig: RigModel, and here: RigModel) {
         (self.rig, self.here) = (rig, here)
@@ -50,6 +55,9 @@ final class AgentAccess {
         round += 1
         // A call that hangs must not hold its device after a switch off and on.
         turns = [:]
+        // Ended, and kept: the clip is the person's.
+        Task { [ending = Array(recording.values)] in for recorder in ending { _ = await recorder.stop() } }
+        clips = [:]
         guard isOn else {
             for one in [rig, here] { one?.agentsLeft() }
             return
@@ -64,12 +72,19 @@ final class AgentAccess {
         }
     }
 
+    /// Before the app quits: a clip cut off there would not play.
+    func endClips() async {
+        for recorder in recording.values { _ = await recorder.stop() }
+    }
+
     /// Asked again after every wait: the person can switch it off at any moment.
     private func isGranted(_ granted: Int) -> Bool { isOn && granted == round }
 
     private func act(_ call: AgentCall, _ granted: Int) async -> AgentResult {
         let off = AgentResult.failed("Agent access was switched off.")
         guard isGranted(granted), let rig, let here else { return off }
+        // Before the device is looked for: it may be off by now, and its clip is still there.
+        if case .stopRecording(let id) = call { return await stopRecording(id, granted) }
         func found() -> Found? { call.device.flatMap { id in devices(rig, here).first { $0.id == id } } }
         // The rig's list is only kept fresh while a window shows it.
         if let id = call.device, id.hasPrefix(RigModel.hereMark) {
@@ -176,7 +191,7 @@ final class AgentAccess {
         guard let screen = rig.screens[id] else { return .failed("The window closed.") }
         guard isGranted(granted) else { return .failed("Agent access was switched off.") }
         switch call {
-        case .screenshot, .logs: break
+        case .screenshot, .logs, .startRecording: break
         // Input from a Mac that is only watching is dropped without a word.
         default: guard screen.canDrive else { return .failed("This Mac is only watching \(device.name).") }
         }
@@ -193,11 +208,30 @@ final class AgentAccess {
         let outside = AgentResult.failed("That is outside the screen, which is \(Int(size.width))x\(Int(size.height)).")
 
         switch call {
-        case .screenshot:
+        case .screenshot(_, let isSaved):
             guard let picture = await screen.picture(), let png = await Self.png(picture, at: size) else {
                 return .failed("No picture yet. Try again.")
             }
-            return .image(png: png, caption: "\(Int(size.width))x\(Int(size.height)) pixels. tap and swipe use these.")
+            let caption = "\(Int(size.width))x\(Int(size.height)) pixels. tap and swipe use these."
+            guard isSaved else { return .image(png: png, caption: caption) }
+            guard isGranted(granted) else { return .failed("Agent access was switched off.") }
+            guard let file = await screen.save(picture) else { return .failed("It could not be saved to Downloads.") }
+            return .image(png: png, caption: "\(caption) Saved, full size: \(file.path)")
+        case .startRecording(_, let seconds):
+            let key = rig.windowID(id)
+            if screen.isRecording { return .failed("Already recording \(device.name). Call stop_recording first.") }
+            // One that ended by itself and was never asked for: its place is about to be taken.
+            var before = ""
+            if let clip = await clips[key]?.recorder.ended() { before = " The clip before this one: \(clip.file.path)" }
+            guard isGranted(granted) else { return .failed("Agent access was switched off.") }
+            guard let recorder = screen.record(seconds: seconds) else { return .failed("The window closed.") }
+            clips[key] = (recorder, device.name)
+            recording[ObjectIdentifier(recorder)] = recorder
+            Task {
+                _ = await recorder.ended()
+                recording[ObjectIdentifier(recorder)] = nil
+            }
+            return .text("Recording for at most \(seconds) s. Act now, then call stop_recording.\(before)")
         case .tap(_, let at):
             guard let point = fraction(at) else { return outside }
             screen.agentDid("Agent tapped")
@@ -274,6 +308,23 @@ final class AgentAccess {
         }
         guard goesOn() else { return cutOff }
         return .text("Done. Take a screenshot to see the result.")
+    }
+
+    private func stopRecording(_ id: String, _ granted: Int) async -> AgentResult {
+        // What was asked before it belongs in the clip.
+        _ = await turns[id]?.value
+        guard isGranted(granted) else { return .failed("Agent access was switched off.") }
+        guard let (recorder, name) = clips.removeValue(forKey: id) else {
+            note("Failed: saved a clip, as none was recorded")
+            return .failed("Nothing was recorded. Call start_recording first.")
+        }
+        guard let clip = await recorder.stop() else {
+            note("Failed: saved a clip on \(name)")
+            return .failed("The clip could not be saved to Downloads.")
+        }
+        note("Saved a clip of \(clip.seconds.formatted(.number.precision(.fractionLength(0)))) s on \(name)")
+        let turned = clip.isCutByTurn ? " It ends where the device was turned or folded." : ""
+        return .text("\(clip.seconds.formatted(.number.precision(.fractionLength(1)))) s, saved: \(clip.file.path)\(turned)")
     }
 
     private func listing(_ rig: RigModel, _ here: RigModel) -> String {
