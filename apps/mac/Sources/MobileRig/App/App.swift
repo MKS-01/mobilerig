@@ -95,9 +95,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// It lives on in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// A phone's `adb` processes and apps in droidsim would stay behind, so quitting ends them first, for 2 seconds at most.
+    /// A phone's `adb` processes and apps in droidsim would stay behind, and a clip would not play, so quitting ends them first, for 2 seconds at most.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard PhoneCleanup.isNeeded || !quick.runs.isEmpty else { return .terminateNow }
+        guard PhoneCleanup.isNeeded || !quick.runs.isEmpty || rig.agent.isRecording else { return .terminateNow }
         var replied = false
         let reply = {
             guard !replied else { return }
@@ -106,8 +106,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task {
             async let apps: Void = quick.endAll()
+            async let clips: Void = rig.agent.endClips()
             await PhoneCleanup.runAll()
             await apps
+            await clips
             reply()
         }
         Task {

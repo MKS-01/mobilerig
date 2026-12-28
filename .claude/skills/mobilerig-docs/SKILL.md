@@ -42,7 +42,7 @@ steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. 
    note that the app is early.
 3. **Get started**: what it needs in one line, the commands, and three steps for one Mac. No folds.
 4. A short section for each part: **Phones**, **On your Mac**, **A spare Mac**, **AI agents**. What it needs, the steps in short, and a
-   link to all of them in the guide.
+   link to all of them in the guide. **AI agents** has one thing to ask, as a sample; the rest are in the guide.
 5. **How it works**: the diagram, then a bullet for how the app reaches each kind of device.
 6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links
    `CONTRIBUTING.md` itself. There is no `SECURITY.md` (removed 2026-12-26).

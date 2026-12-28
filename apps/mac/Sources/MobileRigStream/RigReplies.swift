@@ -28,6 +28,8 @@ public struct RigDevice: Decodable, Sendable, Identifiable, Equatable {
     public var id: String { avd }
     /// A real phone, the rig's or this Mac's: it is there or not, never started.
     public var isPhone: Bool { kind == .usb || isOnThisMac }
+    /// Made for testing, with nothing of anyone's on it. The rig leaves an emulator's kind out, and always says a real phone's.
+    public var isVirtual: Bool { kind == nil || kind == .emulator || kind == .simulator }
     /// A phone this Mac reaches itself; the rig knows nothing of it.
     public var isOnThisMac: Bool { kind == .wifi || kind == .iphone }
     /// An Android phone on this Mac's Wi-Fi.

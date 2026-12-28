@@ -56,11 +56,15 @@ public protocol DeviceStream: Actor {
     /// Whether anyone reads its log. Off at first: reading a log is work for the device and its Mac.
     nonisolated func want(logs: Bool)
     func screenshot() -> CGImage?
+    /// The picture on screen as it was decoded, for a recording. Nil when there is none, or none to give.
+    func still() -> Still?
 }
 
 extension DeviceStream {
     /// For a device without a log of its own to ask for.
     public nonisolated func want(logs: Bool) {}
+    /// Only the rig's and this Mac's test devices are recorded.
+    public func still() -> Still? { nil }
 }
 
 /// The stream path, off the main thread: socket, VideoToolbox, display layer. It starts at a key frame,
@@ -359,6 +363,8 @@ public actor StreamEngine: DeviceStream {
             renderer.flush(removingDisplayedImage: true, completionHandler: nil)
             next.pictureSize = .zero
             next.status = .waiting
+            // Or a screenshot shows a device that is off, and a clip goes on with it.
+            shown = nil
         }
         snapshot = next
     }
@@ -431,6 +437,7 @@ public actor StreamEngine: DeviceStream {
     }
 
     public func screenshot() -> CGImage? { shown?.image }
+    public func still() -> Still? { shown.map(Still.init) }
 
     private func dropDecoder() {
         decoder = nil

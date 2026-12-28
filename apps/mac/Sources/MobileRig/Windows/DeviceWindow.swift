@@ -46,7 +46,7 @@ struct DeviceWindow: View {
                     DropHint(isIOS: model.isIOS, handset: model.isIPhone ? model.handset : nil)
                 }
                 ScreenMessage(
-                    stream: stream, note: model.note, install: model.install, isLive: model.isLive,
+                    stream: stream, note: model.note, install: model.install, isLive: model.isLive, isRecording: model.isRecording,
                     // Two Macs can have a device of one name. A wide window says it in its title.
                     place: !model.isLive || (showsBar && !fitsTitle) ? model.placeName : nil, isHere: model.rig.isHere)
             }
@@ -293,6 +293,7 @@ private struct ScreenMessage: View {
     let note: StreamSnapshot.Notice?
     let install: RigModel.Install?
     let isLive: Bool
+    let isRecording: Bool
     /// The Mac it runs on, while that is worth saying.
     let place: String?
     let isHere: Bool
@@ -305,6 +306,7 @@ private struct ScreenMessage: View {
                 label(notice.text, symbol: notice.isError ? "exclamationmark.triangle" : "info.circle")
             }
             if let install { progress(of: install) }
+            if isRecording { label("Recording", symbol: "record.circle") }
             if isLive, !stream.mayDrive { label("View only", symbol: "eye") }
             if let place { label(place, symbol: isHere ? "laptopcomputer" : "macmini") }
         }
@@ -313,6 +315,7 @@ private struct ScreenMessage: View {
         .animation(.easeOut(duration: 0.15), value: notice)
         .animation(.easeOut(duration: 0.15), value: install == nil)
         .animation(.easeOut(duration: 0.15), value: place)
+        .animation(.easeOut(duration: 0.15), value: isRecording)
         // News still shows once the screen is gone: the rig says why it shut the device down.
         .task(id: stream.notice?.id) { if isLive || stream.notice?.isError == false { await show(stream.notice) } }
         .task(id: note?.id) { await show(note) }

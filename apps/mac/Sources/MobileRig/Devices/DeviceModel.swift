@@ -141,6 +141,22 @@ final class DeviceModel {
     /// The picture on screen now, at its own size.
     func picture() async -> CGImage? { await engine?.screenshot() }
 
+    /// Shown over the screen for as long as it is true.
+    private(set) var isRecording = false
+
+    /// A clip of the screen, in Downloads. It ends when this window's stream does. Nil without one.
+    func record(seconds: Int) -> ClipRecorder? {
+        guard let engine, !isRecording else { return nil }
+        let recorder = ClipRecorder(to: downloadsFile("mp4"), seconds: seconds) { await engine.still() }
+        isRecording = true
+        Task {
+            let clip = await recorder.ended()
+            isRecording = false
+            say(clip == nil ? "The clip could not be saved to Downloads" : "Clip saved to Downloads", isError: clip == nil)
+        }
+        return recorder
+    }
+
     /// Said over the screen, so the person sees who pressed.
     func agentDid(_ words: String) { say(words) }
 
@@ -154,15 +170,34 @@ final class DeviceModel {
         say(outcome.text, isError: !outcome.ok)
     }
 
-    /// The picture in the device's own pixels.
-    func takeScreenshot() async {
-        guard let picture = await engine?.screenshot() else { return }
+    /// Names given out since the app started: a clip's file is there only a moment after its name is.
+    private static var given: Set<String> = []
+
+    /// Named for the device and the time, and by nobody else. Two devices can share a name, and a second.
+    private func downloadsFile(_ type: String) -> URL {
         let stamp = Date.now.formatted(.verbatim(
             "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) at \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)",
             timeZone: .current, calendar: .current))
-        let file = URL.downloadsDirectory.appending(path: "\(name.replacing("/", with: "-")) \(stamp).png")
+        let base = "\(name.replacing("/", with: "-")) \(stamp)"
+        var (file, copy) = (URL.downloadsDirectory.appending(path: "\(base).\(type)"), 1)
+        while Self.given.contains(file.path) || FileManager.default.fileExists(atPath: file.path) {
+            copy += 1
+            file = URL.downloadsDirectory.appending(path: "\(base) \(copy).\(type)")
+        }
+        Self.given.insert(file.path)
+        return file
+    }
+
+    func takeScreenshot() async {
+        if let picture = await picture() { await save(picture) }
+    }
+
+    /// The picture in the device's own pixels. Where it was saved, or nil.
+    @discardableResult func save(_ picture: CGImage) async -> URL? {
+        let file = downloadsFile("png")
         let saved = await Self.write(picture, to: file)
         say(saved ? "Screenshot saved to Downloads" : "The screenshot could not be saved to Downloads", isError: !saved)
+        return saved ? file : nil
     }
 
     @concurrent private static func write(_ picture: CGImage, to file: URL) async -> Bool {
