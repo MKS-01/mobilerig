@@ -131,7 +131,7 @@ func logcat(_ adb: String, _ serial: String, line: @escaping (LogLine) -> Void) 
     child.stream { piece in
         lines.push(piece) { if let parsed = parseLogcat($0) { line(parsed) } }
     }
-    return { child.signalGroup(SIGKILL) }
+    return { child.signal(SIGKILL) }
 }
 
 // MARK: AVDs

@@ -174,8 +174,8 @@ func simulatorLog(
         else { return order.start() }
         before.set(child)
         read(child, into: order.before) { order.start() }
-        // One that hangs must not hold back what is logged now.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { child.signalGroup(SIGKILL) }
+        // One that hangs must not hold back what is logged now. One that ended is left alone: its number may be another's by then.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { child.signal(SIGKILL) }
     }
     // `log stream` says so once it listens. Only then, or a line between the two would be in neither.
     var isListening = false
@@ -184,8 +184,8 @@ func simulatorLog(
         isListening = true
     }
     return {
-        live.signalGroup(SIGKILL)
-        before.end()?.signalGroup(SIGKILL)
+        live.signal(SIGKILL)
+        before.end()?.signal(SIGKILL)
     }
 }
 
