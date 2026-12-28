@@ -288,6 +288,8 @@ final class RigModel {
             self.devices = devices
             additions = list.additions
             (isAnswering, isUnplugged) = (true, false)
+            // With the list, or a paused rig's devices look ready to boot for a moment.
+            if let paused = list.paused { saysPaused = paused }
             // After the list, which must not wait for macmon to begin.
             let now = await activity
             guard !Task.isCancelled else { return }
