@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
-import MobileRigSetup
 import MobileRigShared
+import MobileRigShell
 import MobileRigStream
 
 /// A phone's screen and input over Wi-Fi, with the same face as the rig's stream. Every picture is

@@ -1,4 +1,5 @@
 import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 import Observation
 import SwiftUI

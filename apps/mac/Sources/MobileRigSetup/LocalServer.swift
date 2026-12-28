@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 import MobileRigStream
 
 /// `mobilerigd` for this Mac's own simulators and emulators. The app starts it as this user, on loopback, and it ends

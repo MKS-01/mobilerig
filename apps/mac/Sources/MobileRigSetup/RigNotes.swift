@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 
 /// What a rig should be told about that setup does not change.
 extension RigSetup {

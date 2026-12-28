@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 
 /// Turns this Mac into a rig: what needs a person first, then steps that run by themselves. Each step
 /// looks before it changes anything, so all of it can run again.

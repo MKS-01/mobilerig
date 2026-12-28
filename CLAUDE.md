@@ -59,6 +59,8 @@ apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/MobileRigAgent/   the way in for an AI agent: the MCP messages, the tools' checks and the socket
   Sources/MobileRigTools/   who holds which port on this Mac, what mobile builds leave on its disk, and droidsim (Google's `apksim`, `QuickRun.swift`, its screen in `DroidPictures.swift`)
   Sources/DroidScreen/      the library `apksim` draws through in place of SDL, loaded into the app under test: trust nothing it says
+  Sources/MobileRigShell/   running macOS's own tools (`Shell.run`, `Shell.script`). The rig's shell and root are in MobileRigSetup's `Shell+Rig.swift`,
+                            which phones and droidsim don't import
   Sources/MobileRigSetup/   LocalServer (this Mac's own `mobilerigd`), and the first run: both sides of pairing, SSH trust, Google's terms, the rig's setup
                             steps, reset, pause, the kill switch, the rig's own numbers and sending a project's source
   Rig/system.sh             what the app runs as root on a rig, once; build-app.sh adds it, mobilerigd and

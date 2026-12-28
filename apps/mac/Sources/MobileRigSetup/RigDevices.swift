@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 import MobileRigStream
 
 /// The rig's own panel makes and deletes devices through `mobilerigd devices`, run as _mobilerig: this Mac holds no key

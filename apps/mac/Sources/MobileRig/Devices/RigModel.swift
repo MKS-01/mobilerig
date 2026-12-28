@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 import Network
 import Observation

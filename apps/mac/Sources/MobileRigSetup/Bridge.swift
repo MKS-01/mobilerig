@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 
 /// The Thunderbolt cable between the two Macs, which macOS shows as a network of its own.
 public enum Bridge {

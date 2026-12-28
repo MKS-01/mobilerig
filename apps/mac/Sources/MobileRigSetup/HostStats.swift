@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 import MobileRigStream
 
 /// What the rig says about itself in its own window. It holds no key to ask its server, so it looks for itself.

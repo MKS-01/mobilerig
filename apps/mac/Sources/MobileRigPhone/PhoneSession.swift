@@ -1,6 +1,6 @@
 import Foundation
-import MobileRigSetup
 import MobileRigShared
+import MobileRigShell
 import Network
 import Synchronization
 

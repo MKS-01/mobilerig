@@ -1,5 +1,6 @@
 import Foundation
 import MobileRigShared
+import MobileRigShell
 import MobileRigStream
 import Security
 

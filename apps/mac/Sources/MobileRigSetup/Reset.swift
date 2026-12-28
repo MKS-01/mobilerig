@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 import MobileRigStream
 
 /// Back to the start: the two Macs forget each other. The tools, the devices and the build user stay.

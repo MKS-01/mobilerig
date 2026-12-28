@@ -1,5 +1,6 @@
 import Foundation
 import MobileRigShared
+import MobileRigShell
 
 /// Google's terms for the Android tools. The person reads and accepts them in the app; the tools then
 /// look for the SHA-1 of the text that was accepted, in a file named after it.

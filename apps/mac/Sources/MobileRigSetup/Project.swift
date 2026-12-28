@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 
 /// A folder on this Mac that the rig builds. Sending it copies the source over pairing's SSH link.
 public struct Project: Sendable {

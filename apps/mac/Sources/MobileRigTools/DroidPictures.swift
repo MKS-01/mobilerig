@@ -1,6 +1,6 @@
 import AVFoundation
 import Darwin
-import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 import Synchronization
 import VideoToolbox

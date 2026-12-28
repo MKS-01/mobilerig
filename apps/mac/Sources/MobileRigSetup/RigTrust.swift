@@ -1,5 +1,6 @@
 import Foundation
 import MobileRigShared
+import MobileRigShell
 import MobileRigStream
 
 /// What this Mac keeps about a rig: who it is over SSH, and then the certificates that every later
