@@ -8,7 +8,7 @@ import SwiftUI
 final class Panel: NSObject {
     /// Where the Mac you work on is in the panel. The first run and the spare Mac have pages of their own.
     enum Page: Equatable {
-        case home, add, phone, settings, setup
+        case home, add, addPhone, phone, settings, setup, activity
         case project(String)
         /// A folder chosen as a project: its commands are written or read here before it is sent.
         case adding(URL)
@@ -30,6 +30,8 @@ final class Panel: NSObject {
     var page = Page.home
     /// What was picked on the first page, until setup saves it. Here, as closing the panel must not forget it.
     var picked: Role?
+    /// The person said there is a spare Mac, so the next question is which of the two this is.
+    var hasSpare = false
     /// Back was pressed: the first page shows, whatever was started here before.
     var asksAgain = false
     private(set) var question: Question?
@@ -134,11 +136,14 @@ final class Panel: NSObject {
         if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
         switch page {
-        case .add, .phone, .settings: page = .home
+        case .add, .addPhone, .phone, .settings, .activity: page = .home
         // Kept for when the person is back from their agent.
         case .home, .project, .setup, .adding: break
         }
     }
+
+    /// To pairing a spare Mac with the Mac you work on, which this one is known to be.
+    func setUpSpare() { (picked, page) = (.mac, .setup) }
 
     /// The person went elsewhere: it closes, unless something keeps it.
     private func leave() {

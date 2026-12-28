@@ -1,5 +1,5 @@
 import Foundation
-import MobileRigSetup
+import MobileRigShell
 import Testing
 
 @testable import MobileRigTools

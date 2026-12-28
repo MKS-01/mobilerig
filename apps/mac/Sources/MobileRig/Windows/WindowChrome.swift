@@ -37,8 +37,6 @@ final class ChromeView: NSView {
     }
 
     private var observers: [NSKeyValueObservation] = []
-    private var resizes: Task<Void, Never>?
-    private var moves: Task<Void, Never>?
     private var hiding: Task<Void, Never>?
     private var isPointerNear = false
     private var isTurning = false
@@ -47,8 +45,10 @@ final class ChromeView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         observers = []
-        resizes?.cancel()
-        moves?.cancel()
+        // By selector: a task that waits for these would hold the closed window, and its picture, for ever.
+        for name in [NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+        }
         guard let window else { return }
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -65,27 +65,29 @@ final class ChromeView: NSView {
                 Task { @MainActor in self?.updateBar(animated: true) }
             },
         ]
-        // Zoom and tiling set any shape they like: give the window the device's again.
-        resizes = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: NSWindow.didResizeNotification, object: window)
-                .map({ _ in () })
-            {
-                guard let self, !window.inLiveResize, !self.isTurning, self.pull == nil, window.frame.size != self.fitted.size else { continue }
-                self.fitWindow()
-            }
-        }
-        // On a smaller display, or after a change of resolution, it may be taller than the screen.
-        moves = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: NSWindow.didChangeScreenNotification, object: window).map({ _ in () }) {
-                // Not under the pointer: a drag goes on until the button is up.
-                while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
-                guard let self, !Task.isCancelled else { return }
-                guard !self.isTurning, let area = window.screen?.visibleFrame.size else { continue }
-                if window.frame.height > area.height || window.frame.width > area.width { self.fitWindow() }
-            }
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSWindow.didResizeNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(changedScreen), name: NSWindow.didChangeScreenNotification, object: window)
         updateBar(animated: false)
         fitWindow()
+    }
+
+    /// Zoom and tiling set any shape they like: give the window the device's again.
+    @objc private func resized() {
+        // Not while it is being set: our own resize ends up here too.
+        Task { [weak self] in
+            guard let self, let window, !window.inLiveResize, !isTurning, pull == nil, window.frame.size != fitted.size else { return }
+            fitWindow()
+        }
+    }
+
+    /// On a smaller display, or after a change of resolution, it may be taller than the screen.
+    @objc private func changedScreen() {
+        Task { [weak self] in
+            // Not under the pointer: a drag goes on until the button is up.
+            while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(100)) }
+            guard let self, let window, !isTurning, let area = window.screen?.visibleFrame.size else { return }
+            if window.frame.height > area.height || window.frame.width > area.width { fitWindow() }
+        }
     }
 
     /// Only a backdrop: clicks go to the screen and the body.
@@ -193,17 +195,24 @@ final class ChromeView: NSView {
         let scale = max(0.1, 1 + (x != 0 && y != 0 ? (wider + taller) / 2 : wider + taller))
         let body = bodySize(of: device, on: screen, longest: max(pull.body.width, pull.body.height) * scale)
         let size = CGSize(width: body.width + extra.width, height: body.height + extra.height)
-        var frame = CGRect(
+        let frame = CGRect(
             x: x > 0 ? pull.frame.minX : x < 0 ? pull.frame.maxX - size.width : pull.frame.midX - size.width / 2,
             y: y > 0 ? pull.frame.minY : pull.frame.maxY - size.height, width: size.width, height: size.height)
-        frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
-        frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
-        window.setFrame(frame, display: true)
-        fitted = window.frame
-        window.aspectRatio = frame.size
+        place(window, at: frame, on: screen)
     }
 
     func endPull() { pull = nil }
+
+    /// Whole on the screen, wherever it was asked for.
+    private func place(_ window: NSWindow, at asked: CGRect, on screen: CGRect) {
+        var frame = asked
+        frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
+        frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
+        window.setFrame(frame, display: true)
+        fitted = window.frame // rounded to whole points
+        // Close enough while the edge is dragged; the exact shape follows when it is let go.
+        window.aspectRatio = frame.size
+    }
 
     /// The body's size in this window, keeping the longer side the person chose.
     private func bodySize(of device: DeviceBody, on screen: CGRect) -> CGSize {
@@ -224,16 +233,11 @@ final class ChromeView: NSView {
         guard let window, let device, let screen = window.screen?.visibleFrame else { return }
         let body = held ?? bodySize(of: device, on: screen)
         let size = CGSize(width: body.width + extra.width, height: body.height + extra.height)
-        var frame = CGRect(
+        let frame = CGRect(
             x: (center?.x ?? window.frame.midX) - size.width / 2,
             y: center.map { $0.y - body.height / 2 - WindowChrome.margin } ?? window.frame.maxY - size.height,
             width: size.width, height: size.height)
-        frame.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
-        frame.origin.y = min(max(frame.minY, screen.minY), max(screen.minY, screen.maxY - frame.height))
-        window.setFrame(frame, display: true)
-        fitted = window.frame // rounded to whole points
-        // Close enough while the edge is dragged; the exact shape follows when it is let go.
-        window.aspectRatio = frame.size
+        place(window, at: frame, on: screen)
     }
 
     // MARK: Turning

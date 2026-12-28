@@ -19,13 +19,20 @@ extension Daemon {
         let by = request.headers["x-mobilerig-from"].flatMap { o.peerNames.contains($0) ? $0 : nil }
         if request.path == ["v1", "stream"] {
             guard let socket = WebSocket.accept(request, on: connection) else {
-                _ = Response(status: 426, type: "text/plain", body: Data("expected a WebSocket upgrade".utf8))
-                    .send(on: connection, keep: false)
+                expectSocket(connection)
                 return false
             }
-            let viewer = join(socket, by: by, isWireless: connection.isWireless)
+            let viewer = join(socket, by: by, isWireless: connection.isWireless, asksForLogs: request.query["logs"] == "0")
             socket.read(limit: Limits.controlMessageBytes) { data, isText in receive(data, from: viewer, isText: isText) }
             leave(viewer)
+            return false
+        }
+        if request.path.starts(with: ["v1", "tunnel"]), request.path.count <= 3 {
+            if request.path.count == 2 {
+                openTunnel(request, by: by, on: connection)
+            } else {
+                pickUpTunnel(request.path[2], request, on: connection)
+            }
             return false
         }
         if request.headers["expect"]?.lowercased() == "100-continue" {
@@ -115,7 +122,7 @@ extension Daemon {
             return .json(rigStatus())
         case ("GET", "activity", 2):
             hear(by)
-            return .json(activity())
+            return .json(activity(withHardware: request.query["hardware"] != "0"))
         case ("GET", "devices", 2):
             hear(by)
             return .json(deviceList())

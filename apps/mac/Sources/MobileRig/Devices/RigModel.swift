@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 import Network
 import Observation
@@ -22,6 +23,10 @@ final class RigModel {
     enum Place { case spare, here }
     let place: Place
     var isHere: Bool { place == .here }
+    /// Which Mac a device's window is of, in the panel's words. Nil while there is only this one.
+    var placeName: String? { isHere ? spare?.hasRig == true ? "This Mac" : nil : "Spare Mac" }
+    /// Set for this Mac's own devices only.
+    @ObservationIgnored private weak var spare: RigModel?
 
     /// Both Macs can have a device of one name, so windows and agents know this Mac's by another.
     func windowID(_ avd: String) -> String { isHere ? Self.hereMark + avd : avd }
@@ -39,14 +44,11 @@ final class RigModel {
     var buildProblem: String?
     @ObservationIgnored private var hasAskedName = false
 
-    /// A Mac as the screen names it: this one by its own name, another by its callsign.
-    func title(of mac: String) -> String {
-        mac == callsign ? myTitle : status?.peers.first { $0.name == mac }?.computer ?? mac
-    }
     /// For words shown where no model is at hand, such as a dialog's.
     static func shownName(of rig: String) -> String {
         UserDefaults.standard.string(forKey: "computer.\(rig)") ?? rig
     }
+    /// A Mac as the screen names it.
     func title(of peer: RigStatus.Peer) -> String {
         peer.name == callsign ? myTitle : peer.computer ?? peer.name
     }
@@ -54,15 +56,18 @@ final class RigModel {
     static var savedName: String {
         // One named at launch is meant, pinned or not.
         if let named = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] as? String { return named }
-        let saved = UserDefaults.standard.string(forKey: "rig")
+        let saved = UserDefaults.standard.string(forKey: "rig") ?? UserDefaults.standard.string(forKey: MacSetup.unfinished)
         return RigTrust().rig(preferred: saved) ?? saved ?? "rig-alpha"
     }
 
     /// False on a Mac used on its own: nothing is asked of a rig it never had.
     private(set) var hasRig = RigModel.isPaired
     private static var isPaired: Bool {
-        UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] != nil
-            || RigTrust().rig(preferred: UserDefaults.standard.string(forKey: "rig")) != nil
+        if UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["rig"] != nil { return true }
+        let saved = UserDefaults.standard.string(forKey: "rig"), unfinished = UserDefaults.standard.string(forKey: MacSetup.unfinished)
+        // Its certificate comes before the rig is ready, and until then there is nothing to ask it.
+        guard let found = RigTrust().rig(preferred: saved ?? unfinished) else { return false }
+        return saved != nil || found != unfinished
     }
 
     /// Why this Mac can't even try the rig (not paired, for one), or nil.
@@ -86,7 +91,8 @@ final class RigModel {
     /// The problem is the rig's version, which setting up again would not mend.
     private(set) var needsUpdate = false
     /// Someone at the rig paused it: it takes no boot, build or install.
-    var isPaused: Bool { isAnswering == true && activity?.paused == true }
+    var isPaused: Bool { isAnswering == true && saysPaused }
+    private var saysPaused = false
     /// Nothing on the rig was booted or opened from this Mac yet.
     var isFirstRun: Bool { !devices.isEmpty && running.allSatisfy(\.isPhone) && !devices.contains { recent.contains($0.avd) } }
     private(set) var devices: [RigDevice] = []
@@ -97,6 +103,7 @@ final class RigModel {
     /// The device a delete was asked for, and what would go with it.
     var deleting: (device: RigDevice, takes: RigBelongings)?
     private(set) var activity: RigActivity?
+    private(set) var load = MacLoad()
     var message: Message?
     /// Which link this Mac is on, and how quick it is.
     private(set) var reach: RigReach?
@@ -127,6 +134,8 @@ final class RigModel {
     private(set) var shown: Set<String> = []
     /// Started or shown from this Mac, newest first.
     private(set) var recent: [String]
+    /// Made while the app was open and not booted yet, newest first. Not in `recent`, which says what was used.
+    private var made: [String] = []
     private var recentKey: String { isHere ? "recentDevicesHere" : "recentDevices" }
 
     /// This Mac's own Wi-Fi phones, which no rig is needed for.
@@ -140,11 +149,14 @@ final class RigModel {
     /// Says when the cable comes or goes, sooner than the next look.
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var watchers = 0
+    @ObservationIgnored private var loadWatchers = 0
     /// How to close each open device window.
     @ObservationIgnored private var close: [String: () -> Void] = [:]
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var logs: [String: DeviceLog] = [:]
     @ObservationIgnored private var logsShown: Set<String> = []
+    /// Logs an agent asked for, kept coming until the device's window closes: it asks again and again.
+    @ObservationIgnored private var logsForAgent: Set<String> = []
 
     /// The spare Mac's devices, and this Mac's phones. The rig itself has no rig to ask.
     init() {
@@ -158,7 +170,7 @@ final class RigModel {
 
     /// This Mac's own simulators and emulators. Nothing is started or asked until something shows them.
     init(besides spare: RigModel) {
-        (place, phones, agent) = (.here, spare.phones, spare.agent)
+        (place, phones, agent, self.spare) = (.here, spare.phones, spare.agent, spare)
         recent = UserDefaults.standard.stringArray(forKey: "recentDevicesHere") ?? []
         (name, computer, hasRig, wireless) = ("this-mac", nil, true, nil)
     }
@@ -179,9 +191,9 @@ final class RigModel {
 
     var running: [RigDevice] { devices.filter { $0.state != .off } }
 
-    /// Off devices, the ones used lately first.
+    /// Off devices: those just made, then the ones used lately.
     var off: [RigDevice] {
-        let rank = Dictionary(uniqueKeysWithValues: recent.enumerated().map { ($1, $0) })
+        let rank = Dictionary((made + recent).enumerated().map { ($1, $0) }, uniquingKeysWith: min)
         return devices.filter { $0.state == .off }.enumerated()
             .sorted { (rank[$0.element.avd] ?? .max, $0.offset) < (rank[$1.element.avd] ?? .max, $1.offset) }
             .map(\.element)
@@ -252,7 +264,14 @@ final class RigModel {
         watchers += 1
         poll()
         defer { watchers -= 1 }
-        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        await untilCanceled()
+    }
+
+    /// For a view that says how busy and warm that Mac is: a tool runs there for it, only while asked.
+    func watchLoad() async {
+        loadWatchers += 1
+        defer { loadWatchers -= 1 }
+        await untilCanceled()
     }
 
     func refresh() async {
@@ -260,16 +279,31 @@ final class RigModel {
             // First, so another version is said as such and not as a reply that can't be read.
             let (link, reach) = try await reachRig()
             (problem, needsUpdate) = (nil, false)
-            async let activity = try? link.activity()
+            // Macmon takes a second to begin, so the first look goes without it and the memory is there at once.
+            // What the rig takes is work to find out: only for a view that shows it.
+            let isWatched = watchers > 0, wantsLoad = loadWatchers > 0 && self.activity != nil
+            async let activity = isWatched ? try? link.activity(withHardware: wantsLoad) : nil
             let list = try await link.devices(), devices = list.devices
-            let now = await activity
             guard !Task.isCancelled else { return }
+            // An addition that has gone and left a device of its name was made.
+            let done = additions.filter { one in one.phase != .failed && !list.additions.contains { $0.id == one.id } }.map(\.name)
+            if !done.isEmpty { made = devices.filter { done.contains($0.name) }.map(\.avd) + made }
             self.devices = devices
             additions = list.additions
-            self.activity = now
+            (isAnswering, isUnplugged) = (true, false)
+            // With the list, or a paused rig's devices look ready to boot for a moment.
+            if let paused = list.paused { saysPaused = paused }
+            // After the list, which must not wait for macmon to begin.
+            let now = await activity
+            guard !Task.isCancelled else { return }
+            saysPaused = list.paused ?? now?.paused ?? false
+            // The last one stays for a panel that opens: it is put right within a moment.
+            if isWatched {
+                self.activity = now
+                load.add(now?.memory, now?.hardware, asked: wantsLoad)
+            }
             self.reach = reach
             if !isHere { remember(wireless: reach.wireless) }
-            (isAnswering, isUnplugged) = (true, false)
             // Also how one ended that ran on while the rig was away.
             if builds.contains(where: \.isGoing) { await loadProjects() }
             if !isHere, !hasAskedName, let status = try? await link.status() {
@@ -289,14 +323,14 @@ final class RigModel {
         } catch {
             guard !Task.isCancelled else { return }
             if isHere {
-                (isAnswering, activity) = (false, nil)
+                (isAnswering, activity, load) = (false, nil, MacLoad())
                 problem = (error as? Shell.Failure)?.localizedDescription
                 return
             }
             let cable = await Bridge.state()
             guard !Task.isCancelled else { return }
             (isAnswering, isUnplugged) = (false, !cable.isConnected)
-            activity = nil
+            (activity, load) = (nil, MacLoad())
         }
     }
 
@@ -379,22 +413,22 @@ final class RigModel {
         poll()
     }
 
-    /// Asks again every second or so while the view that shows it is up.
-    func watchStatus(every pause: Duration = .seconds(1.5)) async {
+    /// Asks again while the view that shows it is up.
+    func watchStatus(every pause: Duration) async {
         await repeating(every: pause) { self.status = try await $0.status() }
     }
 
-    /// Once, for a view that only needs to know whether there are any.
+    /// Once: for a view that only needs to know whether there are any, and after a change to them.
     func loadProjects() async {
-        guard let now = try? await paired().builds() else { return }
-        (projects, builds, hasProjectList) = (now.projects, now.builds, true)
+        if let now = try? await paired().builds() { take(now) }
+    }
+
+    private func take(_ now: RigBuilds) {
+        (projects, builds, platforms, hasProjectList) = (now.projects, now.builds, now.platforms ?? [:], true)
     }
 
     func watchBuilds(every pause: Duration = .seconds(1.5)) async {
-        await repeating(every: pause) { link in
-            let now = try await link.builds()
-            (self.projects, self.builds, self.platforms, self.hasProjectList) = (now.projects, now.builds, now.platforms ?? [:], true)
-        }
+        await repeating(every: pause) { self.take(try await $0.builds()) }
     }
 
     private func repeating(every pause: Duration, _ ask: (RigLink) async throws -> Void) async {
@@ -460,13 +494,13 @@ final class RigModel {
         let submodules = try await project.send(to: name)
         sendFailed = false
         leftOut[project.name] = submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", "))."
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
     }
 
     /// Nil when they are gone, else why not.
     func clearBuilds(of project: String) async -> String? {
         guard let reply = try? await paired().clearBuilds(of: project) else { return noAnswer }
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
         return reply.ok ? nil : reply.text
     }
 
@@ -480,7 +514,7 @@ final class RigModel {
         guard reply.ok else { return reply.text }
         (folders[project], leftOut[project], buildNotes[project]) = (nil, nil, nil)
         UserDefaults.standard.set(folders, forKey: "projectFolders")
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
         return nil
     }
 
@@ -496,7 +530,7 @@ final class RigModel {
             }
         }
         guard let reply = try? await paired().build(project, for: platform) else { return noAnswer }
-        if let now = try? await paired().builds() { (projects, builds, platforms) = (now.projects, now.builds, now.platforms ?? [:]) }
+        await loadProjects()
         return reply.ok ? nil : reply.text
     }
 
@@ -663,6 +697,7 @@ final class RigModel {
 
     func windowOpened(_ avd: String, close: @escaping () -> Void) {
         shown.insert(avd)
+        DeviceArt.keep(for: self)
         self.close[avd] = close
         remember(avd)
         // Its polling may have ended with the panel.
@@ -674,7 +709,9 @@ final class RigModel {
     func windowClosed(_ avd: String) {
         shown.remove(avd)
         close[avd] = nil
+        logsForAgent.remove(avd)
         dropLog(of: avd)
+        if shown.isEmpty { DeviceArt.letGo(of: self) }
     }
 
     // MARK: Logs
@@ -687,11 +724,28 @@ final class RigModel {
         return log
     }
 
-    func logOpened(_ avd: String) { logsShown.insert(avd) }
+    func wantsLog(of avd: String) -> Bool { logsShown.contains(avd) || logsForAgent.contains(avd) }
+
+    func logOpened(_ avd: String) {
+        logsShown.insert(avd)
+        screens[avd]?.askForLogs()
+    }
 
     func logClosed(_ avd: String) {
         logsShown.remove(avd)
+        screens[avd]?.askForLogs()
         dropLog(of: avd)
+    }
+
+    func agentReadsLog(of avd: String) {
+        logsForAgent.insert(avd)
+        screens[avd]?.askForLogs()
+    }
+
+    func agentsLeft() {
+        let read = logsForAgent
+        logsForAgent = []
+        for avd in read { screens[avd]?.askForLogs() }
     }
 
     private func dropLog(of avd: String) {
@@ -699,6 +753,7 @@ final class RigModel {
     }
 
     private func remember(_ avd: String) {
+        made.removeAll { $0 == avd }
         recent = Array(([avd] + recent.filter { $0 != avd }).prefix(8))
         UserDefaults.standard.set(recent, forKey: recentKey)
     }

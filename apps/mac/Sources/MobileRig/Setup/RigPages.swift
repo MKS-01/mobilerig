@@ -24,7 +24,7 @@ struct RigPages: View {
         case .open(let until)?:
             PanelPage(title: "Now your Mac", detail: "On the spare Mac") {
                 PanelSign(
-                    title: "Waiting for your Mac", line: "Open the app on the Mac you work on and pick “The one I work on”.",
+                    title: "Waiting for your Mac", line: "Open the app on the Mac you work on and pick “I have a spare Mac too”, or “Set up a spare Mac” if you use it there already.",
                     symbol: "laptopcomputer", colour: .blue)
                 TimeLeft(until: until).frame(maxWidth: .infinity)
             } foot: {
@@ -189,151 +189,6 @@ private struct RigCode<Cancel: View>: View {
     }
 }
 
-/// The rig once it runs.
-private struct RigHome: View {
-    let model: RigFirstRun
-    @State private var devices = RigDeviceList()
-    @State private var showsDevices = false
-    /// Pair was pressed while a build runs, which pairing would stop.
-    @State private var asksBeforePairing = false
-
-    var body: some View {
-        if showsDevices { RigDevicesPage(model: model, list: devices) { showsDevices = false } } else { home }
-    }
-
-    private var home: some View {
-        PanelPage(title: model.title, detail: "This Mac is the rig") {
-            RigVerdict(isUp: model.isServerUp, isPaused: model.isPaused)
-        } fixed: {
-            if let problem = model.killProblem {
-                PanelCard(text: problem) { Button("OK") { model.killProblem = nil } }
-            }
-            if asksBeforePairing {
-                PanelCard(text: "A build is running. Pairing restarts the rig server, which stops it.") {
-                    Button("Pair anyway") { pair() }
-                    Button("Cancel") { asksBeforePairing = false }
-                }
-            }
-        } content: {
-            if !model.isCabled {
-                PanelRow(
-                    symbol: "cable.connector", colour: model.isWireless ? .secondary : .orange, title: "The Thunderbolt cable is not connected",
-                    detail: model.isWireless ? "Your Macs use Wi-Fi until it is back" : nil) {}
-                Divider()
-            }
-            macs
-            if model.done.contains(.password) {
-                PanelLink(
-                    symbol: "smartphone", title: "Devices",
-                    detail: devices.items.map { "\($0.count) · \(devices.bytes.formatted(.byteCount(style: .file))) on disk" }
-                ) { showsDevices = true }
-                Divider()
-            }
-            controls
-            if model.isFileVaultOn { FileVaultNote().font(.subheadline) }
-            if let stats = model.stats { numbers(stats) }
-            HStack {
-                Text(AppVersion.short).foregroundStyle(.secondary).help(AppVersion.shown)
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }.buttonBorderShape(.capsule)
-            }
-        } foot: {
-            Button(model.isKilling ? "Killing…" : "Kill all devices", role: .destructive) { Task { await model.killDevices() } }
-                .disabled(model.isKilling)
-                .help("Force quits every emulator, simulator and build on this Mac, at once. The rig server starts again by itself.")
-            Spacer()
-            ResetButton(isRig: true)
-        }
-        .task(id: model.done.contains(.password)) { if model.done.contains(.password) { await devices.look() } }
-    }
-
-    @ViewBuilder private var macs: some View {
-        ForEach(model.macs, id: \.self) { mac in
-            PanelRow(symbol: "laptopcomputer", title: model.title(of: mac)) {
-                if model.isServerUp, let linked = model.server?.linked {
-                    if linked.contains(mac) {
-                        Verdict(word: "linked", symbol: "checkmark", colour: .green).font(.subheadline)
-                    } else {
-                        Text("not connected").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Divider()
-        }
-        if model.macs.count < RigTrust.maxMacs {
-            PanelRow(
-                symbol: "laptopcomputer", title: model.macs.isEmpty ? "No Mac yet" : "Room for one more Mac", detail: "Two Macs can share this rig"
-            ) {
-                if !asksBeforePairing {
-                    Button("Pair…") { if model.isServerUp, model.server?.building == true { asksBeforePairing = true } else { pair() } }
-                }
-            }
-            Divider()
-        }
-    }
-
-    private func pair() {
-        asksBeforePairing = false
-        Task { await model.openPairing() }
-    }
-
-    @ViewBuilder private var controls: some View {
-        PanelRow(symbol: "moon.zzz", title: "Stop idle devices after") {
-            Picker("Stop idle devices after", selection: Binding(get: { model.idleMinutes }, set: { model.setIdle($0) })) {
-                ForEach([15, 30, 60, 240], id: \.self) { minutes in
-                    Text(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))).tag(minutes)
-                }
-                Text("Never").tag(0)
-            }
-            .labelsHidden()
-            .fixedSize()
-        }
-        Divider()
-        if model.isServerUp {
-            PanelRow(
-                symbol: "wifi", title: "Wireless",
-                detail: model.isWireless ? "Paired Macs reach this one over Wi-Fi when the cable is out" : "Off: only the cable reaches this Mac"
-            ) {
-                Toggle("Wireless", isOn: Binding(get: { model.isWireless }, set: { on in Task { await model.setWireless(on) } }))
-                    .toggleStyle(.switch).labelsHidden()
-            }
-            Divider()
-            PanelRow(
-                symbol: "pause.circle", title: model.isPaused ? "Paused" : "Pause the rig",
-                detail: model.isPaused ? "Your Macs can’t boot, build or install until you resume" : "Ends devices and builds"
-            ) {
-                Button(model.isPausing ? (model.isPaused ? "Resuming…" : "Pausing…") : (model.isPaused ? "Resume" : "Pause")) {
-                    let paused = !model.isPaused
-                    Task { await model.setPaused(paused) }
-                }
-                .disabled(model.isPausing)
-            }
-            Divider()
-        }
-        PanelRow(symbol: "checkmark", title: "Setup", detail: model.isServerUp ? "After an app update" : "Puts the rig server back") {
-            Button("Check again") { model.start(mayAsk: true) }
-        }
-    }
-
-    /// Memory, how busy it is and what is running, read on this Mac.
-    private func numbers(_ stats: HostStats) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Divider()
-            if let memory = stats.memory { MemoryBar(memory: memory, devices: stats.devices.compactMap(\.bytes).reduce(0, +)) }
-            FactRow(name: "Processor", value: stats.load.formatted(.percent.precision(.fractionLength(0))))
-            if stats.devices.isEmpty {
-                FactRow(name: "Running", value: "no devices")
-            } else {
-                ForEach(stats.devices) { device in
-                    FactRow(name: device.name, value: device.bytes.map { $0.formatted(.byteCount(style: .memory)) } ?? "booted")
-                }
-            }
-        }
-        .monospacedDigit()
-        .padding(.top, 4)
-    }
-}
-
 /// What iOS simulators still need, if anything. Android works without it.
 private struct XcodeNote: View {
     let xcode: RigSetup.Xcode?
@@ -358,29 +213,12 @@ private struct XcodeNote: View {
     }
 }
 
-private struct FileVaultNote: View {
+struct FileVaultNote: View {
     var body: some View {
-        Label("FileVault is on: after a restart, unlock this Mac before your other Mac can use it.", systemImage: "lock.shield")
-            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Whether the rig answers its Macs.
-struct RigVerdict: View {
-    let isUp: Bool
-    var isPaused = false
-
-    var body: some View {
-        Group {
-            if isUp, isPaused {
-                Verdict(word: "paused", symbol: "pause.circle", colour: .yellow)
-            } else if isUp {
-                Verdict(word: "running", symbol: "checkmark", colour: .green)
-            } else {
-                Verdict(word: "not running", symbol: "exclamationmark.triangle", colour: .orange)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            RowIcon(symbol: "lock.shield")
+            Hint("FileVault is on: after a restart, unlock this Mac before your other Mac can use it.")
         }
-        .font(.subheadline)
     }
 }
 

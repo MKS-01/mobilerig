@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import MobileRigShared
 import MobileRigStream
 import Network
 import Testing
@@ -37,7 +38,7 @@ struct PhoneEngineTests {
                   *"shell settings"*) echo "$4" >> '\(folder.path)/settings' ;;
                   *"forward --remove"*) echo "$5" >> '\(folder.path)/removed' ;;
                   *"forward tcp:0"*) echo \(server.port) ;;
-                  *"logcat"*) printf '  1700000000.250  12  13 W Tag     : hello\\r\\n'; exec sleep 30 ;;
+                  *"logcat"*) echo "$7" > '\(folder.path)/logged'; printf '  1700000000.250  12  13 W Tag     : hello\\r\\n'; exec sleep 30 ;;
                   *"install"*) echo 'Failure [INSTALL_FAILED_OLDER_SDK: adb-SERIAL-x]'; exit 1 ;;
                 esac
                 """.write(toFile: adb, atomically: true, encoding: .utf8)
@@ -65,9 +66,13 @@ struct PhoneEngineTests {
                 break
             }
             #expect(await engine.screenshot()?.height == 128)
+            // Not read until someone asks.
+            #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "logged").path))
+            engine.want(logs: true)
             for await event in engine.logs {
                 if case .lines(let lines) = event {
                     #expect(lines.map(\.msg) == ["hello"] && lines.first?.level == .warning)
+                    #expect(try String(contentsOf: folder.appending(path: "logged"), encoding: .utf8) == "500\n")
                     break
                 }
             }
@@ -77,7 +82,7 @@ struct PhoneEngineTests {
             // The picture is answered first, then what the hand did.
             let expected = PhoneMessage.gotPicture + PhoneMessage.touch(.down, x: 0, y: 0)
                 + PhoneMessage.touch(.up, x: 1, y: 1)
-                + PhoneMessage.key(down: true, code: 4) + PhoneMessage.key(down: false, code: 4)
+                + PhoneMessage.key(down: true, 4) + PhoneMessage.key(down: false, 4)
             var sent = Data()
             for await piece in server.heard {
                 sent += piece

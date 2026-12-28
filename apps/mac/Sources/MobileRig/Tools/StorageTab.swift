@@ -20,7 +20,7 @@ struct StorageTab: View {
             Divider()
             TabHeading("Shared by all projects")
             if let shared = storage.shared {
-                if shared.isEmpty { Text("Nothing to clear.").font(.subheadline).foregroundStyle(.secondary) }
+                if shared.isEmpty { Hint("Nothing to clear.") }
                 rows(shared) { symbol($0.id) }
             } else {
                 ProgressView().controlSize(.small)
@@ -32,11 +32,10 @@ struct StorageTab: View {
                 if !storage.root.isEmpty { Button("Change…", action: choose).buttonBorderShape(.capsule).controlSize(.small) }
             }
             if storage.root.isEmpty {
-                Text("Choose the folder your projects are in to see what each has built.")
-                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Hint("Choose the folder your projects are in to see what each has built.")
                 Button("Choose folder…", action: choose).buttonBorderShape(.capsule)
             } else if let projects = storage.projects {
-                if projects.isEmpty { Text("No mobile project there has build files.").font(.subheadline).foregroundStyle(.secondary) }
+                if projects.isEmpty { Hint("No mobile project there has build files.") }
                 rows(projects) { _ in "shippingbox" }
             } else {
                 ProgressView().controlSize(.small)

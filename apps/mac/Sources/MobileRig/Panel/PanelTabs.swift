@@ -20,10 +20,7 @@ struct BuildsTab: View {
             if rig.isPaused { PausedNote(rig: rig) }
             if let problem = rig.buildProblem { PanelCard(text: problem) { Button("OK") { rig.buildProblem = nil } } }
             if let sending = rig.sending {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Sending \(sending)").foregroundStyle(.secondary)
-                }
+                UnderWay("Sending \(sending)")
             }
             if rig.hasProjectList, rig.projects.isEmpty {
                 PanelSign(title: "Build on the spare Mac", line: "Your Mac stays free while an app builds.", symbol: "shippingbox", colour: .secondary)
@@ -37,7 +34,7 @@ struct BuildsTab: View {
                     VStack(spacing: 6) {
                         BuildRow(title: project, build: last) {
                             if let last { BuildResult(build: last).font(.subheadline) }
-                            Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+                            Chevron()
                         }
                         if last?.status == .running { WaitingBar() }
                     }
@@ -69,12 +66,8 @@ struct BuildRow<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "shippingbox").font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).fontWeight(.semibold)
-                detail.font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-            }
-            .lineLimit(1)
+            RowIcon(symbol: "shippingbox", font: .title3)
+            RowWords(title: title, detail: detail).lineLimit(1)
             Spacer(minLength: 8)
             trailing
         }
@@ -117,23 +110,22 @@ struct BuildResult: View {
 /// The rig's memory, how busy and warm it is, and which Macs are paired with it.
 struct RigTab: View {
     let rig: RigModel
+    @Environment(Panel.self) private var panel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let memory = rig.activity?.memory { MemoryBar(memory: memory, devices: rig.activity?.capacity?.devicesBytes ?? 0) }
-            VStack(spacing: 14) {
-                if let status = rig.status {
-                    row("Processor", status.cpu.formatted(.percent.precision(.fractionLength(0))))
-                }
-                if let heat = rig.activity?.hardware?.tempC.cpu {
-                    row("Temperature", "\(Int(heat.rounded())) °C")
-                }
-                if let status = rig.status {
-                    row("Rig service up for", Duration.seconds(status.uptimeS)
-                        .formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1)))
-                }
+            HStack(spacing: 12) {
+                RowIcon(symbol: "macmini", colour: .primary, font: .title3)
+                RowWords(title: rig.title, detail: rig.linkText.map { Text($0) })
             }
-            .monospacedDigit()
+            if rig.isPaused { PausedNote(rig: rig) }
+            if let memory = rig.activity?.memory { MemoryBar(memory: memory, devices: rig.activity?.capacity?.devicesBytes ?? 0) }
+            LoadLine(load: rig.load, place: " on the spare Mac") { panel.page = .activity }
+            if let status = rig.status {
+                FactRow(name: "Rig service up for", value: Duration.seconds(status.uptimeS)
+                    .formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1)))
+                    .monospacedDigit()
+            }
             if let peers = rig.status?.peers, !peers.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
@@ -141,12 +133,11 @@ struct RigTab: View {
                     ForEach(peers, id: \.name) { MacRow(name: rig.title(of: $0), isThis: $0.name == rig.callsign) }
                 }
             }
-            Text("Pause, Kill and idle time are set on the rig.").font(.subheadline).foregroundStyle(.secondary)
+            Hint("Pause, Kill and idle time are set on the rig.")
         }
-        .task { await rig.watchStatus() }
+        .task { await rig.watchStatus(every: .seconds(5)) }
+        .task { await rig.watchLoad() }
     }
-
-    private func row(_ name: String, _ value: String) -> some View { FactRow(name: name, value: value) }
 }
 
 /// A name, and what it is now.
@@ -171,13 +162,32 @@ struct MacRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "laptopcomputer").symbolRenderingMode(.monochrome).font(.title3).frame(width: 24).accessibilityHidden(true)
+            RowIcon(symbol: "laptopcomputer", colour: .primary, font: .title3)
             Text(name).fontWeight(.semibold)
             Spacer()
-            if isThis { Text("This Mac").font(.subheadline).foregroundStyle(.secondary) }
+            if isThis { Hint("This Mac") }
         }
         .frame(minHeight: 36)
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension RigActivity.Memory.Pressure {
+    /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.
+    var colour: Color {
+        switch self {
+        case .normal: .green
+        case .warn: .yellow
+        case .critical: .red
+        }
+    }
+
+    var word: String {
+        switch self {
+        case .normal: "normal"
+        case .warn: "high"
+        case .critical: "critical"
+        }
     }
 }
 
@@ -195,7 +205,7 @@ struct MemoryBar: View {
             HStack {
                 Text("Memory").fontWeight(.semibold)
                 Spacer()
-                Text("\(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) GB").foregroundStyle(.secondary)
+                Text("\(memory.usedBytes.memoryGB) of \(memory.totalBytes.memoryGB) GB").foregroundStyle(.secondary)
             }
             PartsBar(parts: [
                 .init(id: "Devices", amount: Double(ours), fill: devicesFill),
@@ -215,30 +225,16 @@ struct MemoryBar: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Memory: \(gigabytes(memory.usedBytes)) of \(gigabytes(memory.totalBytes)) gigabytes used, \(gigabytes(ours)) by devices, \(word) pressure")
+        .accessibilityLabel("Memory: \(memory.usedBytes.memoryGB) of \(memory.totalBytes.memoryGB) gigabytes used, \(ours.memoryGB) by devices, \(word) pressure")
         .animation(.easeOut(duration: 0.2), value: memory.pressure)
     }
 
-    /// Follows macOS memory pressure, as in Activity Monitor; the word and symbol say it without colour.
-    private var colour: Color {
-        switch memory.pressure {
-        case .normal: .green
-        case .warn: .yellow
-        case .critical: .red
-        }
-    }
+    private var colour: Color { memory.pressure.colour }
+    private var word: String { memory.pressure.word }
 
     /// Large areas of a system colour glare on a dark panel and fade on a light one.
     private var devicesFill: AnyShapeStyle { scheme == .dark ? AnyShapeStyle(colour.secondary) : AnyShapeStyle(colour) }
     private var systemFill: AnyShapeStyle { scheme == .dark ? AnyShapeStyle(colour.tertiary) : AnyShapeStyle(colour.secondary) }
-
-    private var word: String {
-        switch memory.pressure {
-        case .normal: "normal"
-        case .warn: "high"
-        case .critical: "critical"
-        }
-    }
 
     private var symbol: String {
         switch memory.pressure {
@@ -247,8 +243,6 @@ struct MemoryBar: View {
         case .critical: "exclamationmark.octagon"
         }
     }
-
-    private func gigabytes(_ bytes: Int) -> Int { Int((Double(bytes) / 1_073_741_824).rounded()) }
 
     private func key(_ name: String, _ style: some ShapeStyle) -> some View {
         HStack(spacing: 6) {

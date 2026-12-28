@@ -16,9 +16,11 @@ final class Actions: @unchecked Sendable {
 extension Daemon {
     // MARK: The stream
 
-    func join(_ sink: any FrameSink, by: String?, isWireless: Bool = false) -> Viewer {
-        let viewer = Viewer(sink, by: by, pace: isWireless ? Pace() : nil)
+    /// `asksForLogs`: it knows the `logs` message. An older app doesn't, and gets every device's log.
+    func join(_ sink: any FrameSink, by: String?, isWireless: Bool = false, asksForLogs: Bool = false) -> Viewer {
+        let viewer = Viewer(sink, by: by, pace: isWireless ? Pace() : nil, wantsLogs: !asksForLogs)
         if isWireless { sink.send(text: Outgoing.pace) }
+        if asksForLogs { sink.send(text: Outgoing.logsOff) }
         var reopen: String?
         lock.withLock {
             viewers[ObjectIdentifier(viewer)] = viewer
@@ -59,6 +61,9 @@ extension Daemon {
         case .select(let avd): select(viewer, avd)
         case .refresh: feed?.refresh(viewer)
         case .seen: if let feed { feed.answered(viewer) } else { viewer.pace?.answered() }
+        case .logs(let on):
+            // With the lock, or a device opening meanwhile could miss it.
+            lock.withLock { if let feed = viewer.feed { feed.want(logs: on, viewer) } else { viewer.wantsLogs = on } }
         case .touch(let id, let x, let y, let down):
             used(feed?.avd)
             feed?.session.touch(id, x, y, down)

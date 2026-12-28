@@ -37,8 +37,13 @@ final class RigFirstRun {
     var isOpening = false
     /// Set up from start to finish once: what is wrong later is the cable or the server, not the setup.
     var isFinished = false
+    /// The build user is there to ask. The system step alone can't say so: it also wants the cable's address.
+    var isReady: Bool { isFinished || done.contains(.password) }
     var isFileVaultOn = false
     var stats: HostStats?
+    private(set) var load = MacLoad()
+    /// Pages that say how busy this Mac is. For the others macmon is left alone.
+    @ObservationIgnored private var loadWatchers = 0
     var idleMinutes = 30
     /// What the server says of itself; nil before it has.
     var server: RigSetup.ServerState?
@@ -72,19 +77,38 @@ final class RigFirstRun {
     /// Keeps looking: Remote Login is switched on in System Settings, not here.
     func watch() async {
         guard looks else { return }
-        var round = 0
+        let clock = ContinuousClock()
+        var asked: ContinuousClock.Instant?
         while !Task.isCancelled {
-            // Asking Xcode is slow, and it changes rarely.
-            if round % 15 == 0 { (isFileVaultOn, xcode) = (await RigSetup.isFileVaultOn(), await RigSetup.xcodeNow()) }
-            round += 1
+            // Asking Xcode is slow, and it changes rarely: again soon only while setup waits for the person.
+            if asked.map({ clock.now - $0 > (page == .home ? .seconds(600) : .seconds(30)) }) ?? true {
+                (isFileVaultOn, xcode) = (await RigSetup.isFileVaultOn(), await RigSetup.xcodeNow())
+                asked = clock.now
+            }
             await look()
             if page == nil {
                 // Paired and confirmed, but the steps did not finish: they go on from there.
                 page = rest
                 if page == .needs, done.count == 3, RigSetup.isConfirmed() { start() }
             }
-            try? await Task.sleep(for: .seconds(2))
+            // Each look starts a dozen tools, and once set up what is done here shows at once anyway.
+            let awaitsLoad = loadWatchers > 0 && load.hardware == nil && !load.lacksMacmon
+            try? await Task.sleep(for: page != .home ? .seconds(2) : awaitsLoad ? .seconds(1) : .seconds(5))
         }
+    }
+
+    func watchLoad() async {
+        loadWatchers += 1
+        defer { loadWatchers -= 1 }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
+    /// The first time without macmon, whose sample takes half a second.
+    private func lookAtLoad(isReady: Bool) async {
+        let asks = isReady && loadWatchers > 0 && stats != nil
+        let now = await HostStats.now(isReady: isReady, withHardware: asks)
+        stats = now
+        load.add(now.memory, now.hardware, asked: asks)
     }
 
     private func look() async {
@@ -96,19 +120,25 @@ final class RigFirstRun {
         if await login { now.insert(.login) }
         if !system, problem == nil, case .failed(let why) = await RigSetup.toolsNow() { problem = "\(why). Press Allow to try again." }
         // Not before the password: every refused sudo goes into the system's log.
-        (done, macs, isServerUp) = (now, system || isFinished ? await RigSetup.pairedMacs() : [], await up)
-        if system || isFinished { computers = await RigSetup.macNames() }
+        let changed = changes
+        let isReady = system || isFinished
+        let notes = isReady ? await RigSetup.notes() : .init()
+        (done, macs, isServerUp) = (now, notes.macs, await up)
+        if isReady { computers = notes.names }
         isCabled = await Bridge.state().isConnected
-        stats = await HostStats.now(isReady: system)
-        if system {
-            idleMinutes = await RigSetup.idleMinutes()
-            server = await RigSetup.serverState()
-            isPaused = await RigSetup.isPaused()
-            isWireless = await RigSetup.isWireless()
+        await lookAtLoad(isReady: isReady)
+        // Read before a change that was made meanwhile, they would put the old value back until the next look.
+        if isReady, changes == changed, changes.begun == changes.ended {
+            (idleMinutes, server, isPaused, isWireless) = (notes.idleMinutes, notes.server, notes.isPaused, notes.isWireless)
         }
     }
 
+    /// How many changes were made on this page.
+    @ObservationIgnored private var changes = (begun: 0, ended: 0)
+
     func setWireless(_ on: Bool) async {
+        changes.begun += 1
+        defer { changes.ended += 1 }
         isWireless = on
         killProblem = nil
         do { try await RigSetup.setWireless(on) } catch { killProblem = error.localizedDescription }
@@ -118,7 +148,11 @@ final class RigFirstRun {
     func setPaused(_ paused: Bool) async {
         guard !isPausing else { return }
         isPausing = true
-        defer { isPausing = false }
+        changes.begun += 1
+        defer {
+            isPausing = false
+            changes.ended += 1
+        }
         killProblem = nil
         do { try await RigSetup.setPaused(paused) } catch { killProblem = error.localizedDescription }
         isPaused = await RigSetup.isPaused()
@@ -129,14 +163,26 @@ final class RigFirstRun {
         isKilling = true
         defer { isKilling = false }
         killProblem = nil
+        let wasUp = isServerUp
         do { try await Reset.killDevices() } catch { killProblem = error.localizedDescription }
-        stats = await HostStats.now(isReady: true)
+        await lookAtLoad(isReady: true)
+        // The server went too, and launchd takes some 10 s to start it: no trouble until it stays away.
+        let clock = ContinuousClock(), end = clock.now + .seconds(15)
+        repeat {
+            isServerUp = await RigSetup.isServerUp()
+            if isServerUp || !wasUp { break }
+            try? await Task.sleep(for: .seconds(1))
+        } while clock.now < end
     }
 
     func setIdle(_ minutes: Int) {
         idleMinutes = minutes
+        changes.begun += 1
         // Not saved, the next look shows the old time again.
-        Task { try? await RigSetup.setIdleMinutes(minutes) }
+        Task {
+            try? await RigSetup.setIdleMinutes(minutes)
+            changes.ended += 1
+        }
     }
 
     /// Where a cancelled pairing goes back to.

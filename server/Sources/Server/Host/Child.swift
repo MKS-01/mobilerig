@@ -109,6 +109,13 @@ final class Child: @unchecked Sendable {
         if exitCode == nil { kill(pid, signal) }
     }
 
+    /// Asks it to end, and kills it if it has not after 2 s. `simctl spawn` ends what it runs in a simulator only when asked:
+    /// killed at once, it leaves that running.
+    func stop() {
+        signal(SIGTERM)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { self.signal(SIGKILL) }
+    }
+
     /// The whole group. False once nothing is left in it.
     @discardableResult
     func signalGroup(_ signal: Int32) -> Bool { kill(-pid, signal) == 0 }

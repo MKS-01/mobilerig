@@ -62,17 +62,18 @@ extension Daemon {
         let result = inUse(avd) { manager.install(avd, path: found.path) }
         o.audit?.record("build.install", "\(found.build.project) #\(found.build.id) on \(avd)", ok: result.ok, by: by)
         guard result.ok else { return reply(result) }
-        let opened = found.build.artifact?.appId.map { launch(avd, $0) } ?? false
+        let words = builds.launchWords(of: found.build.project, for: platform)
+        let opened = found.build.artifact?.appId.map { launch(avd, $0, words) } ?? false
         return reply(
             .done(opened ? "Installed and opened on \(device.name)." : "Installed on \(device.name). Open the app on the device."))
     }
 
     /// Opens an installed app, through the watched session when there is one.
-    private func launch(_ avd: String, _ appId: String) -> Bool {
-        if let watched = lock.withLock({ feeds[avd] }) { return watched.session.actions.app(.launch, appId).ok }
+    private func launch(_ avd: String, _ appId: String, _ words: [String]) -> Bool {
+        if let watched = lock.withLock({ feeds[avd] }) { return watched.session.actions.launch(appId, with: words).ok }
         guard let session = try? o.devices?.manager.open(avd) else { return false }
         defer { session.close() }
-        return session.actions.app(.launch, appId).ok
+        return session.actions.launch(appId, with: words).ok
     }
 
     /// A passed build's APK, for a Mac to put on a phone of its own.

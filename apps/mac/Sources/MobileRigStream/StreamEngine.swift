@@ -42,6 +42,8 @@ public struct StreamSnapshot: Sendable, Equatable {
     public var notice: Notice?
 
     public init() {}
+
+    package mutating func say(_ text: String, isError: Bool) { notice = .init(id: (notice?.id ?? 0) + 1, isError: isError, text: text) }
 }
 
 /// What a device's window streams from: the rig's devices, or a phone on this Mac's Wi-Fi.
@@ -51,7 +53,14 @@ public protocol DeviceStream: Actor {
     /// Streams until the surrounding task is cancelled.
     func run() async
     nonisolated func send(_ message: ControlMessage)
+    /// Whether anyone reads its log. Off at first: reading a log is work for the device and its Mac.
+    nonisolated func want(logs: Bool)
     func screenshot() -> CGImage?
+}
+
+extension DeviceStream {
+    /// For a device without a log of its own to ask for.
+    public nonisolated func want(logs: Bool) {}
 }
 
 /// The stream path, off the main thread: socket, VideoToolbox, display layer. It starts at a key frame,
@@ -90,6 +99,9 @@ public actor StreamEngine: DeviceStream {
     private let current: @Sendable () async -> RigLink?
     /// On Wi-Fi each picture is answered, and a word every 50 ms keeps both radios awake.
     private var isPaced = false
+    private var wantsLogs = false
+    /// This rig sends the log only when asked. An older one always sends it, and would refuse to be asked.
+    private var canAskForLogs = false
     /// The one device this window shows.
     private let avd: String
     private let renderer: AVSampleBufferVideoRenderer
@@ -175,6 +187,20 @@ public actor StreamEngine: DeviceStream {
         queue.async { self.assumeIsolated { $0.write(message) } }
     }
 
+    public nonisolated func want(logs: Bool) {
+        queue.async { self.assumeIsolated { $0.wants(logs: logs) } }
+    }
+
+    private func wants(logs: Bool) {
+        guard logs != wantsLogs else { return }
+        wantsLogs = logs
+        // Its last lines come again, also when that has to wait for the connection. An older rig that shows our device never stopped.
+        if logs, canAskForLogs || !isOurs { logsTo.yield(.restarted) }
+        // Until the rig shows our device, it would read another's.
+        guard canAskForLogs, isOurs || !logs else { return }
+        write(.logs(on: logs))
+    }
+
     private func write(_ message: ControlMessage) {
         // Closing is reported by the receive loop, so a failed send needs nothing here.
         socket?.send(.string(message.json)) { _ in }
@@ -198,6 +224,7 @@ public actor StreamEngine: DeviceStream {
         joined = false
         isOurs = false
         isPaced = false
+        canAskForLogs = false
         askedKeyAt = nil
         dropDecoder()
         starvedSince = nil
@@ -283,10 +310,11 @@ public actor StreamEngine: DeviceStream {
             // Twenty a second on Wi-Fi is more than a title needs.
             if let sent = pings.removeValue(forKey: id), !isPaced || id % 20 == 0 { snapshot.roundTripMs = (clock.now - sent).milliseconds }
         case .pace: isPaced = true
+        case .logs: canAskForLogs = true
         case .drive(let allowed):
             snapshot.mayDrive = allowed
         case .notice(let isError, let text):
-            snapshot.notice = .init(id: (snapshot.notice?.id ?? 0) + 1, isError: isError, text: text)
+            snapshot.say(text, isError: isError)
         case .device(let shown):
             let answered = selectingSince != nil
             selectingSince = nil
@@ -317,7 +345,10 @@ public actor StreamEngine: DeviceStream {
         // Pictures still in the decoder belong to the stream before this.
         dropDecoder()
         joinedAt = clock.now
-        if ours { logsTo.yield(.restarted) }
+        if ours {
+            logsTo.yield(.restarted)
+            if wantsLogs, canAskForLogs { write(.logs(on: true)) }
+        }
         waitingSince = ours ? clock.now : nil
         var next = snapshot
         next.isOpen = ours
@@ -383,13 +414,10 @@ public actor StreamEngine: DeviceStream {
     private func decoded(_ picture: CVPixelBuffer?, generation: Int, sent: ContinuousClock.Instant) {
         guard generation == self.generation else { return }
         inFlight -= 1
-        guard let picture, let sample = Self.sample(showing: picture) else {
+        guard let picture, renderer.show(picture) else {
             needKey = true
             return
         }
-        // Show the newest picture now, in place of any still waiting.
-        if renderer.status == .failed || !renderer.isReadyForMoreMediaData { renderer.flush() }
-        renderer.enqueue(sample)
         shown = picture
 
         drawn += 1
@@ -398,30 +426,11 @@ public actor StreamEngine: DeviceStream {
         starvedSince = nil
         autoResyncs = 0
         snapshot.gaveUp = false
-        let size = CGSize(width: CVPixelBufferGetWidth(picture), height: CVPixelBufferGetHeight(picture))
-        if snapshot.pictureSize != size { snapshot.pictureSize = size }
+        if snapshot.pictureSize != picture.pixelSize { snapshot.pictureSize = picture.pixelSize }
         if snapshot.status != .streaming { snapshot.status = .streaming }
     }
 
-    /// The picture exactly as decoded, in the device's own pixels.
-    public func screenshot() -> CGImage? {
-        guard let shown else { return nil }
-        var image: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(shown, options: nil, imageOut: &image)
-        return image
-    }
-
-    package static func sample(showing picture: CVPixelBuffer) -> CMSampleBuffer? {
-        guard let format = try? CMVideoFormatDescription(imageBuffer: picture),
-            let sample = try? CMSampleBuffer(
-                imageBuffer: picture, formatDescription: format,
-                sampleTiming: CMSampleTimingInfo(
-                    duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
-            )
-        else { return nil }
-        sample.sampleAttachments[0][.displayImmediately] = true
-        return sample
-    }
+    public func screenshot() -> CGImage? { shown?.image }
 
     private func dropDecoder() {
         decoder = nil

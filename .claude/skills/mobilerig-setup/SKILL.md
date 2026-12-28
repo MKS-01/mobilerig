@@ -1,6 +1,6 @@
 ---
 name: mobilerig-setup
-description: Set up MobileRig for someone, from two unpaired Macs to a device in its own window. Use when asked to set up, install or pair the two Macs or a rig, or when the rig stops accepting this Mac. Says which steps to run yourself and which only the person can do.
+description: Set up MobileRig for someone, on one Mac, with a phone, or from two unpaired Macs to a device in its own window. Use when asked to set up or install it, to pair a phone, the two Macs or a rig, or when the rig stops accepting this Mac. Says which steps to run yourself and which only the person can do.
 ---
 
 # Set up MobileRig
@@ -8,7 +8,15 @@ description: Set up MobileRig for someone, from two unpaired Macs to a device in
 You are helping someone set this up. Run what you can yourself. For a step marked **Person**,
 say which Mac it happens on and what to press, and wait. One handover at a time.
 
-The **rig** is the spare Mac. Your session should be on the other one, the person's own **Mac**.
+**Ask which setup they want** if they have not said. The steps they follow are in `docs/GUIDE.md`; send them there, don't repeat them.
+
+| Setup | Your part | Theirs, in the guide |
+| --- | --- | --- |
+| One Mac | step 3 below | "Set up one Mac" |
+| A phone | check the needs: `adb` for Android; for an iPhone, iOS 27 and an app built with Xcode 27 | "Pair your phone" |
+| A spare Mac | everything below | "Add a spare Mac" |
+
+The rest of this page is the spare Mac. The **rig** is the spare Mac. Your session should be on the other one, the person's own **Mac**.
 Ask if you can't tell. The app does the setup itself: there is no command line tool.
 
 ## 1. See what is already done
@@ -37,17 +45,17 @@ From the clone:
 make app                    # apps/mac/dist/MobileRig.app
 ```
 
-**Person:** move it to Applications, and put a copy on the rig (AirDrop). It is not notarised, so
+**Person:** move it to Applications, and with a spare Mac put a copy there too (AirDrop). It is not notarised, so
 macOS blocks the first open: allow it under System Settings › Privacy & Security.
 
 ## 4. First run (Person, both Macs)
 
 The app is open on both, with the Thunderbolt cable between them.
 
-1. On the rig: **The spare one**. Then three things on one page: allow the setup with their
+1. On the rig: **I have a spare Mac too**, then **This is the spare one**. Then three things on one page: allow the setup with their
    password (**What it does** shows the script that runs as root), read and accept Google's Android
    terms, and turn on Remote Login. Then **Next: pair**.
-2. On this Mac: **The one I work on**. It shows 6 digits. They type them on the rig, then confirm
+2. On this Mac: the same, then **This is the one I work on** (or **Set up a spare Mac** under Devices, if the app is in use there). It shows 6 digits. They type them on the rig, then confirm
    here. Pairing is open for 2 minutes. macOS may ask for a password to give the cable its address.
 
 Never press these buttons for them, or read the code off one screen and type it on the other. A
@@ -63,10 +71,11 @@ ssh -o BatchMode=yes rig-alpha true                                             
 ssh rig-alpha 'launchctl print system/io.github.mks-01.mobilerig.mobilerigd | grep state'   # running
 ```
 
-**Person:** pick a device in the menu bar, press Boot, wait for it to open, and tap the screen. Say
+**Person:** in the panel choose **Spare Mac**, boot a device with its power symbol, wait for it to open, and tap the screen. Say
 it works only once they tell you it does.
 
-For more devices, see "Add and delete devices" in `docs/GUIDE.md`; for builds, "Build on the spare Mac".
+For more devices, see "Add and delete devices" in `docs/GUIDE.md`; for builds, "Build on the spare Mac";
+for Metro and the like, "Let devices use a dev server".
 
 ## When something fails
 
@@ -75,7 +84,8 @@ For more devices, see "Add and delete devices" in `docs/GUIDE.md`; for builds, "
 | `Permission denied (publickey…)` or `Could not resolve hostname rig-alpha` | Not paired. Step 4. |
 | A step marked failed in the rig's panel | Read its reason there. **Try again** goes on from there. |
 | `10.0.0.1` stops answering | `rig-ops`, "Reaching the rig". |
-| The rig stopped accepting this Mac | **Person**: Reset in the app on both Macs, then step 4. |
+| The rig stopped accepting this Mac | **Person**: Reset, in the app's Settings, on both Macs, then step 4. |
+| Anything the app itself says | "When something does not work" in `docs/GUIDE.md` |
 | Anything else | `rig-ops`, "What the app installs on the rig", for the logs. |
 
 ## Rules

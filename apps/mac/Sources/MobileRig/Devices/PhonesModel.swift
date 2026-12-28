@@ -71,12 +71,22 @@ final class PhonesModel {
         }
     }
 
+    private func android(_ id: String) -> (phone: WirelessPhone, adb: String)? {
+        guard let phone = phones.first(where: { $0.id == id }), let adb = Adb.find() else { return nil }
+        return (phone, adb)
+    }
+
+    private func iPhone(_ id: String) -> (phone: IPhone, tool: String)? {
+        guard let phone = iPhones.first(where: { $0.id == id }), let tool = Devicectl.find() else { return nil }
+        return (phone, tool)
+    }
+
     /// Often only for as long as a view that lists the phones is on screen.
     func watch() async {
         watchers += 1
         poll()
         defer { watchers -= 1 }
-        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        await untilCanceled()
     }
 
     /// Kept once a phone has paired: from then on the list is worth asking for.
@@ -113,7 +123,7 @@ final class PhonesModel {
     }
 
     func disconnect(_ id: String) async {
-        guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return }
+        guard let (phone, adb) = android(id) else { return }
         disconnected.append(Off(id: id, name: phone.name, api: phone.api))
         phones.removeAll { $0.id == id }
         await Adb.disconnect(phone, adb: adb)
@@ -164,37 +174,35 @@ final class PhonesModel {
     }
 
     func install(iPhoneApp app: URL, on id: String) async -> (ok: Bool, text: String) {
-        guard let tool = Devicectl.find(), let phone = iPhones.first(where: { $0.id == id }),
-            let outcome = try? await Devicectl.install(app, on: phone, tool: tool)
+        guard let (phone, tool) = iPhone(id), let outcome = try? await Devicectl.install(app, on: phone, tool: tool)
         else { return (false, "The iPhone is not connected") }
         return outcome
     }
 
     func install(_ apk: URL, on id: String) async -> (ok: Bool, text: String) {
-        guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }),
-            let outcome = try? await Adb.install(apk, on: phone, adb: adb)
+        guard let (phone, adb) = android(id), let outcome = try? await Adb.install(apk, on: phone, adb: adb)
         else { return (false, "The phone is not connected") }
         return outcome
     }
 
     func setAppearance(isDark: Bool, on id: String) async -> Bool {
-        if let phone = iPhones.first(where: { $0.id == id }), let tool = Devicectl.find() {
+        if let (phone, tool) = iPhone(id) {
             return (try? await Devicectl.setAppearance(isDark: isDark, on: phone, tool: tool)) == true
         }
-        guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return false }
+        guard let (phone, adb) = android(id) else { return false }
         return await Adb.setAppearance(isDark: isDark, on: phone, adb: adb)
     }
 
     /// Opens an installed app, on either kind of phone.
     func launch(_ appId: String, on id: String) async -> Bool {
-        if let phone = iPhones.first(where: { $0.id == id }), let tool = Devicectl.find() {
+        if let (phone, tool) = iPhone(id) {
             return (try? await Devicectl.launch(appId, on: phone, tool: tool)) == true
         }
         return await open(appId, on: id)
     }
 
     func open(_ appId: String, on id: String) async -> Bool {
-        guard let adb = Adb.find(), let phone = phones.first(where: { $0.id == id }) else { return false }
+        guard let (phone, adb) = android(id) else { return false }
         return await Adb.open(appId, on: phone, adb: adb)
     }
 }
@@ -221,7 +229,7 @@ struct PairPhonePage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("1. On the phone, open Settings › Developer options › Wireless debugging")
                     Text("2. Tap Pair device with QR code, and scan this")
-                    Text("Android 11 or later, on the same Wi-Fi as this Mac.").font(.subheadline).foregroundStyle(.secondary)
+                    Hint("Android 11 or later, on the same Wi-Fi as this Mac.")
                 }
                 .fixedSize(horizontal: false, vertical: true)
             case .connecting:
@@ -246,8 +254,7 @@ struct PairPhonePage: View {
                 Spacer()
                 Button("Show the phone") {
                     back()
-                    openWindow(id: "device", value: id)
-                    NSApp.activate()
+                    openWindow.inFront("device", id)
                 }
             case .failed: Button("Show a new code") { attempt += 1 }
             }
@@ -328,7 +335,7 @@ struct PhoneList: View {
             ForEach(devices) { DeviceRow(rig: rig, device: $0) }
             if devices.isEmpty {
                 if rig.phones.hasLooked {
-                    Text(NoPhones.line).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Hint(NoPhones.line)
                     PairButtons()
                 } else {
                     ProgressView("Looking for phones").controlSize(.small)

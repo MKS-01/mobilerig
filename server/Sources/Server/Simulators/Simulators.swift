@@ -87,6 +87,12 @@ func simulatorAppArguments(_ action: AppAction, _ udid: String, _ bundle: String
     return [word, udid, bundle]
 }
 
+/// An app that runs already would only come to the front and never see them, so it is ended first.
+func simulatorLaunchArguments(_ udid: String, _ bundle: String, _ words: [String]) -> [String]? {
+    guard isBundle(bundle), words.allSatisfy(isLaunchWord) else { return nil }
+    return ["launch", "--terminate-running-process", udid, bundle] + words
+}
+
 func simulatorURLArguments(_ udid: String, _ url: String) -> [String]? {
     // file: is left out: a simulator shares the rig's file system.
     Name.isURL(url) && !url.lowercased().hasPrefix("file:") ? ["openurl", udid, url] : nil
@@ -133,184 +139,6 @@ struct SimulatorInput {
     }
 }
 
-// MARK: Logs
-
-/// iOS logs hundreds of lines a second, and its frameworks log inside every app too, which would bury
-/// the app being tested: installed apps only, with Apple's own lines only when they are errors.
-private let logPredicate =
-    #"processImagePath CONTAINS "/Containers/Bundle/Application/" AND (NOT subsystem BEGINSWITH "com.apple." OR messageType == error OR messageType == fault)"#
-
-/// One `log stream --style ndjson` line; nil for its header and anything malformed.
-func parseSimulatorLog(_ raw: String) -> LogLine? {
-    let levels: [String: LogLine.Level] = ["Debug": .D, "Info": .I, "Default": .I, "Error": .E, "Fault": .F]
-    guard raw.hasPrefix("{"), let j = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any],
-        let level = levels[j["messageType"] as? String ?? ""], let message = j["eventMessage"] as? String,
-        // "2026-12-18 23:37:46.717810+0530"
-        let m = (j["timestamp"] as? String)?.wholeMatch(
-            of: #/(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d{3})\d*([+-])(\d\d)(\d\d)/#)
-    else { return nil }
-    var time = tm()
-    (time.tm_year, time.tm_mon, time.tm_mday) = (Int32(m.1)! - 1900, Int32(m.2)! - 1, Int32(m.3)!)
-    (time.tm_hour, time.tm_min, time.tm_sec) = (Int32(m.4)!, Int32(m.5)!, Int32(m.6)!)
-    let offset = (Int(m.9)! * 3600 + Int(m.10)! * 60) * (m.8 == "-" ? -1 : 1)
-    let process = (j["processImagePath"] as? String ?? "").split(separator: "/").last.map(String.init)
-    let category = j["category"] as? String ?? ""
-    return LogLine(
-        t: (timegm(&time) - offset) * 1000 + Int(m.7)!, level: level,
-        tag: !category.isEmpty ? category : process ?? "app",
-        pid: max(0, (j["processID"] as? NSNumber)?.intValue ?? 0), msg: message)
-}
-
-// MARK: Installing
-
-/// Limits on what an uploaded archive may unpack to.
-struct AppLimits {
-    var bytes = 2 * 1024 * 1024 * 1024
-    var entries = 50_000
-}
-
-enum Unpacked {
-    /// The .app, and the folder to remove once it is installed.
-    case app(String, folder: String)
-    case refused(String)
-}
-
-private func realPath(_ path: String) -> String? {
-    guard let resolved = realpath(path, nil) else { return nil }
-    defer { free(resolved) }
-    return String(cString: resolved)
-}
-
-/// The .app folders under `folder`, or nil if any link in it leads out (or nowhere).
-private func findApps(_ folder: String) -> [String]? {
-    guard let root = realPath(folder).map({ $0 + "/" }) else { return nil }
-    var apps: [String] = []
-    // Walked by hand: an enumerator that follows links would follow the very ones being checked.
-    func walk(_ at: String, inApp: Bool) -> Bool {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: at) else { return false }
-        return names.allSatisfy { name in
-            let path = "\(at)/\(name)"
-            var info = stat()
-            guard lstat(path, &info) == 0 else { return false }
-            if info.st_mode & S_IFMT == S_IFLNK {
-                // The real path, not the text of the link: links can be chained to mislead.
-                return realPath(path).map { ($0 + "/").hasPrefix(root) } ?? false
-            }
-            guard info.st_mode & S_IFMT == S_IFDIR else { return true }
-            let isApp = !inApp && name.lowercased().hasSuffix(".app")
-            if isApp { apps.append(path) }
-            return walk(path, inApp: inApp || isApp)
-        }
-    }
-    return walk(folder, inApp: false) ? apps : nil
-}
-
-/// Unpacks a zipped simulator .app beside the upload and checks it before simctl sees it: sizes
-/// first, then no link that leaves the folder, then that it is built for a simulator.
-func unpackApp(_ zip: String, limits: AppLimits = AppLimits()) -> Unpacked {
-    let listed = Child.run(["/usr/bin/zipinfo", "-t", zip])
-    guard let m = listed.text.firstMatch(of: #/(\d+) files?, (\d+) bytes uncompressed/#), let count = Int(m.1), let bytes = Int(m.2)
-    else { return .refused("That zip could not be read.") }
-    guard count <= limits.entries, bytes <= limits.bytes else { return .refused("That zip unpacks to more than the rig allows.") }
-
-    var template = Array("\((zip as NSString).deletingLastPathComponent)/app-XXXXXX".utf8CString)
-    guard let made = mkdtemp(&template) else { return .refused("That zip could not be read.") }
-    let folder = String(cString: made)
-    func no(_ text: String) -> Unpacked {
-        try? FileManager.default.removeItem(atPath: folder)
-        return .refused(text)
-    }
-    // bsdtar refuses "..", absolute paths and writing through links unless told otherwise. The headers
-    // can lie about sizes, so a file past the limit also stops it (512-byte blocks).
-    let unpacked = Child.run(
-        [
-            "/bin/sh", "-c", #"ulimit -f "$1"; exec /usr/bin/bsdtar -xf "$2" -C "$3""#, "sh",
-            String((limits.bytes + 511) / 512), zip, folder,
-        ], timeout: 120)
-    guard unpacked.ok else { return no("That zip could not be unpacked.") }
-    guard let apps = findApps(folder) else { return no("That app links to files outside itself.") }
-    guard apps.count == 1, let app = apps.first else { return no("The zip must hold exactly one .app.") }
-    let plist = "\(app)/Info.plist"
-    var isFolder: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: plist, isDirectory: &isFolder), !isFolder.boolValue else {
-        return no("That .app has no Info.plist.")
-    }
-    let platforms = Child.run(["/usr/bin/plutil", "-extract", "CFBundleSupportedPlatforms", "json", "-o", "-", plist])
-    guard platforms.ok, platforms.text.contains("\"iPhoneSimulator\"") else {
-        return no("That app is built for a real iPhone. Build it for a simulator (iphonesimulator).")
-    }
-    return .app(app, folder: folder)
-}
-
-/// Why simctl refused an install, without its paths.
-func simulatorInstallError(_ text: String) -> String {
-    let code = text.firstMatch(of: #/domain=([A-Za-z]+), code=(\d+)/#)
-    return "Install failed\(code.map { ": \($0.1) \($0.2)" } ?? ""). Is it built for Apple silicon and this iOS version?"
-}
-
-// MARK: A shared read
-
-/// One read shared by its callers, at most one at a time. `simctl` takes 20 s and more while a
-/// simulator boots, so once there is an answer a slow read does not hold anyone up: they get it.
-final class Shared<Value: Sendable>: @unchecked Sendable {
-    private let age: TimeInterval
-    private let patience: TimeInterval
-    private let read: @Sendable () -> Value?
-    private let changed = NSCondition()
-    private var last: (value: Value, at: Date)?
-    private var reading = false
-    private var done = 0
-
-    init(age: TimeInterval, patience: TimeInterval = 1, read: @escaping @Sendable () -> Value?) {
-        (self.age, self.patience, self.read) = (age, patience, read)
-    }
-
-    /// A read that fails keeps the last answer.
-    func get() -> Value? {
-        changed.lock()
-        defer { changed.unlock() }
-        if let last, Date().timeIntervalSince(last.at) <= age { return last.value }
-        let wanted = done + 1
-        begin()
-        let limit = last == nil ? Date.distantFuture : Date() + patience
-        while done < wanted {
-            if !changed.wait(until: limit) { break }
-        }
-        return last?.value
-    }
-
-    /// A read begun from now on, for a caller that has just changed something.
-    func fresh() {
-        changed.lock()
-        defer { changed.unlock() }
-        while reading { changed.wait() }
-        let wanted = done + 1
-        begin()
-        while done < wanted { changed.wait() }
-    }
-
-    func drop() {
-        changed.lock()
-        last?.at = .distantPast
-        changed.unlock()
-    }
-
-    /// With the lock held.
-    private func begin() {
-        guard !reading else { return }
-        reading = true
-        Thread.detachNewThread { [self] in
-            let value = read()
-            changed.lock()
-            if let value { last = (value, Date()) }
-            reading = false
-            done += 1
-            changed.broadcast()
-            changed.unlock()
-        }
-    }
-}
-
 // MARK: The manager
 
 public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
@@ -347,7 +175,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["DEVELOPER_DIR"] = developerDir
         (self.simctl, self.environment) = (simctl, environment)
-        listed = Shared(age: 1) { [environment] in
+        listed = Shared(age: readingSeconds) { [environment] in
             guard FileManager.default.isExecutableFile(atPath: simctl) else { return [] }
             let r = Child.run([simctl, "list", "devices", "-j"], env: environment, timeout: 30)
             // A failure keeps the last list: a slow rig must not look like one with no simulators.
@@ -359,7 +187,8 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             return r.ok ? parseSimulatorCatalog(r.out) : nil
         }
         changing = ChangeLock(path: (notes ?? NSTemporaryDirectory() + "mobilerig-simulators") + ".lock")
-        measured = Shared(age: 0.9) { [weak self] in self?.measure() }
+        // Waited for, as for emulators: the memory limit counts on it.
+        measured = Shared(age: readingSeconds, patience: 60) { [weak self] in self?.measure() }
     }
 
     private func sim(_ arguments: [String], timeout: TimeInterval = 60) -> Output {
@@ -543,35 +372,18 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
                 [mirror, "sim", s.udid, "--box", String(box), "--developer-dir", developerDir], env: environment,
                 input: .pipe, output: .pipe, errors: .pipe)
         } catch {
-            throw OpenError("The rig could not start the simulator's screen. Press Check again on the rig.")
+            throw OpenError("The rig could not start the simulator's screen. Press Check again in Settings on the rig.")
         }
         let link = MirrorLink(child)
-        let logs = Held<Child>()
         let (simctl, environment, udid) = (self.simctl, self.environment, s.udid)
         return DeviceSession(
-            start: { frame, failed, log in
-                link.start(frame: frame, failed: failed)
-                logs.set(Self.logs(simctl, environment, udid, line: log))
-            },
+            start: { link.start(frame: $0, failed: $1) },
+            log: { simulatorLog(simctl, environment, udid, line: $0) },
             touch: { link.touch(id: $0, x: $1, y: $2, pressed: $3) },
             key: { if let line = SimulatorInput.key($0) { link.send(line) } },
             actions: SimulatorActions(udid: s.udid, folds: s.folds, simctl: simctl, environment: environment, link: link),
-            close: {
-                link.close()
-                logs.end()?.signalGroup(SIGKILL)
-            },
+            close: { link.close() },
             tune: { link.send("q \($0.bitrate) \($1 ? 1 : 0) \($0.isHeld ? 1 : 0) \($0.hasRegularKeys ? 1 : 0)") })
-    }
-
-    private static func logs(_ simctl: String, _ environment: [String: String], _ udid: String, line: @escaping (LogLine) -> Void) -> Child? {
-        let command = [simctl, "spawn", udid, "log", "stream", "--style", "ndjson", "--level", "debug", "--predicate", logPredicate]
-        guard let child = try? Child(command, env: environment, output: .pipe) else { return nil }
-        // A JSON line cut in half would be dropped, so allow long ones.
-        var lines = Lines(longest: 1024 * 1024)
-        child.stream { piece in
-            lines.push(piece) { if let parsed = parseSimulatorLog($0) { line(parsed) } }
-        }
-        return child
     }
 
     public func install(_ id: String, path: String) -> ActionResult {
@@ -585,60 +397,6 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             let r = sim(["install", s.udid, app], timeout: 180)
             return r.ok ? .done("Installed on \(s.name).") : .fail(simulatorInstallError(r.text + r.errorText))
         }
-    }
-}
-
-/// The pipe to one `mobilerigd sim`. Its commands go in order on a queue of its own.
-private final class MirrorLink: @unchecked Sendable {
-    private let child: Child
-    private let queue = DispatchQueue(label: "mobilerig.sim", qos: .userInteractive)
-    private let lock = NSLock()
-    private var input = SimulatorInput()
-    private var open = true
-
-    init(_ child: Child) { self.child = child }
-
-    func send(_ line: String) {
-        queue.async { [self] in
-            guard lock.withLock({ open }) else { return }
-            try? child.write(Data("\(line)\n".utf8))
-        }
-    }
-
-    func touch(id: Int, x: Double, y: Double, pressed: Bool) {
-        if let line = lock.withLock({ input.touch(id: id, x: x, y: y, pressed: pressed) }) { send(line) }
-    }
-
-    func start(frame: @escaping @Sendable (EncodedFrame) -> Void, failed: @escaping @Sendable (String) -> Void) {
-        Thread.detachNewThread { [self] in
-            var parser = PacketParser()
-            var lines = Lines()
-            var why = ""
-            var broken: String?
-            child.pump { isError, bytes in
-                if isError {
-                    lines.push(bytes) { why = $0 }
-                } else if broken == nil {
-                    do {
-                        for f in try parser.push(bytes) { frame(f) }
-                    } catch {
-                        broken = (error as? PacketParser.Broken)?.words ?? "the simulator's screen could not be read"
-                        child.signalGroup(SIGKILL)
-                    }
-                }
-            }
-            lines.flush { why = $0 }
-            guard lock.withLock({ open }) else { return }
-            let said = why.replacingOccurrences(of: "mobilerig-sim: ", with: "").cut(to: 200)
-            failed(broken ?? (said.isEmpty ? "the simulator's screen closed" : said))
-        }
-    }
-
-    func close() {
-        lock.withLock { open = false }
-        // The mirror leaves when its input closes; one that hangs is ended.
-        queue.async { [child] in child.closeInput() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [child] in child.signal(SIGKILL) }
     }
 }
 
@@ -666,6 +424,12 @@ private struct SimulatorActions: DeviceActions {
     func openURL(_ url: String) -> ActionResult {
         guard let arguments = simulatorURLArguments(udid, url) else { return .fail("That URL is not allowed.") }
         return sim(arguments).ok ? .done("Opened \(url)") : .fail("No app on this simulator opens that URL.")
+    }
+
+    func launch(_ bundle: String, with words: [String]) -> ActionResult {
+        guard !words.isEmpty else { return app(.launch, bundle) }
+        guard let arguments = simulatorLaunchArguments(udid, bundle, words) else { return .fail("That bundle id is not allowed.") }
+        return sim(arguments).ok ? .done("Launched \(bundle).") : .fail("iOS refused to launch \(bundle).")
     }
 
     func app(_ action: AppAction, _ bundle: String) -> ActionResult {

@@ -3,7 +3,7 @@ import MobileRigStream
 import ServiceManagement
 import SwiftUI
 
-/// Settings of the Mac you work on. The spare Mac's are on its own first page.
+/// Settings of the Mac you work on. The spare Mac's are in its own panel (`RigSettings`).
 struct SettingsPage: View {
     @Bindable var rig: RigModel
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -20,14 +20,11 @@ struct SettingsPage: View {
             }
             if agent.isOn {
                 PanelRow(symbol: "terminal", title: "Set up Claude Code", detail: "Run the command once in Terminal") {
-                    Button("Copy Command") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(AgentAccess.setupCommand, forType: .string)
-                    }
+                    Button("Copy Command") { NSPasteboard.copy(AgentAccess.setupCommand) }
                 }
             }
             if agent.recent.isEmpty {
-                Text("When on, each agent action is listed here.").font(.subheadline).foregroundStyle(.secondary)
+                Hint("When on, each agent action is listed here.")
             } else {
                 actions
             }
@@ -37,7 +34,7 @@ struct SettingsPage: View {
             if isRigBehind {
                 PanelRow(
                     symbol: "exclamationmark.triangle", colour: .orange, title: "\(rig.title) runs another server",
-                    detail: "Put the same build on both Macs, then press Check again on the spare one"
+                    detail: "Put the same build on both Macs, then press Check again in Settings on the spare one"
                 ) {}
                 Divider()
             }
@@ -45,7 +42,7 @@ struct SettingsPage: View {
                 symbol: "macmini", title: rig.hasRig ? "Set up again" : "Set up a spare Mac",
                 detail: rig.hasRig ? "Pairs with a spare Mac" : "Runs devices and builds for this one"
             ) {
-                Button("Set up…") { panel.page = .setup }
+                Button("Set up…") { (panel.picked, panel.page) = (nil, .setup) }
             }
             Divider()
             PanelRow(symbol: "arrow.counterclockwise", title: "Start over", detail: rig.hasRig ? "Removes the pairing" : "Forgets this app’s settings") {

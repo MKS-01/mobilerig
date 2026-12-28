@@ -10,6 +10,7 @@ dist/
 .DS_Store
 *.log
 .idea/
+.vscode/
 .mobilerig/
 
 # Keys, certificates and signing files never enter the repo

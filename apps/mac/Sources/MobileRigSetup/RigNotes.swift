@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 
 /// What a rig should be told about that setup does not change.
 extension RigSetup {
@@ -6,10 +7,51 @@ extension RigSetup {
 
     private static let developer = "/Applications/Xcode.app/Contents/Developer"
 
-    /// Minutes before `mobilerigd` shuts down a device nothing is done on; 0 never. The same default as its own.
-    public static func idleMinutes() async -> Int {
-        let chosen = try? await Shell.script("cd /tmp && \(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/idle-minutes").out
-        return chosen.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 30
+    /// What `mobilerigd` keeps in its folder, for this Mac's screen, which holds no key to ask it.
+    public struct Notes: Sendable, Equatable {
+        /// The paired Macs, by callsign.
+        public var macs: [String] = []
+        /// What each paired Mac calls itself, once it has told the server.
+        public var names: [String: String] = [:]
+        /// Minutes before it shuts down a device nothing is done on; 0 never. The same default as its own.
+        public var idleMinutes = 30
+        public var server: ServerState?
+        public var isPaused = false
+        /// It also listens on this Mac's Wi-Fi.
+        public var isWireless = false
+        public init() {}
+    }
+
+    /// All in one go: each `sudo` starts three processes and writes to the system's log, and this is asked every few seconds.
+    public static func notes() async -> Notes {
+        Self.notes(from: (try? await Shell.script("cd /tmp && \(notesScript())").out) ?? "")
+    }
+
+    /// A line for each file: its name, a space, and what is in it.
+    static func notesScript(asMobileRig: String = RigTrust.asMobileRig, folder: String = RigTrust.rigHome) -> String {
+        let look = #"cd "$0" || exit 1; for f in peers/*.crt names.json idle-minutes state.json paused wireless; do "#
+            + #"[ -e "$f" ] || continue; case $f in peers/*) echo "$f" ;; *) printf '%s %s\n' "$f" "$(<"$f")" ;; esac; done"#
+        return "\(asMobileRig) /bin/bash -c \(Shell.quoted(look)) \(Shell.quoted(folder))"
+    }
+
+    static func notes(from text: String) -> Notes {
+        var notes = Notes()
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            let said = Data((parts.count > 1 ? parts[1] : "").utf8)
+            switch parts[0] {
+            case "names.json": notes.names = (try? JSONDecoder().decode([String: String].self, from: said)) ?? [:]
+            case "idle-minutes": notes.idleMinutes = Int(String(decoding: said, as: UTF8.self)) ?? 30
+            case "state.json": notes.server = try? JSONDecoder().decode(ServerState.self, from: said)
+            case "paused": notes.isPaused = true
+            case "wireless": notes.isWireless = true
+            case let file where file.hasPrefix("peers/"):
+                let mac = String(file.dropFirst("peers/".count).dropLast(".crt".count))
+                if Pairing.isCallsign(mac) { notes.macs.append(mac) }
+            default: break
+            }
+        }
+        return notes
     }
 
     public static func setIdleMinutes(_ minutes: Int) async throws {
@@ -18,16 +60,11 @@ extension RigSetup {
         guard result.ok else { throw Shell.Failure("The time could not be saved. \(Shell.lastLine(result.err))") }
     }
 
-    /// What the server writes down for this Mac's screen, which holds no key to ask it.
+    /// What the server writes down as it changes.
     public struct ServerState: Decodable, Sendable, Equatable {
         /// The Macs connected now, by callsign.
         public var linked: [String] = []
         public var building = false
-    }
-
-    public static func serverState() async -> ServerState? {
-        let text = try? await Shell.script("cd /tmp && \(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/state.json").out
-        return text.flatMap { try? JSONDecoder().decode(ServerState.self, from: Data($0.utf8)) }
     }
 
     /// `mobilerigd` looks for this file: while it is there, nothing runs and nothing new is taken.

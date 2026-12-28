@@ -1,6 +1,6 @@
 import AVFoundation
 import Darwin
-import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 import Synchronization
 import VideoToolbox
@@ -232,12 +232,10 @@ public actor DroidEngine: DeviceStream {
     }
 
     private func show() {
-        guard let new = pictures.latest, new.number != number, let sample = StreamEngine.sample(showing: new.buffer) else { return }
-        if renderer.status == .failed || !renderer.isReadyForMoreMediaData { renderer.flush() }
-        renderer.enqueue(sample)
+        guard let new = pictures.latest, new.number != number, renderer.show(new.buffer) else { return }
         number = new.number
         drawn += 1
-        snapshot.pictureSize = CGSize(width: CVPixelBufferGetWidth(new.buffer), height: CVPixelBufferGetHeight(new.buffer))
+        snapshot.pictureSize = new.buffer.pixelSize
         snapshot.status = .streaming
     }
 
@@ -260,7 +258,7 @@ public actor DroidEngine: DeviceStream {
                 pictures.send(.text, text: key)
             }
         case .rotate(let to): ask("rotate \(to == .landscape ? 90 : 0)")
-        case .ping, .posture, .select, .seen, .refresh: break
+        case .ping, .posture, .select, .seen, .refresh, .logs: break
         }
     }
 
@@ -277,10 +275,5 @@ public actor DroidEngine: DeviceStream {
         Task.detached { _ = try? await Shell.run("/usr/bin/nc", ["-U", "-w", "2", path], input: command + "\n") }
     }
 
-    public func screenshot() -> CGImage? {
-        guard let picture = pictures.latest?.buffer else { return nil }
-        var image: CGImage?
-        VTCreateCGImageFromCVPixelBuffer(picture, options: nil, imageOut: &image)
-        return image
-    }
+    public func screenshot() -> CGImage? { pictures.latest?.buffer.image }
 }

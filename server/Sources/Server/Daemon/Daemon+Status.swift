@@ -2,16 +2,19 @@
 
 import Darwin
 import Foundation
+import MobileRigShared
 
 extension Daemon {
     func deviceList() -> DeviceList {
+        // Before the devices: one that is finished in between is then in both, never in neither.
+        let adding = additions.list
         let devices = o.devices?.manager.list() ?? []
         // A device that stopped under us is no longer shown.
         for feed in lock.withLock({ Array(feeds.values) }) where !devices.contains(where: { $0.avd == feed.avd && $0.state == .running }) {
             close(feed)
         }
-        let adding = additions.list
-        return DeviceList(devices: devices, adding: adding.isEmpty ? nil : adding, active: lock.withLock { lastAvd })
+        return DeviceList(
+            devices: devices, adding: adding.isEmpty ? nil : adding, active: lock.withLock { lastAvd }, paused: o.paused() ? true : nil)
     }
 
     /// The rig's memory and how many devices it holds; `avd` sizes the next one, `whole` with all of iOS.
@@ -30,7 +33,8 @@ extension Daemon {
                 pressure: memory?.pressure ?? .normal))
     }
 
-    func activity() -> Activity {
+    /// Without `hardware` macmon is left alone, which is work of its own to run.
+    func activity(withHardware: Bool = true) -> Activity {
         let group = DispatchGroup()
         var hardware: Hardware?
         var rows: [Workload] = []
@@ -42,7 +46,7 @@ extension Daemon {
                 group.leave()
             }
         }
-        aside { [o] in hardware = o.sampler?.latest() }
+        if withHardware { aside { [o] in hardware = o.sampler?.latest() } }
         aside { [o] in rows = o.devices?.manager.workloads() ?? [] }
         let now = capacityNow()
         group.wait()

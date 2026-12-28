@@ -44,8 +44,7 @@ public struct NewDevice: Equatable, Sendable {
 
     /// The body of the request: exactly these three keys.
     init?(request body: Data) {
-        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-            Set(object.keys) == ["model", "system", "name"], let model = object["model"] as? String,
+        guard let object = fields(body, ["model", "system", "name"]), let model = object["model"] as? String,
             let system = object["system"] as? String, let name = object["name"] as? String
         else { return nil }
         self.init(model: model, system: system, name: name)

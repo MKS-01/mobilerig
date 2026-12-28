@@ -63,17 +63,13 @@ struct ProjectPage: View {
             }
             askAI
             Spacer(minLength: 0)
-            Menu {
+            MoreMenu(name: project) {
                 Button("Clear Builds…", systemImage: "xmark.bin") { (isAskingToClear, isAskingToRemove) = (true, false) }
                     .disabled(!builds.contains { !$0.isGoing })
                 Button("Remove Project…", systemImage: "trash", role: .destructive) { (isAskingToClear, isAskingToRemove) = (false, true) }
                     .disabled(builds.contains(where: \.isGoing) || rig.sending == project || rig.removing != nil || rig.isPaused)
-            } label: {
-                RowSymbol(symbol: "ellipsis")
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .disabled(isAway)
-            .help("More").accessibilityLabel("More for \(project)")
         }
         .task { await rig.watchBuilds() }
         .task(id: shown?.id) {
@@ -91,18 +87,8 @@ struct ProjectPage: View {
             .fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(.secondary)
         }
         if rig.isPaused { PausedNote(rig: rig) }
-        if rig.sending == project {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Sending your changes").foregroundStyle(.secondary)
-            }
-        }
-        if rig.removing == project {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Removing from \(rig.title)").foregroundStyle(.secondary)
-            }
-        }
+        if rig.sending == project { UnderWay("Sending your changes") }
+        if rig.removing == project { UnderWay("Removing from \(rig.title)") }
         if let problem = rig.buildProblem { PanelCard(text: problem) { Button("OK") { rig.buildProblem = nil } } }
         if isAskingToClear {
             PanelCard(
@@ -164,11 +150,7 @@ struct ProjectPage: View {
                 .accessibilityLabel("Ask AI to fix build \(build.id)")
             }
             Spacer(minLength: 0)
-            Button("Open output") {
-                openWindow(id: "output", value: build.id)
-                // From the menu bar another app is in front.
-                NSApp.activate()
-            }
+            Button("Open output") { openWindow.inFront("output", build.id) }
                 .fixedSize()
                 .help("Show all of it in a window of its own")
         }
@@ -182,7 +164,7 @@ struct ProjectPage: View {
         Button { chosen = build.id } label: {
             BuildRow(title: "Build \(build.id) · \(build.target.word)", build: build, isAway: isAway) {
                 BuildResult(build: build).font(.subheadline)
-                Image(systemName: "chevron.up").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+                Chevron(symbol: "chevron.up")
             }
             .contentShape(.rect)
         }
@@ -220,8 +202,4 @@ struct InstallBuildMenu: View {
             .help(devices.isEmpty ? (build.target == .ios ? "Boot an iPhone or iPad simulator first" : "Boot an Android device or pair an Android phone first") : "Install on a running device and open it")
         }
     }
-}
-
-extension RigDevice.Platform {
-    var word: String { self == .ios ? "iOS" : "Android" }
 }

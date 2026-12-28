@@ -15,6 +15,8 @@ public enum Limits {
     static let logMessageChars = 1000
     static let logLinesPerMessage = 200
     static let urlChars = 2000
+    /// One piece of a tunnelled connection, either direction.
+    static let tunnelMessageBytes = 64 * 1024
     /// Largest build upload, streamed to a file, never held in memory.
     public static let installBytes = 512 * 1024 * 1024
 }
@@ -114,6 +116,8 @@ struct DeviceList: Encodable {
     /// Devices being made; absent when there are none.
     var adding: [Addition]?
     @Null var active: String?
+    /// True while the rig is paused, else absent.
+    var paused: Bool?
 }
 
 struct ActionReply: Encodable {
@@ -207,6 +211,8 @@ public struct Hardware: Encodable, Sendable {
         var pct: Double
         var mhz: Int
         var cores: Int
+        /// The kind of core: `E`, `P` or `S`.
+        var label: String
     }
     public struct GPU: Encodable, Sendable {
         var pct: Double
@@ -316,7 +322,7 @@ public struct BuildLog: Encodable, Sendable {
     public var lines: [String]
 }
 
-public struct LogLine: Encodable, Sendable {
+public struct LogLine: Encodable, Hashable, Sendable {
     public enum Level: String, Encodable, Sendable { case V, D, I, W, E, F }
     public var t: Int
     public var level: Level
@@ -337,11 +343,17 @@ func json(_ value: some Encodable) -> Data {
     return (try? encoder.encode(value)) ?? Data("{}".utf8)
 }
 
-/// Messages on `/v1/stream`, rig -> Mac.
+/// Messages on `/v1/stream` and `/v1/tunnel`, rig -> Mac.
 enum Outgoing {
     static func pong(_ id: Int) -> String { text(["type": "pong", "id": id]) }
     /// Asks a Mac on Wi-Fi to answer each picture with `seen`.
     static let pace = text(["type": "pace"])
+    /// The device's log is off until this Mac asks for it. Only to one that said it can ask.
+    static let logsOff = text(["type": "logs", "on": false])
+    /// On `/v1/tunnel?port=`: the port is open.
+    static let ready = text(["type": "ready"])
+    /// On `/v1/tunnel?port=`: a device connected, and the Mac may open `/v1/tunnel/<id>`.
+    static func open(_ id: String) -> String { text(["type": "open", "id": id]) }
     static func device(_ avd: String?) -> String { text(["type": "device", "avd": avd ?? NSNull()]) }
     static func notice(error: Bool, _ words: String) -> String {
         text(["type": "notice", "level": error ? "error" : "info", "text": Place.words(words).cut(to: 500)])
@@ -397,6 +409,8 @@ enum ControlMessage: Equatable {
     case seen
     /// It lost its place and needs a key frame. Sent only after `pace`.
     case refresh
+    /// Whether it wants the device's log.
+    case logs(on: Bool)
     /// Real, but only ever rig -> Mac.
     case rigOnly(String)
 
@@ -429,6 +443,10 @@ enum ControlMessage: Equatable {
             else { throw .malformed }
             return Int(n)
         }
+        func bool(_ key: String) throws(Refusal) -> Bool {
+            guard let n = object[key] as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { throw .malformed }
+            return n.boolValue
+        }
         func fraction(_ key: String) throws(Refusal) -> Double {
             guard let n = number(key), (0...1).contains(n) else { throw .malformed }
             return n
@@ -445,8 +463,7 @@ enum ControlMessage: Equatable {
             return type == "ping" ? .ping(id) : .rigOnly(type)
         case "touch":
             try only(["id", "x", "y", "down"])
-            guard let down = object["down"] as? NSNumber, CFGetTypeID(down) == CFBooleanGetTypeID() else { throw .malformed }
-            return .touch(id: try whole("id", 0...9), x: try fraction("x"), y: try fraction("y"), down: down.boolValue)
+            return .touch(id: try whole("id", 0...9), x: try fraction("x"), y: try fraction("y"), down: try bool("down"))
         case "key":
             try only(["key"])
             return .key(try string("key") { matches($0, #/[\x20-\x7e]{1,24}/#) })
@@ -475,6 +492,9 @@ enum ControlMessage: Equatable {
         case "refresh":
             try only([])
             return .refresh
+        case "logs":
+            try only(["on"])
+            return .logs(on: try bool("on"))
         case "log", "notice", "device", "drive", "pace":
             return .rigOnly(type)
         default:
@@ -483,11 +503,15 @@ enum ControlMessage: Equatable {
     }
 }
 
+/// A request's body as an object with none but these keys. Nil for anything else.
+func fields(_ body: Data, _ allowed: Set<String>) -> [String: Any]? {
+    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], allowed.isSuperset(of: object.keys) else { return nil }
+    return object
+}
+
 /// The body of a build request: a project's name and nothing else.
 func projectName(inRequest body: Data) -> String? {
-    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], Set(object.keys) == ["project"],
-        let project = object["project"] as? String, Name.isProject(project)
-    else { return nil }
+    guard let project = fields(body, ["project"])?["project"] as? String, Name.isProject(project) else { return nil }
     return project
 }
 
@@ -497,9 +521,7 @@ struct BuildRequest {
     let platform: Device.Platform?
 
     init?(request body: Data) {
-        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-            Set(object.keys).isSubset(of: ["project", "platform"]),
-            let project = object["project"] as? String, Name.isProject(project)
+        guard let object = fields(body, ["project", "platform"]), let project = object["project"] as? String, Name.isProject(project)
         else { return nil }
         let platform = (object["platform"] as? String).flatMap(Device.Platform.init)
         guard platform != nil || object["platform"] == nil else { return nil }
@@ -509,8 +531,6 @@ struct BuildRequest {
 
 /// The body of a delete: the key of the device the person was asked about.
 func deleteKey(inRequest body: Data) -> String? {
-    guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], Set(object.keys) == ["key"],
-        let key = object["key"] as? String, matches(key, #/[0-9a-f]{16}/#)
-    else { return nil }
+    guard let key = fields(body, ["key"])?["key"] as? String, matches(key, #/[0-9a-f]{16}/#) else { return nil }
     return key
 }

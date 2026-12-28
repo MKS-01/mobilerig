@@ -5,10 +5,10 @@ import Foundation
 import Network
 
 final class Listener: @unchecked Sendable {
-    /// More than two Macs ever open.
-    private static let most = 64
+    /// More than two Macs ever open, and room for the tunnels beside them: those never take a device window's place.
+    private static let most = 64 + Tunnels.most + Tunnels.mostLinks
     /// Not through the handshake yet. Anyone can open these, so the oldest makes way.
-    private static let mostArriving = 32
+    private static let mostArriving = 32 + Tunnels.mostLinks
 
     private let listener: NWListener
     private let lock = NSLock()
@@ -324,11 +324,13 @@ final class WebSocket: FrameSink, @unchecked Sendable {
 
     private init(_ connection: Connection) { self.connection = connection }
 
+    static func isAsked(for request: Request) -> Bool {
+        request.method == "GET" && request.headers["upgrade"]?.lowercased() == "websocket" && request.headers["sec-websocket-key"] != nil
+    }
+
     /// Answers the upgrade, or returns nil when the request is not one.
     static func accept(_ request: Request, on connection: Connection) -> WebSocket? {
-        guard request.method == "GET", request.headers["upgrade"]?.lowercased() == "websocket",
-            let key = request.headers["sec-websocket-key"]
-        else { return nil }
+        guard isAsked(for: request), let key = request.headers["sec-websocket-key"] else { return nil }
         let accept = Data(Insecure.SHA1.hash(data: Data((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8))).base64EncodedString()
         connection.write(Data("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n".utf8))
         return WebSocket(connection)
@@ -403,6 +405,12 @@ final class WebSocket: FrameSink, @unchecked Sendable {
     var waiting: Int { connection.waiting }
     func send(binary: Data) { frame(Op.binary, binary) }
     func send(text: String) { frame(Op.text, Data(text.utf8)) }
+
+    /// Returns once it is on its way, so whoever makes the bytes goes no faster than the link. False when the socket is over.
+    func sendAndWait(binary: Data) -> Bool {
+        guard !lock.withLock({ closed }) else { return false }
+        return connection.write(Self.header(op: Op.binary, length: binary.count) + binary)
+    }
 
     func close(code: Int, reason: String) {
         frame(Op.close, Data([UInt8(code >> 8), UInt8(code & 0xFF)]) + Data(reason.utf8.prefix(120)))

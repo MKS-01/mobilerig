@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 import Testing
 
 @testable import MobileRigSetup
@@ -50,6 +51,30 @@ final class SetupTests {
                 }
             }
         }
+    }
+
+    @Test func `setting up a spare Mac later leaves this Mac in use, and its tools may come after the app`() throws {
+        #expect(Role.resolve(saved: "mac", unfinished: "rig-alpha", isPinned: true) == .mac)
+        #expect(Role.resolve(saved: nil, unfinished: "rig-alpha", isPinned: true) == nil)
+        #expect(Role.resolve(saved: nil, unfinished: nil, isPinned: true) == .mac)
+
+        #expect(AndroidTools.java(known: nil) { _ in false } == AndroidTools.studioJava)
+        #expect(AndroidTools.java(known: "/jdk") { _ in false } == "/jdk")
+        #expect(AndroidTools.java(known: nil) { $0 == AndroidTools.homebrewJava } == nil)
+
+        // Android Studio alone brings an emulator, and not always what a new device is made with.
+        let sdk = file("sdk").path, studio = file("Studio.app").path
+        func add(_ path: String) throws {
+            try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        }
+        #expect(MacTools.android(sdk: sdk, studio: studio) == .missing)
+        try add(studio)
+        #expect(MacTools.android(sdk: sdk, studio: studio) == .unopened)
+        try add("\(sdk)/emulator/emulator")
+        try add("\(sdk)/system-images/android-37/google_apis_playstore/arm64-v8a/system.img")
+        #expect(MacTools.android(sdk: sdk, studio: studio) == .onlyInStudio)
+        try add("\(sdk)/cmdline-tools/latest/bin/avdmanager")
+        #expect(MacTools.android(sdk: sdk, studio: studio) == .ready)
     }
 
     @Test func `the root script is locked down, and reaches the root shell as it is`() async throws {
@@ -180,6 +205,13 @@ final class SetupTests {
         let settle = stubs + Reset.settleScript(asMobileRig: "", home: rigHome.path)
         let pause = rigHome.appending(path: "paused").path
         #expect(FileManager.default.createFile(atPath: pause, contents: nil))
+        // What the rig's panel shows of the same folder, in one go, whatever a Mac calls itself.
+        try #"{"mac-delta":"delta * \"two\" $HOME"}"#.write(to: rigHome.appending(path: "names.json"), atomically: true, encoding: .utf8)
+        try #"{"building":true,"linked":["mac-delta"]}"#.write(to: rigHome.appending(path: "state.json"), atomically: true, encoding: .utf8)
+        let notes = RigSetup.notes(from: try await Shell.script(RigSetup.notesScript(asMobileRig: "", folder: rigHome.path)).out)
+        #expect(notes.macs == ["mac-delta"] && notes.names == ["mac-delta": #"delta * "two" $HOME"#])
+        #expect(notes.isPaused && !notes.isWireless && notes.idleMinutes == 30)
+        #expect(notes.server?.linked == ["mac-delta"] && notes.server?.building == true)
         #expect(try await Shell.script(settle).ok)
         // A pause stays while a Mac does, and goes with the last one.
         #expect(FileManager.default.fileExists(atPath: pause))

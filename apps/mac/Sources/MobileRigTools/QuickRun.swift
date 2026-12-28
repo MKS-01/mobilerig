@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 import Synchronization
 

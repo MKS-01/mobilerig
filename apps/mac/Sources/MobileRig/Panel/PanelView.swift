@@ -30,24 +30,35 @@ struct PanelView: View {
         Group {
             switch role {
             case nil:
-                RolePicker(back: Role.saved == .mac ? { finish() } : nil) { panel.picked = $0 } useAlone: {
-                    // This Mac's own devices and phones need no rig. One can still be set up later, from the panel.
-                    UserDefaults.standard.removeObject(forKey: MacSetup.unfinished)
-                    Role.mac.save()
-                    finish()
+                if Role.saved == .mac {
+                    RolePicker(back: { finish() }) { panel.picked = $0 }
+                } else if panel.hasSpare {
+                    RolePicker(back: { panel.hasSpare = false }) { panel.picked = $0 }
+                } else {
+                    FirstPage {
+                        // This Mac's own devices and phones need no rig. One can still be set up later, from the panel.
+                        UserDefaults.standard.removeObject(forKey: MacSetup.unfinished)
+                        Role.mac.save()
+                        finish()
+                    } addSpare: { panel.hasSpare = true }
                 }
             case .rig?: RigPages(model: thisRig) { askAgain() }
             case .mac? where panel.page == .setup || Role.saved != .mac:
-                MacSetupPages(rig: rig, model: thisMac) { askAgain() } done: {
+                MacSetupPages(rig: rig, model: thisMac, back: { Role.saved == .mac ? finish() : askAgain() }, leave: Role.saved == .mac ? { finish() } : nil) {
                     thisMac.page = .looking
                     panel.mac = .spare
                     finish()
                 }
             case .mac?:
                 // The first setup ends here by itself; a later one starts from the beginning.
-                MacPages(rig: rig, here: here).onAppear {
+                MacPages(rig: rig, here: here, setup: thisMac).onAppear {
                     panel.picked = nil
                     if thisMac.page == .ready { thisMac.page = .looking }
+                }
+                .onChange(of: thisMac.page) { _, page in
+                    guard page == .ready else { return }
+                    // Ready while the person uses this Mac's devices: they stay there.
+                    (thisMac.page, panel.mac) = (.looking, .here)
                 }
             }
         }
@@ -55,7 +66,7 @@ struct PanelView: View {
         .onAppear { rig.agent.openWindow = { openWindow(id: "device", value: $0) } }
     }
 
-    private func askAgain() { (panel.picked, panel.asksAgain) = (nil, true) }
+    private func askAgain() { (panel.picked, panel.asksAgain, panel.hasSpare) = (nil, true, true) }
 
     private func finish() {
         panel.picked = nil
@@ -67,27 +78,38 @@ struct PanelView: View {
 private struct MacPages: View {
     let rig: RigModel
     let here: RigModel
+    let setup: MacSetup
     @Environment(Panel.self) private var panel
     @Environment(QuickRunModel.self) private var quick
 
     private var place: RigModel.Place { rig.hasRig ? panel.mac : .here }
+    /// While this Mac is shown only the heading's tooltip is about the spare one, which it learns without this.
+    private var showsSpare: Bool { place == .spare || ![.home, .setup, .activity].contains(panel.page) }
 
     var body: some View {
         Group {
             switch panel.page {
             case .home, .setup:
-                HomePage(rig: rig, here: here)
+                HomePage(rig: rig, here: here, setup: setup)
                     .task(id: place) { if place == .here { await here.watch() } }
                     // Not in the section itself, which is only there once this has looked.
                     .task(id: place) { if place == .here { await quick.watch() } }
-            case .add: AddPage(rig: place == .here ? here : rig)
+            case .add, .addPhone: AddPage(rig: place == .here ? here : rig, isPhone: panel.page == .addPhone)
             case .phone: PairPhonePage(rig: rig) { panel.page = .home }
             case .settings: SettingsPage(rig: rig)
+            case .activity:
+                let shown = place == .here ? here : rig
+                ActivityPage(
+                    title: place == .here ? rig.myTitle : rig.title, load: shown.load, uses: shown.uses,
+                    isAway: shown.isAnswering == false || shown.problem != nil
+                ) { panel.page = .home }
+                    .task(id: place) { if place == .here { await here.watch() } }
+                    .task(id: place) { await shown.watchLoad() }
             case .project(let name): ProjectPage(rig: rig, project: name).id(name)
             case .adding(let folder): AddProjectPage(rig: rig, folder: folder).id(folder)
             }
         }
-        .task { await rig.watch() }
+        .task(id: showsSpare) { if showsSpare { await rig.watch() } else { await rig.refresh() } }
         .task { await rig.phones.watch() }
     }
 }
@@ -95,6 +117,7 @@ private struct MacPages: View {
 private struct HomePage: View {
     let rig: RigModel
     let here: RigModel
+    let setup: MacSetup
     @Environment(Panel.self) private var panel
     @Environment(QuickRunModel.self) private var quick
 
@@ -107,20 +130,18 @@ private struct HomePage: View {
 
     var body: some View {
         @Bindable var panel = panel
-        PanelPage(title: isHere ? rig.myTitle : rig.title, detail: detail, symbol: isHere ? "laptopcomputer" : "macmini") {
+        PanelPage(title: isHere ? rig.myTitle : rig.title, detail: detail, mac: rig.hasRig ? $panel.mac : nil, symbol: isHere ? "laptopcomputer" : "macmini") {
             RowButton(symbol: "plus", label: model.canMakeDevices ? "Add a device" : "Pair a phone") { panel.page = .add }
             RowButton(symbol: "gearshape", label: "Settings") { panel.page = .settings }
         } fixed: {
-            if rig.hasRig {
-                Picker("Mac", selection: $panel.mac) {
-                    Text("This Mac").tag(RigModel.Place.here)
-                    Text("Spare Mac").tag(RigModel.Place.spare)
-                }
-                .panelSwitch()
-            }
             if hasTabs {
                 Picker("Show", selection: isHere ? $panel.hereTab : $panel.tab) { ForEach(Panel.Tab.all(model.place), id: \.self) { Text($0.rawValue) } }
                     .panelSwitch()
+            }
+            if let note = setup.note {
+                PanelLink(
+                    symbol: note.isBad ? "exclamationmark.triangle" : "macmini", colour: note.isBad ? .orange : .blue, title: note.title, detail: note.detail
+                ) { panel.page = .setup }
             }
             if rig.agent.isOn {
                 PanelRow(symbol: "sparkles", title: "Agents can control your devices") { Button("Turn Off") { rig.agent.isOn = false } }
@@ -128,25 +149,30 @@ private struct HomePage: View {
             if !hasTabs || tab == .devices {
                 if let message = rig.message { MessageCard(rig: rig, message: message) }
                 if isHere, let message = here.message { MessageCard(rig: here, message: message) }
+                if isHere, let problem = quick.problem { PanelCard(text: problem) { Button("OK") { quick.problem = nil } } }
                 if let asked = model.deleting { deleteCard(asked) }
             }
         } content: {
             if isHere, tab == .devices {
-                if quick.isOffered { QuickRunSection(quick: quick, here: here) }
                 if here.isAnswering == true {
-                    DevicesTab(rig: here, phones: rig)
+                    DevicesTab(rig: here, phones: rig, quick: quick)
                 } else {
+                    if quick.isOffered {
+                        ForEach(quick.apps) { DroidsimAppRow(app: $0, quick: quick, here: here) }
+                        DroidsimRow(quick: quick, here: here)
+                        Divider()
+                    }
                     if here.isAnswering == false || here.problem != nil {
                         PanelSign(title: "No emulators or simulators", line: here.problem ?? here.noAnswer, symbol: "exclamationmark.triangle")
                     } else {
-                        ProgressView("Looking for devices").controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+                        Looking("Looking for devices")
                     }
                     Divider()
                     PhoneList(rig: rig)
                 }
-                if !rig.hasRig {
+                if !rig.hasRig, setup.note == nil {
                     Divider()
-                    PanelLink(symbol: "macmini", title: "Set up a spare Mac", detail: "Runs devices and builds for this one") { panel.page = .setup }
+                    PanelLink(symbol: "macmini", title: "Set up a spare Mac", detail: "Runs devices and builds for this one") { panel.setUpSpare() }
                 }
             } else if !hasTabs {
                 trouble
@@ -162,15 +188,22 @@ private struct HomePage: View {
                 }
             }
         } foot: {
-            if hasTabs, tab == .devices, let activity = model.activity, let memory = activity.memory {
-                MemoryBar(memory: memory, devices: activity.capacity?.devicesBytes ?? 0, isShort: true)
+            let memory = model.activity?.memory, isOnWiFi = !isHere && rig.isOnWiFi
+            if hasTabs, tab == .devices, memory != nil || isOnWiFi {
+                VStack(spacing: 10) {
+                    if let memory {
+                        MemoryBar(memory: memory, devices: model.activity?.capacity?.devicesBytes ?? 0, isShort: true)
+                        LoadLine(load: model.load, place: isHere ? "" : " on the spare Mac") { panel.page = .activity }
+                            .task(id: model.place) { await model.watchLoad() }
+                    }
+                    if isOnWiFi { FactRow(name: "Link", value: "Wi-Fi, the cable is out") }
+                }
             }
         }
     }
 
     private var detail: String? {
         if isHere {
-            // The spare Mac's state shows also while this one is looked at.
             guard rig.hasRig else { return "Devices, ports and storage" }
             return rig.isAnswering == true ? "Spare Mac connected" : rig.isAnswering == nil ? nil : "Spare Mac not connected"
         }
@@ -187,7 +220,7 @@ private struct HomePage: View {
     @ViewBuilder private var trouble: some View {
         if let problem = rig.problem {
             PanelSign(title: rig.needsUpdate ? "Update needed" : "Can’t connect", line: problem, symbol: "exclamationmark.triangle")
-            if !rig.needsUpdate { Button("Set up…") { panel.page = .setup }.buttonBorderShape(.capsule).frame(maxWidth: .infinity) }
+            if !rig.needsUpdate { Button("Set up…") { panel.setUpSpare() }.buttonBorderShape(.capsule).frame(maxWidth: .infinity) }
         } else if rig.isUnplugged, rig.wireless != nil {
             PanelSign(title: "No cable and no Wi-Fi", line: "Connect the Thunderbolt cable, or put both Macs on the same Wi-Fi. This page comes back by itself.", symbol: "wifi.slash", colour: .secondary)
             leftRunning
@@ -196,10 +229,10 @@ private struct HomePage: View {
             leftRunning
         } else if rig.isAnswering == false {
             PanelSign(title: "The spare Mac is away", line: "Check that it is awake and connected. If it was reset, set it up again.", symbol: "moon.zzz")
-            Button("Set up…") { panel.page = .setup }.buttonBorderShape(.capsule).frame(maxWidth: .infinity)
+            Button("Set up…") { panel.setUpSpare() }.buttonBorderShape(.capsule).frame(maxWidth: .infinity)
             leftRunning
         } else {
-            ProgressView("Reaching \(rig.title)").controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
+            Looking("Reaching \(rig.title)")
         }
     }
 
@@ -221,11 +254,15 @@ private struct HomePage: View {
     }
 }
 
+/// What runs comes first, then what was used last. The rest is folded: Xcode alone brings a dozen simulators.
 private struct DevicesTab: View {
     let rig: RigModel
     /// Phones are this Mac's, whichever Mac is shown.
     let phones: RigModel
-    @Environment(Panel.self) private var panel
+    /// For this Mac only.
+    var quick: QuickRunModel?
+    @State private var isUnfolded = false
+    private static let shown = 3
 
     var body: some View {
         Group {
@@ -236,40 +273,80 @@ private struct DevicesTab: View {
                     AdditionRow(addition: one) { Task { await rig.cancel(one) } } retry: { Task { await rig.retry(one) } }
                 }
                 if rig.additions.contains(where: { $0.phase != .failed }) {
-                    Text("You can close the panel. It goes on; only Cancel ends it.")
-                        .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Hint("You can close the panel. It goes on; only Cancel ends it.")
                 }
                 Divider()
             }
             if rig.devices.isEmpty, rig.additions.isEmpty {
-                PanelSign(title: "No devices yet", line: "Press + to make one on \(rig.isHere ? "this" : "the spare") Mac.", symbol: "smartphone", colour: .secondary)
-                Divider()
+                if rig.isHere {
+                    FirstChoices(hasPhone: !ownPhones.isEmpty)
+                } else {
+                    PanelSign(
+                        title: "No devices yet", line: "Press + to make one on the spare Mac\(ownPhones.isEmpty ? ", or to pair a phone" : "").",
+                        symbol: "smartphone", colour: .secondary)
+                }
+                if hasOpen || hasReady { Divider() }
             }
-            if !rig.running.isEmpty {
-                VStack(spacing: 6) { ForEach(rig.running) { DeviceRow(rig: rig, device: $0) } }
-                Divider()
+            if hasOpen {
+                VStack(spacing: 2) {
+                    ForEach(rig.running) { DeviceRow(rig: rig, device: $0) }
+                    if let quick { ForEach(openApps) { DroidsimAppRow(app: $0, quick: quick, here: rig) } }
+                    // One on the rig's USB that can't be used says why here. It is no device to boot.
+                    ForEach(rig.off.filter(\.isPhone)) { DeviceRow(rig: rig, device: $0) }
+                    ForEach(ownPhones) { DeviceRow(rig: phones, device: $0) }
+                }
+                if hasReady { Divider() }
             }
-            if !rig.isHere, rig.isFirstRun, !rig.isPaused, let first = rig.off.first(where: { $0.platform == .android && !$0.isPhone }) {
+            if let first {
                 FirstDevice(rig: rig, device: first)
                 Divider()
             }
-            // This Mac can have a long list of simulators: phones in use come before it.
-            if phonesFirst {
-                PhoneList(rig: phones)
-                Divider()
-            }
-            if !rig.off.isEmpty {
-                TabHeading("Off")
-                VStack(spacing: 6) { ForEach(rig.off) { DeviceRow(rig: rig, device: $0).disabled(rig.isPaused) } }
-                if !phonesFirst { Divider() }
-            }
-            if !phonesFirst { PhoneList(rig: phones) }
+            if hasReady { ready }
         }
         // For what each device is expected to take.
         .task { await rig.watchStatus(every: .seconds(10)) }
     }
 
-    private var phonesFirst: Bool { rig.isHere && !phones.phones.devices.isEmpty }
+    private var ready: some View {
+        let isAll = isUnfolded || !isFoldable
+        return VStack(alignment: .leading, spacing: 2) {
+            TabHeading(rig.isPaused ? "Off" : "Ready to boot")
+            if let quick, quick.isOffered { DroidsimRow(quick: quick, here: rig) }
+            ForEach(isAll ? off : Array(off.prefix(Self.shown))) { DeviceRow(rig: rig, device: $0).disabled(rig.isPaused) }
+            if isAll, let quick { ForEach(otherApps) { DroidsimAppRow(app: $0, quick: quick, here: rig) } }
+            if isFoldable { fold }
+        }
+    }
+
+    private var fold: some View {
+        let devices = max(0, off.count - Self.shown), apps = otherApps.count
+        let mixed = devices > 0 && apps > 0
+        let more = mixed ? "\(devices + apps) more" : devices > 0 ? "\(devices) more devices" : "\(apps) more droidsim apps"
+        let detail = "\(devices) \(devices == 1 ? "device" : "devices"), \(apps) droidsim \(apps == 1 ? "app" : "apps")"
+        return PanelLink(
+            symbol: "square.stack", title: isUnfolded ? "Show fewer" : more, detail: mixed && !isUnfolded ? detail : nil,
+            chevron: isUnfolded ? "chevron.up" : "chevron.down"
+        ) { isUnfolded.toggle() }
+    }
+
+    /// The one to begin with, until any was used. With a spare Mac this one's own devices are no first step.
+    private var first: RigDevice? {
+        guard rig.isFirstRun, !rig.isPaused else { return nil }
+        guard rig.isHere else { return off.first { $0.platform == .android } }
+        return phones.hasRig || hasOpen ? nil : off.first { $0.platform == .ios } ?? off.first
+    }
+
+    /// Folding a single row away would save nothing.
+    private var isFoldable: Bool { max(0, off.count - Self.shown) + otherApps.count > 1 }
+    private var hasOpen: Bool { !rig.running.isEmpty || !openApps.isEmpty || !ownPhones.isEmpty || rig.off.contains(where: \.isPhone) }
+    private var hasReady: Bool { !off.isEmpty || quick?.isOffered == true }
+    /// What can be booted.
+    private var off: [RigDevice] { rig.off.filter { !$0.isPhone } }
+    private var ownPhones: [RigDevice] { phones.phones.devices.filter { $0.state == .running } + phones.phones.devices.filter { $0.state != .running } }
+    private var apps: [QuickRunModel.App] { quick?.isOffered == true ? quick?.apps ?? [] : [] }
+    /// Running, or ended in a way the person should see.
+    private var openApps: [QuickRunModel.App] { apps.filter { quick?.runs[$0.id] != nil || quick?.endings[$0.id] != nil } }
+    private var otherApps: [QuickRunModel.App] { apps.filter { quick?.runs[$0.id] == nil && quick?.endings[$0.id] == nil } }
 }
 
 /// Straight after setup: one device to boot, and where a project comes in.
@@ -281,33 +358,84 @@ private struct FirstDevice: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelSign(title: "Boot your first device", line: "\(device.name), \(device.system). It opens in its own window.", symbol: "smartphone", colour: .green)
+            PanelSign(title: "Boot your first device", line: "\(device.name), \(device.system). It opens in its own window.", symbol: device.symbol, colour: device.platform.colour)
             Button("Boot \(device.name)") {
-                openWindow(id: "device", value: device.avd)
-                NSApp.activate()
+                openWindow.inFront("device", rig.windowID(device.avd))
                 Task { await rig.start(device.avd) }
             }
             .buttonBorderShape(.capsule).controlSize(.large)
         }
         .frame(maxWidth: .infinity)
-        .task { await rig.loadProjects() }
-        // Not before the rig has said: the row would show, then go.
-        if rig.hasProjectList, rig.projects.isEmpty {
+        .task { if !rig.isHere { await rig.loadProjects() } }
+        // Not before the rig has said: the row would show, then go. Nothing is built on this Mac.
+        if !rig.isHere, rig.hasProjectList, rig.projects.isEmpty {
             Divider()
             PanelRow(symbol: "shippingbox", title: "Build on the rig") { Button("Add a project…") { rig.addProject(in: panel) } }
         }
     }
 }
 
+/// On a Mac with no device yet: each kind it could have, and what that takes. Looked up again while it shows, as the
+/// person installs things meanwhile.
+private struct FirstChoices: View {
+    let hasPhone: Bool
+    @State private var tools: MacTools?
+    @Environment(Panel.self) private var panel
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Group {
+            if let tools {
+                PanelSign(title: "Pick what to run here", line: "This list goes as soon as there is a device.", symbol: "laptopcomputer", colour: .secondary)
+                if tools.hasXcode {
+                    row("iphone", "iPhone and iPad simulators", "Add iOS in Xcode › Settings › Components", "file:///Applications/Xcode.app")
+                } else {
+                    row("iphone", "iPhone and iPad simulators", "Install Xcode, then open it once", "macappstore://apps.apple.com/app/id497799835")
+                }
+                switch tools.android {
+                case .missing: row("smartphone", "Android emulators", "Install Android Studio, then open it once", "https://developer.android.com/studio")
+                case .unopened: row("smartphone", "Android emulators", "Open Android Studio and finish its setup", studio)
+                case .onlyInStudio: row("smartphone", "Android emulators", "Add one in Android Studio’s Device Manager", studio)
+                case .ready: PanelLink(symbol: "smartphone", title: "Android emulators", detail: "Make one") { panel.page = .add }
+                }
+                if !hasPhone {
+                    let needs = !tools.hasXcode && tools.android == .missing
+                    PanelLink(symbol: "laptopcomputer.and.iphone", title: "Your own phone", detail: needs ? "Android or iPhone. Needs one of these too" : "Pair it over Wi-Fi") {
+                        panel.page = .addPhone
+                    }
+                }
+            } else {
+                Looking("Looking at what this Mac has")
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                tools = await MacTools.look()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    private var studio: String { URL(filePath: AndroidTools.studio).absoluteString }
+
+    private func row(_ symbol: String, _ title: String, _ detail: String, _ link: String) -> some View {
+        PanelLink(symbol: symbol, title: title, detail: detail) { openURL(URL(string: link)!) }
+    }
+}
+
 /// The + page: a device on the spare Mac, or a phone of your own.
 private struct AddPage: View {
     let rig: RigModel
-    @State private var isPhone = false
+    @State var isPhone: Bool
     @Environment(Panel.self) private var panel
 
     var body: some View {
         if rig.canMakeDevices, !isPhone {
-            NewDevicePages(place: rig.isHere ? "on this Mac" : "on the spare Mac", taken: rig.devices.map(\.name) + rig.additions.map(\.name), back: { panel.page = .home }) {
+            NewDevicePages(
+                place: rig.isHere ? "on this Mac" : "on the spare Mac",
+                toolsHint: rig.isHere ? studioHint : "Press Check again in Settings there.",
+                taken: rig.devices.map(\.name) + rig.additions.map(\.name), back: { panel.page = .home }
+            ) {
                 kinds
             } load: {
                 await rig.catalog()
@@ -315,8 +443,8 @@ private struct AddPage: View {
                 let why = await rig.add(new)
                 // To where it can be seen coming.
                 if why == nil {
-                    if panel.page == .add { (panel.page, panel.tab, panel.hereTab) = (.home, .devices, .devices) }
-                } else if !panel.isOpen || panel.page != .add {
+                    if isShown { (panel.page, panel.tab, panel.hereTab) = (.home, .devices, .devices) }
+                } else if !panel.isOpen || !isShown {
                     rig.message = .init(avd: "", text: "\(new.name) was not created. \(why ?? "")", asks: false)
                 }
                 return why
@@ -327,6 +455,16 @@ private struct AddPage: View {
                 Text(NoPhones.line).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 PairButtons()
             } foot: {}
+        }
+    }
+
+    private var isShown: Bool { panel.page == .add || panel.page == .addPhone }
+
+    private var studioHint: String {
+        switch MacTools.android() {
+        case .missing: "Install Android Studio, then open it once."
+        case .unopened: "Open Android Studio and finish its setup."
+        case .onlyInStudio, .ready: "Add a device in Android Studio’s Device Manager instead. It is listed here too."
         }
     }
 
@@ -364,8 +502,7 @@ private struct AddProjectPage: View {
                 if hasAsked {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(AskAI.hasClaudeCode ? "Press Return in Claude Code. The file shows here once it is written." : "Paste the prompt into your agent. The file shows here once it is written.")
-                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Hint(AskAI.hasClaudeCode ? "Press Return in Claude Code. The file shows here once it is written." : "Paste the prompt into your agent. The file shows here once it is written.")
                     }
                 }
             }
@@ -391,7 +528,7 @@ private struct AddProjectPage: View {
 
     private func ask(byLink: Bool) {
         hasAsked = true
-        if byLink { AskAI.open(AIPrompt.writeRecipe, in: folder) } else { AskAI.copy(AIPrompt.writeRecipe) }
+        if byLink { AskAI.open(AIPrompt.writeRecipe, in: folder) } else { NSPasteboard.copy(AIPrompt.writeRecipe) }
     }
 
     private func leave() { (panel.page, panel.tab) = (.home, .builds) }

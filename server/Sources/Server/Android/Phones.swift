@@ -3,6 +3,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import MobileRigShared
 
 struct UsbPhone {
     var serial: String
@@ -27,44 +28,7 @@ func parseUsbPhones(_ text: String) -> [UsbPhone] {
     }
 }
 
-// MARK: What a phone is told
-
-/// Messages to the program on the phone, big-endian. The app has the same for a phone on Wi-Fi.
-enum PhoneMessage {
-    enum Phase: UInt8 { case down = 0, move, up }
-
-    private static func short(_ value: Int) -> [UInt8] { [UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)] }
-
-    /// `x` and `y` are fractions of the screen, so a turn on the way can't put them outside it.
-    static func touch(_ phase: Phase, finger: Int, x: Double, y: Double) -> Data {
-        func part(_ value: Double) -> [UInt8] { short(Int((min(1, max(0, value)) * 65535).rounded())) }
-        return Data([1, phase.rawValue, UInt8(clamping: finger)] + part(x) + part(y))
-    }
-
-    static func key(down: Bool, _ code: Int) -> Data { Data([2, down ? 1 : 0] + short(code)) }
-
-    static func text(_ text: String) -> Data {
-        let bytes = [UInt8](text.cut(to: 300).utf8)
-        return Data([3] + short(bytes.count) + bytes)
-    }
-
-    /// Said for each picture that has arrived, so the phone knows when the link is slow and sends less.
-    static let gotPicture = Data([4])
-
-    /// Android keycodes for the app's named keys; anything else printable is typed as text.
-    static let keycodes = [
-        "GoBack": 4, "GoHome": 3, "AppSwitch": 187, "Enter": 66, "Backspace": 67, "Delete": 112, "Tab": 61,
-        "Escape": 111, "ArrowUp": 19, "ArrowDown": 20, "ArrowLeft": 21, "ArrowRight": 22,
-    ]
-
-    static let program = "/data/local/tmp/mobilerig-android.jar"
-
-    /// The shell line that starts the program. Every value here is ours, not a user's.
-    static func start(_ name: String) -> String { "CLASSPATH=\(program) app_process / io.github.mks01.mobilerig.Main \(name)" }
-
-    /// A new one each time: a program from before may still be ending.
-    static func newName() -> String { "mobilerig_" + String(format: "%016llx", UInt64.random(in: .min ... .max)) }
-}
+// MARK: Its screen
 
 /// A TCP connection to the rig's own loopback, where adb's forward listens.
 private final class Loopback: @unchecked Sendable {
@@ -129,13 +93,13 @@ private final class PhoneSession: @unchecked Sendable {
 
     init?(adb: String, serial: String, jar: String) {
         (self.adb, self.serial) = (adb, serial)
-        let name = PhoneMessage.newName()
-        guard Adb.run(adb, serial, ["push", jar, PhoneMessage.program]).ok else { return nil }
+        let name = PhoneProgram.newName()
+        guard Adb.run(adb, serial, ["push", jar, PhoneProgram.path]).ok else { return nil }
         let forwarded = Adb.run(adb, serial, ["forward", "tcp:0", "localabstract:\(name)"])
         guard let port = Int(forwarded.text.trimmingCharacters(in: .whitespaces)), port > 0 else { return nil }
         self.port = port
         func unforward() { _ = Adb.run(adb, serial, ["forward", "--remove", "tcp:\(port)"], timeout: 10) }
-        guard let program = try? Child([adb, "-s", serial, "shell", PhoneMessage.start(name)]) else {
+        guard let program = try? Child([adb, "-s", serial, "shell", PhoneProgram.start(name)]) else {
             unforward()
             return nil
         }
@@ -225,15 +189,19 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
     private let jar: String
     private let lock = NSLock()
     private var facts: [String: (api: Int?, abi: String?)] = [:]
+    private let connected: Shared<[UsbPhone]>
+    private let reverses = Reverses()
 
     public init(sdk: String, jar: String) {
-        (adb, self.jar) = ("\(sdk)/platform-tools/adb", jar)
+        let adb = "\(sdk)/platform-tools/adb"
+        (self.adb, self.jar) = (adb, jar)
+        connected = Shared(age: readingSeconds) {
+            guard FileManager.default.isExecutableFile(atPath: adb) else { return [] }
+            return parseUsbPhones(Child.run([adb, "devices", "-l"], timeout: 15).text)
+        }
     }
 
-    private func phones() -> [UsbPhone] {
-        guard FileManager.default.isExecutableFile(atPath: adb) else { return [] }
-        return parseUsbPhones(Child.run([adb, "devices", "-l"], timeout: 15).text)
-    }
+    private func phones() -> [UsbPhone] { connected.get() ?? [] }
 
     private func find(_ id: String) -> UsbPhone? { phones().first { usbID($0.serial) == id } }
 
@@ -262,6 +230,11 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
         }
     }
 
+    public func reach(_ ports: Set<Int>) {
+        guard !ports.isEmpty || !reverses.isEmpty else { return }
+        reverses.settle(adb, phones().filter { $0.state == "device" }.map { ($0.serial, $0.serial) }, ports)
+    }
+
     public func memory() -> [DeviceMemory] { [] }
 
     public func workloads() -> [Workload] {
@@ -277,26 +250,20 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
     public func open(_ id: String) throws -> DeviceSession? {
         guard let p = find(id), p.state == "device" else { return nil }
         guard FileManager.default.fileExists(atPath: jar) else {
-            throw OpenError("The rig has no phone program. Press Check again on the rig.")
+            throw OpenError("The rig has no phone program. Press Check again in Settings on the rig.")
         }
         guard let session = PhoneSession(adb: adb, serial: p.serial, jar: jar) else {
             FileHandle.standardError.write(Data("mobilerigd: could not mirror a phone\n".utf8))
             throw OpenError("Could not start mirroring the phone. Replug it and try again.")
         }
         let (adb, serial) = (self.adb, p.serial)
-        let logs = Held<Child>()
         return DeviceSession(
-            start: { frame, failed, log in
-                session.start(frame: frame, failed: failed)
-                logs.set(logcat(adb, serial, line: log))
-            },
+            start: { session.start(frame: $0, failed: $1) },
+            log: { logcat(adb, serial, line: $0) },
             touch: { session.touch(id: $0, x: $1, y: $2, isDown: $3) },
             key: { session.key($0) },
             actions: PhoneActions(adb: adb, serial: serial),
-            close: {
-                session.close()
-                logs.end()?.signalGroup(SIGKILL)
-            })
+            close: { session.close() })
     }
 
     public func install(_ id: String, path: String) -> ActionResult {
@@ -319,4 +286,5 @@ private struct PhoneActions: DeviceActions {
 
     func openURL(_ url: String) -> ActionResult { Adb.open(adb, serial, url: url) }
     func app(_ action: AppAction, _ package: String) -> ActionResult { Adb.app(adb, serial, action, package, word: "phone") }
+    func launch(_ package: String, with words: [String]) -> ActionResult { Adb.launch(adb, serial, package, words, word: "phone") }
 }

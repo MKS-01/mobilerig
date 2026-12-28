@@ -1,4 +1,5 @@
 import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 import Observation
 import SwiftUI
@@ -28,7 +29,6 @@ final class MacSetup {
     /// Why the last thing the person asked for did not work.
     var problem: String?
     private(set) var isWorking = false
-    var turnedAway: String? { if case .turnedAway(let why) = page { why } else { nil } }
 
     /// Past the code: closing the panel must not lead back to the first page.
     var isUnderWay: Bool {
@@ -50,10 +50,24 @@ final class MacSetup {
     static let unfinished = "unfinishedRig"
     init(looks: Bool = true) {
         self.looks = looks
-        if looks, Role.saved == nil, let rig = UserDefaults.standard.string(forKey: Self.unfinished), Pairing.isCallsign(rig) {
+        if looks, Role.saved != .rig, let rig = UserDefaults.standard.string(forKey: Self.unfinished), Pairing.isCallsign(rig) {
             (rigName, page) = (rig, .finishing)
         }
     }
+
+    /// What the panel says elsewhere about a setup that goes on, or ended with something to read. Nil for none.
+    var note: (title: String, detail: String?, isBad: Bool)? {
+        let name = RigModel.shownName(of: rigName)
+        switch page {
+        case .finishing where steps.contains { $0.state == .failed }: return ("Setting up \(name)", "One step did not work", true)
+        case .finishing: return ("Setting up \(name)", steps.isEmpty ? "Waiting for the rig to start" : steps.place, false)
+        case .turnedAway: return ("\(name) was not set up", "It has no room for this Mac", true)
+        default: return nil
+        }
+    }
+
+    /// At launch: a setup the last one left goes on, whether or not its page is ever opened.
+    func resume(for rig: RigModel) { if looks, page == .finishing { follow(for: rig) } }
 
     /// When the panel opens: goes on where it was, or looks for a rig.
     func begin(for rig: RigModel) async {
@@ -197,6 +211,8 @@ struct MacSetupPages: View {
     let rig: RigModel
     let model: MacSetup
     let back: () -> Void
+    /// To this Mac's own devices while the rig sets up. Nil in the first run, which has none yet.
+    let leave: (() -> Void)?
     let done: () -> Void
     @State private var attempt = 0
 
@@ -233,7 +249,7 @@ struct MacSetupPages: View {
                 Button("Set address…") { Task { await model.setAddress() } }.disabled(model.isWorking)
             }
         case .looking:
-            sign("Now the other Mac", "Open the app on it, pick “The spare one”, and go on until it asks for a code.", "macmini", .blue) {
+            sign("Now the other Mac", "Open the app on it and pick “I have a spare Mac too”, then “This is the spare one”. Go on until it asks for a code.", "macmini", .blue) {
                 Button("Back", action: back)
                 Spacer()
                 ProgressView().controlSize(.small)
@@ -287,7 +303,7 @@ struct MacSetupPages: View {
     private var finishing: some View {
         let hasFailed = model.steps.contains { $0.state == .failed }
         let name = RigModel.shownName(of: model.rigName)
-        return PanelPage(title: hasFailed ? "One step did not work" : "Setting up \(name)", detail: hasFailed ? "Setting up \(name)" : model.steps.place) {
+        return PanelPage(title: hasFailed ? "One step did not work" : "Setting up \(name)", detail: hasFailed ? "Setting up \(name)" : model.steps.place, back: leave) {
             if model.steps.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)

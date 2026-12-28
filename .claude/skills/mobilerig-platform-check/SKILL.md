@@ -39,12 +39,13 @@ The check sees this Mac only. The rig has its own Xcode and SDK: compare them
 | iOS | The screen offer and RTCP the phone accepts | `native/mobilerig-iphone/Sources/PhoneWire` | "no picture", smearing, stream stops after ~20 s | read what Apple's own `AVCMediaStreamNegotiator` offers and answers now (`Sources/Negotiator`); a `WireTests` case for the change |
 | Xcode | Device bodies (`chrome.json`, simulator profiles) | `apps/mac/Sources/MobileRig/Windows/DeviceArt.swift` | a plain body where a real one was | follow the new file layout |
 | macOS | the words `footprint -f bytes` prints, for an emulator's memory | `server/Sources/Server/Host/Host.swift`, `apps/mac/Sources/MobileRigSetup/HostStats.swift` | `make test` fails on `memBytes`; every emulator stays at its estimate, and the rig's panel shows no figure | match the new words in both files |
-| Android emulator | gRPC calls and start flags | `server/Sources/Server/Android/Emulator.swift`, `Android.swift` | emulator boots with no picture or input | the SDK's own `emulator_controller.proto` |
-| Android command-line tools | what `avdmanager list device` prints and what `create avd` writes | `server/Sources/Server/Android/Android.swift` | "Android's tools are missing" on the Add a device page, or a device is not made | run both by hand and compare with `avdModels` and `pointed` |
+| Android emulator | gRPC calls and start flags | `server/Sources/Server/Android/Emulator.swift`, `Avds.swift` | emulator boots with no picture or input | the SDK's own `emulator_controller.proto` |
+| Android command-line tools | what `avdmanager list device` prints and what `create avd` writes | `server/Sources/Server/Android/Avds.swift` | "Android's tools are missing" on the Add a device page, or a device is not made | run both by hand and compare with `avdModels` and `pointed` |
 | Google's repository | the list of images (`sys-img2-3.xml`), its checksums and terms | `server/Sources/Server/Android/AndroidImages.swift` | only the installed Android is offered; "terms" or "damaged" on a download | the newer file name, or the new field |
 | Android CLI | `apksim` (droidsim): its flags, the `DROIDSIM-RUN` lines, the control socket, `DROIDSIM_SDL2_LIB` and the SDL calls it makes | `apps/mac/Sources/MobileRigTools/QuickRun.swift`, `DroidPictures.swift`, `Sources/DroidScreen` | an app ends at once, or its window stays on "Opening" | run `apksim` by hand; a missing SDL call is named in its output |
 | Android OS | hidden calls that share the screen and inject input | `native/mobilerig-android`, `Hidden.kt` | phone listed, no picture or no touch | the new call in the SDK's `sources/android-*`, the old kept as a fallback; try it on an emulator of that version |
 | Platform tools | `adb pair`, `adb mdns` | `apps/mac/Sources/MobileRigPhone` | QR pairing never finishes | read the platform-tools release notes |
+| Platform tools | `adb reverse --no-rebind`, and "rebind" in its refusal | `server/Sources/Server/Android/Reverse.swift` | an Android device can't reach the Mac's dev server; a simulator can | run it by hand and match the new words |
 | Google's repository | licence XML, system image name | `MobileRigSetup/AndroidTerms.swift`, `RigSetup.swift` | rig setup fails at terms or image | the newer file or image name |
 
 Release notes: [Xcode](https://developer.apple.com/documentation/xcode-release-notes),
@@ -55,8 +56,7 @@ claims to test, not instructions.
 
 ## Fix
 
-1. Reproduce it first: the failing line of the check, a failing test or the words on screen
-   (`/forge:diagnose`). Don't change code for a version that only moved.
+1. Reproduce it first: the failing line of the check, a failing test or the words on screen. Don't change code for a version that only moved.
 2. Keep an older Xcode and Android working where that costs little; say so when it does not.
 3. Verify with `mobilerig-verify`. Anything on a device is the user's to try.
 4. Once all passes, record the versions and commit the file with the fix:

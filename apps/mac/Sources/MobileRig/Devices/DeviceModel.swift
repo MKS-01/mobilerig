@@ -10,7 +10,10 @@ import UniformTypeIdentifiers
 final class DeviceModel {
     let avd: String
     let rig: RigModel
+    /// Without its figures, which change every second: whatever reads this would be drawn again each time.
     private(set) var stream = StreamSnapshot()
+    /// For the title alone.
+    private(set) var figures: (fps: Int, roundTripMs: Double?) = (0, nil)
 
     @ObservationIgnored private var engine: (any DeviceStream)?
 
@@ -36,6 +39,9 @@ final class DeviceModel {
     /// Which log window is its.
     var logs: (id: String, value: String) { app.map { ("quick-logs", $0.id) } ?? ("logs", rig.windowID(avd)) }
 
+    /// Which Mac runs it; nil for a phone or an iPhone of this Mac's, and an app.
+    var placeName: String? { isOnThisMac || isApp ? nil : rig.placeName }
+
     var isLive: Bool { stream.status == .streaming }
     var canDrive: Bool { isLive && stream.mayDrive }
 
@@ -60,14 +66,25 @@ final class DeviceModel {
         }
         self.engine = engine
         rig.screens[avd] = self
+        askForLogs()
         defer {
             self.engine = nil
             if rig.screens[avd] === self { rig.screens[avd] = nil }
         }
         async let streaming: Void = engine.run()
         async let logging: Void = isApp ? () : follow(engine.logs)
-        for await snapshot in engine.snapshots { stream = snapshot }
+        for await snapshot in engine.snapshots { take(snapshot) }
         _ = await (streaming, logging)
+    }
+
+    /// The log is read only for a log window or an agent.
+    func askForLogs() { engine?.want(logs: rig.wantsLog(of: avd)) }
+
+    private func take(_ snapshot: StreamSnapshot) {
+        if figures != (snapshot.fps, snapshot.roundTripMs) { figures = (snapshot.fps, snapshot.roundTripMs) }
+        var rest = snapshot
+        (rest.fps, rest.roundTripMs, rest.decodeMs) = (0, nil, nil)
+        if rest != stream { stream = rest }
     }
 
     private func follow(_ logs: AsyncStream<LogEvent>) async {

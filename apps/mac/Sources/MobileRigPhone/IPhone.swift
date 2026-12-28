@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import MobileRigSetup
+import MobileRigShell
 import MobileRigStream
 
 /// A real iPhone or iPad this Mac has paired, over Wi-Fi or a cable. Pairing is Apple's, in Device Hub.

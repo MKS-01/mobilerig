@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 import MobileRigStream
 
 /// The rig's own panel makes and deletes devices through `mobilerigd devices`, run as _mobilerig: this Mac holds no key
@@ -8,8 +9,6 @@ public enum RigDevices {
         public let device: RigDevice
         public let belongings: RigBelongings
         public var id: String { device.avd }
-
-        public init(device: RigDevice, belongings: RigBelongings) { (self.device, self.belongings) = (device, belongings) }
     }
 
     private struct Answer: Decodable {
@@ -31,7 +30,7 @@ public enum RigDevices {
         return value
     }
 
-    private static let tooOld = Shell.Failure("The rig server did not answer. Press Check again.")
+    private static let tooOld = Shell.Failure("The rig server did not answer. Press Check again in Settings.")
 
     public static func list() async throws -> [Item] { try await read(["list"], as: [Item].self) }
     public static func catalog() async throws -> RigCatalog { try await read(["catalog"], as: RigCatalog.self) }

@@ -87,7 +87,7 @@ What crosses the link when a Mac opens a device. The app pinned the rig's certif
    `?confirm=1`. At the most it answers `409` and refuses, whatever is sent.
 4. **Connect the stream.** The app opens `/v1/stream`. The rig answers at once with a `device`
    message (where this window starts, `null` if nothing), then a key frame and recent logs if a
-   device is shown.
+   device is shown and this viewer wants them.
 5. **Choose a device.** The app sends `{ "type": "select", "avd": "Pixel_8" }`. Only this
    connection changes. The rig opens the device's session if no other window has, answers
    `{ "type": "device", "avd": "Pixel_8" }`, and sends a key frame, then video.
@@ -114,7 +114,7 @@ handshake fails.
 ## Pause
 
 The rig's own app can pause it. While paused `mobilerigd` cancels builds, shuts down emulators and
-simulators and closes every device's session, saying why in a `notice`. `boot`, both installs and
+simulators and closes every device's session, saying why in a `notice`, and every [tunnel](#websocket-v1tunnel). `boot`, both installs and
 `POST /v1/builds` and `/v1/projects/remove` answer `409` and are audited, and `select` is refused in words. `stop`, reading and
 the lists still work. No route sets or clears it.
 
@@ -144,6 +144,7 @@ Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, w
 | `POST /v1/builds` request body | 65,536 |
 | Binary video frame (header + one access unit) | 2,097,152 |
 | Build upload, `POST /v1/devices/:avd/install` only | 536,870,912 |
+| One piece of a [tunnelled](#websocket-v1tunnel) connection | 65,536 |
 
 A message over a limit is refused before it is parsed.
 
@@ -152,7 +153,7 @@ A message over a limit is refused before it is parsed.
 ### `GET /v1/hello`
 
 ```json
-{ "protocol": 1, "daemon": "mobilerigd", "version": "0.1.0+abc1234", "rig": "rig-alpha" }
+{ "protocol": 1, "daemon": "mobilerigd", "version": "1.0.0+abc1234", "rig": "rig-alpha" }
 ```
 
 `rig` is a callsign (`^[a-z][a-z0-9-]{0,31}$`), never the hostname. Unknown keys are
@@ -174,9 +175,10 @@ refused. `version` is the app's version and the server's last commit, stamped wh
 `adding` (optional, absent when nothing is) lists the devices being made:
 `{ id, name, platform, model, system, phase, doneBytes?, totalBytes?, error? }`, with `phase` one of `waiting`,
 `downloading`, `creating` or `failed`. One that is there leaves it and is among `devices`; a failed one stays, with why in
-`error`, until it is dismissed. `tablet` (optional) is `true` on a tablet, whose name need not say so.
+`error`, until it is dismissed. `paused` (optional) is `true` while the rig is [paused](#pause). `tablet` (optional) is `true` on a tablet, whose name need not say so.
 
-`simctl` takes 20 s and more while a simulator boots, so the simulators here can be a read old: `mobilerigd`
+Simulators and phones are read at most every 3.5 s, whoever asks, so a change made outside `mobilerigd` can show that much later.
+`simctl` takes 20 s and more while a simulator boots, so the simulators can also be a read old: `mobilerigd`
 waits 1 s and then gives the last list, with `booting` and `stopping` still current. A Mac should give
 this request and `/v1/activity` longer than `hello`, which stays quick.
 
@@ -259,7 +261,7 @@ a command or a path. Debug builds: an Android APK, or an iOS app for simulators.
 | `POST /v1/builds/clear` `{ "project": "<name>" }` | Deletes that project's finished builds, with their output and apps; waiting and running ones stay. `{ ok, text }`, `409` when there is none. Build numbers are not reused | `build.clear` |
 | `POST /v1/projects/remove` `{ "project": "<name>" }` | Deletes the project from the rig: its source, what was installed beside it and its builds. `{ ok, text }`, `409` for an unknown project, one that is being built or files that would not go, and while paused. The body follows the same rules as `POST /v1/builds`. Sending the folder again brings it back | `project.remove` |
 | `POST /v1/builds/:id/cancel` | Cancels a waiting build, or stops the running one's process group (Gradle's daemon is not in it: it cancels its build, then exits after 10 idle minutes) | `build.cancel` |
-| `POST /v1/builds/:id/install/:avd` | Installs a passed build on a running device of its platform and opens it. `409` for a device of the other platform | `build.install` |
+| `POST /v1/builds/:id/install/:avd` | Installs a passed build on a running device of its platform and opens it, with the recipe's `launch` arguments if it has any. `409` for a device of the other platform | `build.install` |
 | `GET /v1/builds/:id/artifact` | A passed build's APK, for a phone the Mac reaches itself. `404` for any other build, an iOS one included | `build.download` |
 
 A project's name matches `^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$`: no dots or slashes, since it names a
@@ -276,12 +278,14 @@ hostname and private network addresses replaced.
 
 ### `GET /v1/activity`
 
-What the rig is doing now. The Mac app asks with the device list, every 2 s while something of it is
-on screen and every 15 s otherwise. `rig`, then:
+What the rig is doing now. The Mac app asks with the device list, every 2 s, and only while it shows the
+rig. With `?hardware=0`, `hardware` is `null` and macmon is left alone: the app asks for the hardware only
+while it shows it. What each device takes is read at most every 3.5 s, whoever asks. `rig`, then:
 
-- `hardware`: `chip`, `gpuCores`, `p` and `e` (`pct`, `mhz`, `cores`), `gpu` (`pct`,
-  `mhz`), `power` (`cpuW`, `gpuW`, `mediaW`, `totalW`), `tempC`, `fansRpm`. From macmon, which
-  mobilerigd runs only while someone polls (it stops 6 s after the last request). `null` where
+- `hardware`: `chip`, `gpuCores`, `p` and `e` (`pct`, `mhz`, `cores`, and `label`, macmon's
+  letter for the kind of core: `E`, `P` or `S`; which two a chip has differs), `gpu` (`pct`, `mhz`), `power` (`cpuW`, `gpuW`, `mediaW`, `totalW`), `tempC`, `fansRpm`. A `pct` is the share
+  of time it was busy, 0 to 100. From macmon, which
+  mobilerigd runs only while someone asks for it (it stops 6 s after the last request). `null` where
   macmon is not installed.
 - `memory`: the same `HostMemory` as `/v1/rig`.
 - `paused` (optional): `true` while the rig is [paused](#pause), absent otherwise.
@@ -359,6 +363,7 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 | `pace` | rig → Mac | Nothing else. First on a stream over Wi-Fi: answer each picture |
 | `seen` | Mac → rig | Nothing else. A binary message has arrived. Only after `pace` |
 | `refresh` | Mac → rig | Nothing else. The next picture has to be a key frame. Only after `pace` |
+| `logs` | both | `on`: a boolean. First from the rig, `false`: the device's log is off, and this Mac may now ask. From the Mac: whether to send it. Only on a stream opened with `?logs=0` |
 | `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Not sent since 2026-12-24: it told a Mac on a network to watch only, and `mobilerigd` listens on Thunderbolt and loopback alone. The app treats a connection as allowed until told otherwise, so the type stays reserved |
 | `log` | rig → Mac | `lines`: up to 200 of `{ t, level, tag, pid, msg }`: `t` ms since the epoch (device clock), `level` one of `V D I W E F`, `tag` ≤ 64 chars, `msg` ≤ 1000 chars (the rig cuts longer ones) |
 
@@ -371,8 +376,11 @@ last. No message can carry a command or a file: `openUrl` and
 before they are single-quoted into the device's shell. `app` and `openUrl` are written to
 the rig's audit log (time, action, target, result).
 
-`mobilerigd` sends `log` batches every 100 ms and replays its last 500 lines to a viewer that
-connects. When the device rotates or folds, the picture changes shape and the stream restarts at
+A device's log is read only while a viewer wants it. The app opens `/v1/stream?logs=0`, and sends `logs` when a
+log window or an agent reads the log. A stream opened without it gets the log from the start, as an older app
+expects; an older `mobilerigd` takes no notice of the query, never sends `logs` and must not be sent it. Asked for,
+the log starts with up to its last 500 lines (a simulator's of the last 5 minutes, after a second or two), then comes in `log`
+batches every 100 ms. When the device rotates or folds, the picture changes shape and the stream restarts at
 the new size with a key frame. A simulator's picture turns after a `rotate` also when the app on
 screen stays upright, and then shows that app sideways. A viewer that sends `log`, `notice`, `device`,
 `drive` or `pace` is closed with `1008`.
@@ -383,6 +391,34 @@ the socket with code `1008` (policy violation). A control frame over 125 bytes c
 A peer can't make `mobilerigd` hold work or bytes without end. Of the `select`s sent while a device opens,
 only the newest is acted on, and a rig opens at most 8 devices at once. A device takes 8 actions at once, running and waiting; further ones are
 answered with an error `notice` and audited as failed. A connection with over 16 MiB unsent is closed.
+
+## WebSocket `/v1/tunnel`
+
+Lets a device reach a dev server on the Mac as its own `localhost`. The Mac opens every connection: it listens nowhere for this, and the rig never
+names a port or an address to it.
+
+1. The Mac opens `/v1/tunnel?port=8081`. `mobilerigd` listens on the rig's `127.0.0.1:8081`, never on another address, and sends
+   `{ "type": "ready" }`. The port stays open as long as this WebSocket. The Mac sends no messages on it, only WebSocket pings.
+2. A device connects to that port. `mobilerigd` sends `{ "type": "open", "id": "<32 lowercase hex>" }`.
+3. Within 10 s the Mac opens `/v1/tunnel/<id>`, connects to the same port on its own loopback, and copies. An id is random and works once; any
+   other answers `404`.
+4. On that WebSocket each binary message is the next bytes of the connection, at most 65,536. An empty one says that this side has finished
+   sending; the other may go on. When both have, the rig closes it with `1000`. Neither side reads faster than the other takes it.
+   A connection is ended when either end takes nothing for 60 s once the buffers are full, as an app stopped in a debugger can.
+
+- **Ports:** 1024 to 65535, but not the rig's own: 5037, 5554–5683, 7412, 7413 and 8554–8682, and none that a program on the rig already has.
+- **At most** 8 ports, and 32 connections in all: further ones are closed at once.
+- The same Mac opening the same port again takes it over, since the rig can be slow to notice a pulled cable. Another Mac is refused.
+- **Silence:** `mobilerigd` ends any WebSocket it has heard nothing on for 120 s, so the Mac pings both kinds.
+- **Closed by the rig:** `1000` when both sides have finished; `1011` when the device's connection was cut; `1001` when the rig ends it (it was
+  paused, or the port was opened again); `1008` when a port is refused, for any message on a port's WebSocket and for a text one on a connection's. The
+  reason is in words. An older `mobilerigd` answers `404`.
+- **Audited** as `tunnel.open`, refusals included, and `tunnel.close` with the port, never what went through.
+- **Devices:** a simulator shares the rig's loopback as it is. For each emulator and USB phone that is up, `mobilerigd` runs `adb reverse` for the open
+  ports, within a few seconds of the port opening or the device being ready, and takes off what it set when the port closes.
+- **`mobilerigd --local`** answers `ready` and does not listen: a simulator on that Mac already shares `localhost` with the dev server, which holds the
+  port. Its emulators get `adb reverse` in the same way.
+- **What it lets in:** while a port is open, any program on the rig, a build included, can talk to that dev server.
 
 ## A real phone's own hop
 
@@ -420,7 +456,7 @@ What a refusal looks like, so a client knows what it is looking at.
 | Rig | `404` | No device by that name, or this rig has no device manager |
 | Rig | `409` | The action cannot run: the device is not running, the rig is full, or `confirm` is needed |
 | Rig | `415` | An install that is not an APK |
-| Rig | `426` | `/v1/stream` without a WebSocket upgrade |
+| Rig | `426` | `/v1/stream` or `/v1/tunnel` without a WebSocket upgrade |
 | Stream | close `1008` | A malformed or unknown message, a message in the wrong direction, or too large |
 | TLS | handshake fails | The peer is not pinned, or the rig is reached at an address its certificate does not name |
 

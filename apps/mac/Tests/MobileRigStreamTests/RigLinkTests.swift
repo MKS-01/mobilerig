@@ -62,8 +62,13 @@ final class RigLinkTests {
             let socket = paired.streamSocket()
             socket.resume()
             try await socket.send(.string(ControlMessage.ping(id: 7).json))
-            guard case .string(let reply) = try await socket.receive() else { return #expect(Bool(false), "expected text") }
-            #expect(RigMessage(json: reply) == .pong(id: 7))
+            // First that the log is off until asked for, which the asking then has to pass the rig's checks.
+            try await socket.send(.string(ControlMessage.logs(on: true).json))
+            try await socket.send(.string(ControlMessage.ping(id: 8).json))
+            for expected in [RigMessage.logs, .pong(id: 7), .pong(id: 8)] {
+                guard case .string(let reply) = try await socket.receive() else { return #expect(Bool(false), "expected text") }
+                #expect(RigMessage(json: reply) == expected)
+            }
             socket.cancel()
 
             // Another machine answering at the rig's address.
@@ -78,14 +83,33 @@ final class RigLinkTests {
             await #expect(throws: (any Error).self) { try await stranger.install(apk, on: "none") { _ in } }
             await #expect(throws: (any Error).self) { try await self.firstMessage(on: stranger) }
         }
-        do {
-            let whole = Data([0] + (1...31).map(UInt8.init))
-            // Only the part that is read: a sequence, version 1, and the 31 bytes left of the key.
-            let der = Data([0x30, 36, 2, 1, 1, 4, 31]) + whole.dropFirst()
-            let label = "EC PRIVATE " + "KEY-----"
-            let pem = "-----BEGIN \(label)\n\(der.base64EncodedString())\n-----END \(label)\n"
-            #expect(RigLink.privateKey(pem: pem)?.rawRepresentation == whole)
-        }
+    }
+
+    @Test func `a device on the rig reaches a dev server on this Mac, until the tunnel ends`() async throws {
+        let (port, onRig, dev) = (47414, 47415, 47416)
+        let server = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../server/.build/debug/mobilerigd").standardizedFileURL.path
+        try start(server, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--no-devices")
+        let page = home.appending(path: "bundle.js")
+        try Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 7) }).write(to: page)
+        try start("/usr/bin/python3", "-m", "http.server", "--bind", "127.0.0.1", "--directory", home.path, "\(dev)")
+        let link = try link(as: "alpha", pinning: "rig-alpha", port: port)
+        try await untilUp { _ = try await link.reach() }
+        try await untilUp { try self.run("/usr/bin/nc", "-z", "127.0.0.1", "\(dev)") }
+
+        let tunnel = Task { await RigTunnel(over: link, port: onRig, localPort: dev).run {} }
+        func fetch(to name: String) throws { try run("/usr/bin/curl", "-sf", "-m", "10", "-o", path(name), "http://127.0.0.1:\(onRig)/bundle.js") }
+        try await untilUp { try fetch(to: "got.js") }
+        #expect(try Data(contentsOf: home.appending(path: "got.js")) == Data(contentsOf: page))
+        #expect(await RigTunnel(over: link, port: 5037).run {} == .refused("That port can't be opened."))
+        // Nothing runs on this Mac's port: the device hears so at once.
+        let nobody = Task { await RigTunnel(over: link, port: 47417, localPort: 47418).run {} }
+        try await untilUp { try self.run("/usr/bin/nc", "-z", "127.0.0.1", "47417") }
+        #expect(throws: Failed.self) { try run("/usr/bin/curl", "-sf", "-m", "5", "http://127.0.0.1:47417/") }
+        nobody.cancel()
+        tunnel.cancel()
+        #expect(await tunnel.value == .lost)
+        try await untilUp { if (try? fetch(to: "late.js")) != nil { throw Failed() } }
     }
 
     @Test func `the right certificate on TLS 1_2 is refused`() async throws {

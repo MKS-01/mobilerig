@@ -24,6 +24,7 @@ extension Daemon {
         }
         lock.unlock()
         feed.session.close()
+        feed.finishLog()
     }
 
     func tell(_ viewer: Viewer, device: String?) {

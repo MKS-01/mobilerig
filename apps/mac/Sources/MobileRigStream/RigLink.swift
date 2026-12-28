@@ -1,5 +1,5 @@
-import CryptoKit
 import Foundation
+import MobileRigShared
 import Synchronization
 @preconcurrency import Security // SecIdentity and SecCertificate are immutable, but not marked so
 
@@ -20,7 +20,7 @@ public struct RigLink: Sendable {
             case .notPaired(let rig): "This Mac is not paired with \(rig) yet."
             case .badIdentity: "This Mac's identity in ~/.mobilerig can't be read. Pair it again."
             case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. Pairing writes one."
-            case .otherVersion(let rig): "\(rig) runs another version of MobileRig. Update the app on both Macs, then press Check again on the rig."
+            case .otherVersion(let rig): "\(rig) runs another version of MobileRig. Update the app on both Macs, then press Check again in Settings on the rig."
             }
         }
     }
@@ -38,6 +38,8 @@ public struct RigLink: Sendable {
     /// This Mac's name on the rig.
     public let callsign: String
     private let session: URLSession
+    /// Of its own: a page's many connections must not hold up what the panel asks the rig.
+    private let tunnels: URLSession
     private let tls: PinnedTLS
 
     /// Reads what pairing left on this Mac: the identity, the rig's certificate and its address.
@@ -66,8 +68,7 @@ public struct RigLink: Sendable {
         rig: String, host: String, port: Int, callsign: String,
         key: String, certificate: String, pinned: String
     ) throws {
-        guard let own = Self.certificate(pem: certificate), let theirs = Self.certificate(pem: pinned),
-            let identity = Self.identity(key: key, certificate: own)
+        guard let theirs = Keys.certificate(pem: pinned), let identity = Keys.identity(key: key, certificate: certificate)
         else { throw Problem.badIdentity }
         self.rig = rig
         self.host = host
@@ -82,21 +83,30 @@ public struct RigLink: Sendable {
         config.timeoutIntervalForRequest = 4
         tls = PinnedTLS(identity: identity, rig: theirs)
         session = URLSession(configuration: config, delegate: tls, delegateQueue: nil)
+        config.httpMaximumConnectionsPerHost = 64
+        tunnels = URLSession(configuration: config, delegate: PinnedTLS(identity: identity, rig: theirs), delegateQueue: nil)
     }
 
     /// The rig says this name itself, over the pinned link. It also goes onto ssh's command line.
     public static func isWirelessName(_ host: String) -> Bool { host.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9\-]{0,62}\.local/) != nil }
 
     /// The same way to the rig, not only the same rig.
-    func isSame(as other: RigLink) -> Bool { host == other.host && session === other.session }
+    public func isSame(as other: RigLink) -> Bool { host == other.host && session === other.session }
 
     func streamSocket() -> URLSessionWebSocketTask {
-        var request = request("wss", "/v1/stream")
+        // It asks for the log when someone reads it. An older mobilerigd takes no notice and always sends it.
+        var request = request("wss", "/v1/stream", query: "logs=0")
         // A quiet stream is watched by the pings, not by a request timeout.
         request.timeoutInterval = .infinity
         let socket = session.webSocketTask(with: request)
         socket.maximumMessageSize = VideoFrame.maxBytes
         return socket
+    }
+
+    func tunnelSocket(_ path: String, query: String? = nil) -> URLSessionWebSocketTask {
+        var request = request("wss", path, query: query)
+        request.timeoutInterval = .infinity
+        return tunnels.webSocketTask(with: request)
     }
 
     public func devices() async throws -> RigDeviceList {
@@ -123,14 +133,15 @@ public struct RigLink: Sendable {
         try await post("/v1/devices/\(avd)/delete", body: JSONEncoder().encode(["key": key]), timeout: 150)
     }
 
-    public func activity() async throws -> RigActivity {
-        try await answer(to: patient("/v1/activity"), as: RigActivity.self)
+    /// `withHardware`: how warm the rig is too, which starts a tool there. An older mobilerigd always says.
+    public func activity(withHardware: Bool) async throws -> RigActivity {
+        try await answer(to: patient("/v1/activity", query: withHardware ? nil : "hardware=0"), as: RigActivity.self)
     }
 
     /// For what the rig can be slow at while a simulator boots. Whether it is there at all is
     /// `reach()`'s to say, which keeps the short time.
-    private func patient(_ path: String) -> URLRequest {
-        var request = request("https", path)
+    private func patient(_ path: String, query: String? = nil) -> URLRequest {
+        var request = request("https", path, query: query)
         request.timeoutInterval = 30
         return request
     }
@@ -270,38 +281,6 @@ public struct RigLink: Sendable {
 
     // MARK: Reading what pairing wrote
 
-    package static func certificate(pem: String) -> SecCertificate? {
-        let base64 = pem.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()
-        guard let der = Data(base64Encoded: base64) else { return nil }
-        return SecCertificateCreateWithData(nil, der as CFData)
-    }
-
-    /// The openssl in macOS drops a key's leading zero bytes, about one key in 256, and CryptoKit
-    /// takes only all 32. Such a key is fine once the zeros are back.
-    static func privateKey(pem: String) -> P256.Signing.PrivateKey? {
-        if let key = try? P256.Signing.PrivateKey(pemRepresentation: pem) { return key }
-        // SEC 1: a sequence (0x30, its length), version 1 (02 01 01), then the key (04, its length).
-        let lines = pem.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("-----") }
-        guard let der = Data(base64Encoded: lines.joined()).map(Array.init), der.count > 7, der[0] == 0x30, der[1] < 0x80,
-            der[2...5].elementsEqual([2, 1, 1, 4]), case let count = Int(der[6]), (1..<32).contains(count),
-            der.count >= 7 + count
-        else { return nil }
-        return try? P256.Signing.PrivateKey(rawRepresentation: Data(count: 32 - count) + der[7..<7 + count])
-    }
-
-    /// In this process's memory only: nothing is added to a keychain.
-    package static func identity(key pem: String, certificate: SecCertificate) -> SecIdentity? {
-        guard let key = privateKey(pem: pem),
-            let secKey = SecKeyCreateWithData(
-                key.x963Representation as CFData,
-                [
-                    kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
-                    kSecAttrKeyClass: kSecAttrKeyClassPrivate,
-                ] as CFDictionary, nil)
-        else { return nil }
-        return SecIdentityCreate(nil, certificate, secKey)
-    }
-
     /// HostName in ~/.ssh/config decides which link is used (Thunderbolt or the network), so ssh is asked.
     package static func address(of rig: String) throws -> String {
         let ssh = Process()
@@ -376,7 +355,7 @@ private final class PinnedTLS: NSObject, URLSessionTaskDelegate {
     ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         switch challenge.protectionSpace.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
-            guard let trust = challenge.protectionSpace.serverTrust, isPinnedRig(trust) else {
+            guard let trust = challenge.protectionSpace.serverTrust, Keys.isPinned(trust, to: [rig]) else {
                 return (.cancelAuthenticationChallenge, nil)
             }
             return (.useCredential, URLCredential(trust: trust))
@@ -385,17 +364,5 @@ private final class PinnedTLS: NSObject, URLSessionTaskDelegate {
         default:
             return (.cancelAuthenticationChallenge, nil)
         }
-    }
-
-    /// The very certificate pinned at pairing, and still valid. That identifies the rig exactly,
-    /// so the address is not checked against the names in it: the rig may be on a new one.
-    private func isPinnedRig(_ trust: SecTrust) -> Bool {
-        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
-            SecCertificateCopyData(leaf) as Data == SecCertificateCopyData(rig) as Data
-        else { return false }
-        SecTrustSetPolicies(trust, SecPolicyCreateBasicX509())
-        SecTrustSetAnchorCertificates(trust, [rig] as CFArray)
-        SecTrustSetAnchorCertificatesOnly(trust, true)
-        return SecTrustEvaluateWithError(trust, nil)
     }
 }

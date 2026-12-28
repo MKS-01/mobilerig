@@ -76,29 +76,26 @@ struct DeviceMenu: View {
 enum AppPicker {
     /// The project folder the person chose, or nil.
     static func projectFolder(_ message: String = "Choose a project's folder. It needs a git repository and a mobilerig.toml.") -> URL? {
-        let panel = NSOpenPanel()
-        (panel.canChooseDirectories, panel.canChooseFiles) = (true, false)
-        panel.message = message
-        panel.prompt = "Choose"
-        return Panel.ask(panel.runModal) == .OK ? panel.url : nil
+        ask(message, "Choose", for: nil)
     }
 
     /// The .apk the person chose for droidsim, or nil.
     static func apk() -> URL? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "apk")].compactMap(\.self)
-        panel.message = "Choose an app you built or trust. A debug APK is in app/build/outputs/apk/debug."
-        panel.prompt = "Run"
-        return Panel.ask(panel.runModal) == .OK ? panel.url : nil
+        ask("Choose an app you built or trust. A debug APK is in app/build/outputs/apk/debug.", "Run", for: ["apk"])
     }
 
     /// The app file the person chose for a device, or nil.
     static func file(for device: RigDevice) -> URL? {
-        let panel = NSOpenPanel()
         let types = device.kind == .iphone ? ["app"] : device.platform == .ios ? ["app", "zip"] : ["apk"]
-        panel.allowedContentTypes = types.compactMap { UTType(filenameExtension: $0) }
-        panel.message = "Choose an app to install on \(device.name)"
-        panel.prompt = "Install"
+        return ask("Choose an app to install on \(device.name)", "Install", for: types)
+    }
+
+    /// A file of these types, or a folder when there are none.
+    private static func ask(_ message: String, _ prompt: String, for types: [String]?) -> URL? {
+        let panel = NSOpenPanel()
+        (panel.canChooseDirectories, panel.canChooseFiles) = (types == nil, types != nil)
+        panel.allowedContentTypes = types?.compactMap { UTType(filenameExtension: $0) } ?? []
+        (panel.message, panel.prompt) = (message, prompt)
         return Panel.ask(panel.runModal) == .OK ? panel.url : nil
     }
 }

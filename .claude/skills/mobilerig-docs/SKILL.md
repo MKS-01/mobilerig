@@ -35,14 +35,14 @@ once the user says they checked it on hardware.
 Short, but not bare (the user, 2026-12-25: 1,500 words was too much text, 700 was cut too far: keep it around 1,000). Each thing is said once;
 steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. In this order:
 
-1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line (each fits on one line), badge row, and a row of two links
-   (Get started, Guide). No status note and no pre-alpha badge.
+1. Left-aligned mark and `h1` on one line, a bold tagline that says plainly what it does, two short lines, and one line of links and facts
+   (Get started, Guide, macOS, Swift, license). No badges.
 2. **One picture, the poster**, with no caption; its alt text says it is a drawing. No other product picture
-   anywhere: the user found one per section ruined the page.
-3. **What it does**: the problem, one line that it is early, then a few bullets each for your phones, the Mac you work on, a
-   spare Mac and AI agents.
-4. **Get started**: the commands, three steps for one Mac, what some devices also need, and the spare Mac last, as optional.
-5. **How it works**: a line on how the app reaches each kind of device, then the diagram.
+   anywhere: the user found one per section ruined the page. Under it, one note that the app is early.
+3. **Get started**, before the features: the commands, then a fold for each setup (this Mac, open; an Android phone; an iPhone; a spare Mac)
+   with what it needs, two steps and a link to all of them in the guide.
+4. **What you can do**: a table named by the task, one or two sentences each with a link, and a second one for a spare Mac.
+5. **How it works**: the diagram, then a table of how the app reaches each kind of device.
 6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links
    `CONTRIBUTING.md` itself. There is no `SECURITY.md` (removed 2026-12-26).
 
@@ -53,7 +53,14 @@ redraw the board and the picture together.
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number
-is measured and in `.mobilerig/PLAN.md`, and a feature that isn't built (iOS builds, for now) isn't promised.
+is measured and in `.mobilerig/PLAN.md`, and a feature that isn't built (release builds, for now) isn't promised.
+
+## Guide style
+
+`docs/GUIDE.md` is the one doc with the steps: never start a second. In this order: choose your setup, one Mac, a phone, a device's window, this Mac's
+own devices, the spare Mac, what works on both, when something does not work, update, remove, what is checked. Steps are numbered and say which Mac
+they are on; button names are the app's own, in bold. A message a person can get stuck on has a row under "When something does not work".
+Headings are links from the README and the skills: after renaming one, check them all.
 
 ## When something changes
 
@@ -63,7 +70,7 @@ Find the change, then update only the homes it touches:
    (a command, flag, default, number, screen, message, limit, name).
 2. Re-derive, don't recall. The app's wording: its views in `apps/mac/Sources`.
    Daemon flags: `server/Sources/mobilerigd/main.swift`. Defaults and limits: the constant in code
-   (for example `defaultMaxMacs`). Wire: `server/Sources/Server/Daemon/Wire.swift`,
+   (for example `defaultMaxMacs`, which the app has too, as `RigTrust.maxMacs`). Wire: `server/Sources/Server/Daemon/Wire.swift`,
    and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for pairing.
 3. Edit each home. If the wire changed, `docs/PROTOCOL.md` is part of the same commit.
 4. If a decision was made or reversed, change its line in `.mobilerig/PLAN.md` (and in `CLAUDE.md`'s Decisions, if it changes how code is written), with the date and whose call it was. Replace what it
@@ -92,7 +99,7 @@ Find the change, then update only the homes it touches:
 
 ```bash
 bash scripts/check-private.sh   # no emails, home paths or keys
-make check                      # the server and its tests still build
+make check                      # the server, shared/ and their tests still build
 ```
 
 Commit docs apart from code when they describe code already committed, with a sentence-case

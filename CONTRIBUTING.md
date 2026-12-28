@@ -9,8 +9,8 @@ You need an Apple silicon Mac and Xcode 26 or later (27 for the real iPhone's sc
 only needed to try changes on real devices ([Get started](README.md#get-started)).
 
 ```bash
-make check                          # builds the rig server with its tests, and the personal-details scan
-make test                           # the server's tests
+make check                          # builds the rig server and shared/ with their tests, and the personal-details scan
+make test                           # the server's tests and shared/'s
 make app                            # the Mac app, with the server inside it
 make app-test                       # the app's tests
 make phone-test                     # the iPhone stream's tests
@@ -23,7 +23,7 @@ make android-test                   # the Android phone program's tests; needs t
 - **Security.** Don't weaken any security rule in [CLAUDE.md](CLAUDE.md), even behind a debug flag. A
   new security control comes with a test that shows the refusal.
 - **The wire contract only grows** within a protocol version. A change to `server/Sources/Server/Daemon/Wire.swift`
-  updates [PROTOCOL.md](docs/PROTOCOL.md) in the same commit.
+  or to `apps/mac/Sources/MobileRigSetup/PairMessages.swift` updates [PROTOCOL.md](docs/PROTOCOL.md) in the same commit.
 - **No personal details** in code, tests, logs or screenshots. Name sample machines `rig-alpha`,
   `mac-bravo` and so on.
 - **Stream changes are measured.** Report the delay before and after, from a real run.

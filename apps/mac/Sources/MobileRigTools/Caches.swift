@@ -1,5 +1,5 @@
 import Foundation
-import MobileRigSetup
+import MobileRigShell
 
 /// Files that builds make again by themselves, and what it costs when they are gone.
 public struct Cache: Sendable, Identifiable, Equatable {

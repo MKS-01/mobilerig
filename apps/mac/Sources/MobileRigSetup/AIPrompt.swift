@@ -25,12 +25,14 @@ public enum AIPrompt {
         prepare = "..."   # optional: one command run in the project root first, such as installing dependencies
         debug = "./gradlew :app:assembleDebug"   # run inside dir
         artifact = "app/build/outputs/apk/debug/*.apk"   # the APK, relative to dir
+        launch = ["--es", "name", "value"]   # optional: am start's arguments, only if a debug app must be told its dev server's address
 
-        [ios]             # leave out if there is no iOS app; the same four keys
+        [ios]             # leave out if there is no iOS app; the same keys
         dir = "ios"
         prepare = "..."
         debug = "xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 build"
         artifact = "build/Build/Products/Debug-iphonesimulator/*.app"   # the .app, relative to dir
+        launch = ["-name", "value"]   # optional: the app's own arguments, for the same reason. The server is on localhost
 
         How the build runs there:
         \(howItBuilds)

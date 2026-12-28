@@ -78,6 +78,7 @@ struct RefusalTests {
             #expect(exchange(port: rig.port, as: strangerIdentity, hello) == nil)
             #expect(exchange(port: rig.port, as: macIdentity, Data("GET /v1/builds HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".utf8))?.contains("404") == true)
             #expect(Place.onThisMac("No device named alpha on this rig.") == "No device named alpha on this Mac.")
+            #expect(Place.onThisMac("No phone program. Press Check again in Settings on the rig.") == "No phone program. Check that Xcode and Android Studio are set up.")
         }
     }
 
@@ -87,7 +88,7 @@ struct RefusalTests {
             for text in [
                 "nonsense", "[]", #"{"type":"reboot"}"#, #"{"type":"ping","id":1,"x":1}"#, #"{"type":"ping","id":-1}"#,
                 #"{"type":"ping","id":true}"#, #"{"type":"touch","id":0,"x":1.1,"y":0,"down":true}"#,
-                #"{"type":"seen","id":1}"#, #"{"type":"refresh","id":1}"#, #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
+                #"{"type":"seen","id":1}"#, #"{"type":"refresh","id":1}"#, #"{"type":"logs","on":1}"#, #"{"type":"logs"}"#, #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
                 #"{"type":"key","key":"\n"}"#, #"{"type":"app","action":"format","package":"a.b"}"#,
                 #"{"type":"app","action":"stop","package":"a.b;reboot"}"#, #"{"type":"select","avd":"../x"}"#,
                 #"{"type":"ping","id":1,"pad":"\#(String(repeating: "x", count: 70_000))"}"#,
@@ -139,6 +140,81 @@ struct RefusalTests {
         rig.daemon.receive(Data(#"{"type":"select","avd":null}"#.utf8), from: other)
         rig.daemon.receive(Data(#"{"type":"select","avd":"alpha"}"#.utf8), from: other)
         #expect(eventually(2) { other.feed?.avd == "alpha" })
+    }
+
+    @Test func `a tunnel opens only a free port that is not the rig's own, and an id works once`() throws {
+        var paused = false
+        let rig = try TestRig { options, _ in
+            options.paused = { paused }
+            options.peerNames = ["alpha", "bravo"]
+        }
+        func refusal(_ port: String, from name: String = "alpha", on daemon: Int? = nil) -> String {
+            let socket = MacSocket("/v1/tunnel?port=\(port)", port: daemon ?? rig.port, from: name)
+            defer { socket.close() }
+            return socket.next() == nil && socket.closeCode == 1008 ? socket.closeReason : "taken"
+        }
+        for port in ["", "80", "08081", "70000", "5037", "5554", "7412", "7413", "8554", "\(rig.port)"] {
+            #expect(refusal(port) == "That port can't be opened.", "\(port)")
+        }
+        let port = freePort(), other = freePort()
+        #expect(MacSocket("/v1/tunnel?port=\(port)", port: rig.port, as: strangerIdentity).next() == nil)
+        #expect(send("GET", "/v1/tunnel?port=\(port)", port: rig.port)?.status == 426)
+
+        let tunnel = MacSocket("/v1/tunnel?port=\(port)", port: rig.port)
+        #expect(tunnel.next() != nil)
+        #expect(refusal("\(port)", from: "bravo") == "Another Mac is using port \(port) on this rig.")
+
+        let device = openSocket(port)
+        defer { close(device) }
+        let id = try #require(tunnel.nextID())
+        func status(_ id: String) -> Int? {
+            let socket = MacSocket("/v1/tunnel/\(id)", port: rig.port)
+            defer { socket.close() }
+            return socket.next() == nil ? socket.status : nil
+        }
+        #expect(status(String(repeating: "0", count: 32)) == 404)
+        let link = MacSocket("/v1/tunnel/\(id)", port: rig.port)
+        link.send(Data("x".utf8))
+        #expect(status(id) == 404)
+
+        // More than it holds at once are closed, not queued.
+        let crowd = (0..<40).map { _ in openSocket(port) }
+        defer { crowd.forEach { close($0) } }
+        #expect((0..<31).allSatisfy { _ in tunnel.nextID() != nil })
+        #expect(readAll(crowd[39]).isEmpty)
+
+        // Another program has the port. And only so many ports, and only so long to pick a connection up.
+        let second = try TestRig()
+        second.daemon.tunnels.pickUpSeconds = 0.2
+        #expect(refusal("\(port)", on: second.port) == "Port \(port) is in use on this rig.")
+        var free: Set<Int> = []
+        while free.count < 9 { free.insert(freePort()) }
+        let last = free.removeFirst()
+        let open = free.map { MacSocket("/v1/tunnel?port=\($0)", port: second.port) }
+        #expect(open.allSatisfy { $0.next() != nil })
+        #expect(refusal("\(last)", on: second.port) == "Too many ports are open on this rig.")
+        let slow = openSocket(free.first!)
+        defer { close(slow) }
+        let expired = try #require(open[0].nextID())
+        #expect(readAll(slow).isEmpty)
+        #expect(MacSocket("/v1/tunnel/\(expired)", port: second.port).next() == nil && second.audited.filter { $0.hasSuffix("false") }.count == 2)
+        open.forEach { $0.close() }
+
+        paused = true
+        #expect(refusal("\(other)").contains("is paused"))
+        #expect(rig.audited.contains("tunnel.open port \(other) (refused: paused) false"))
+        rig.daemon.settle()
+        #expect(tunnel.next() == nil && tunnel.closeReason.contains("is paused"))
+        #expect(eventually { rig.audited.contains("tunnel.close port \(port) true") })
+
+        // On the Mac you work on the dev server holds the port, and is left alone.
+        let local = try TestRig { options, _ in options.isLocal = true }
+        let own = MacSocket("/v1/tunnel?port=\(other)", port: local.port)
+        #expect(own.next() == Data(#"{"type":"ready"}"#.utf8))
+        let nobody = openSocket(other)
+        #expect(!isConnected(nobody))
+        close(nobody)
+        own.close()
     }
 
     @Test func `a build request or an upload is taken only in its stated shape`() throws {

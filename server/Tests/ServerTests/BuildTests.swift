@@ -100,7 +100,10 @@ struct BuildTests {
             // A backslash joins a long string's lines, also with spaces left after it.
             let joined = good.replacingOccurrences(of: "\"x\"", with: "\"\"\"x \\  \ny\"\"\"")
             #expect(try! parseRecipe(joined).debug == "x y")
+            let open = "debug = \"x\"\nlaunch = [  # one a line\n  \"--es\", 'a b',\n]"
+            #expect(try! parseRecipe(good.replacingOccurrences(of: "debug = \"x\"", with: open)).launch == ["--es", "a b"])
             for (from, to) in [
+                ("\"x\"", "\"x\"\nlaunch = \"-a\""), ("\"x\"", "\"x\"\nlaunch = [\"a\\nb\"]"), ("\"x\"", "\"x\"\nlaunch = [\"a\""), ("\"x\"", "[\"x\"]"),
                 ("\"a\"", "\"../a\""), ("*.apk", "/etc/x.apk"), ("*.apk", "../../x.apk"), ("debug = \"x\"", "debug = \"x\"\nrelease = \"y\""),
                 ("[android]", "[tunnels]\n[android]"), ("debug = \"x\"", "debug = 3"), ("debug = \"x\"\n", ""), ("[android]", "[ios]\ndir = \"../b\"\ndebug = \"x\"\nartifact = \"*.app\"\n[android]"),
             ] {
@@ -124,5 +127,10 @@ struct BuildTests {
         #expect(
             redact(line, home: "\(linux)/me", rig: "rig-alpha", host: "delta.local")
                 == "\(mac)/…/x ~/y on rig-alpha at <address>,<address> and 10.0.0.1, gradle 8.10.2")
+        // Each kind alone: a line is first asked cheaply whether it can hold one.
+        for address in ["10.1.2.3", "172.31.0.9", "192.168.1.5", "169.254.3.4"] {
+            #expect(redact("at \(address)", home: "", rig: "rig-alpha", host: "") == "at <address>")
+        }
+        #expect(redact("\(mac)/charlie", home: "", rig: "rig-alpha", host: "") == "\(mac)/…")
     }
 }

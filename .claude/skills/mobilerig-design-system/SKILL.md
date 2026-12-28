@@ -19,12 +19,12 @@ from the built app with `sips`. `docs/media/how-it-works.svg` uses the same syst
 
 ## The Mac app
 
-Code in `apps/mac/Sources/MobileRig/`. Build to the boards under **Now** on the canvas and put your picture
-beside the board before saying it matches.
+Code in `apps/mac/Sources/MobileRig/`. Build to the board the user picked on the canvas, and put your picture
+beside it before saying it matches.
 
-**Before you propose a design**, read the canvas's **Archive** section and the "Turned down" section of
-`.mobilerig/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
-board and move the round's boards to **Archive**, titled built or turned down. Delete none.
+**Before you propose a design**, read the "Turned down" section of
+`.mobilerig/PLAN.md`. Don't offer one of those again unless the user asks. The canvas page holds only what the user kept (trimmed 2026-12-25): add boards for
+a round they ask for, and no **Now** or **Archive** boards unasked.
 
 **Colour**
 
@@ -50,6 +50,11 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 - Every bar comes from `Bars.swift` (`PartsBar`, `DoneBar`, `WaitingBar`): a 6-point pill with no outline. Never the
   system's linear progress bar.
+- Rows and small pieces come from `PanelPage.swift` and `DeviceRow.swift`, never built again on a page: `PanelRow` (or `RowIcon` with
+  `RowWords` where a row has more in it), `Hint` for a line of small grey text, `Looking`, `UnderWay`, `Chevron`, `MoreMenu` and `WindowButton`.
+  A device's or a platform's symbol, colour and name are `device.symbol` and `platform.symbol`, `.colour` and `.word`.
+- How busy a Mac is: one `LoadLine` under the memory bar, and the rest on the `ActivityPage` it opens. CPU and GPU are blue, since busy is not bad; memory
+  has the colour of its pressure.
 - Lists in the panel are plain stacks inside `PanelPage`, which grows to the screen and then scrolls. Not a `List`.
 
 **The panel**
@@ -60,6 +65,10 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 - Every page is a `PanelPage`: heading, what stays put (tabs, cards), what scrolls, buttons at the foot. Back is at the top left, the pin at the top right.
 - A question or a problem is a `PanelCard` above the list, never an alert or a sheet. macOS's own pickers go through `Panel.ask`.
 - A page that sends the person elsewhere (the other Mac, the phone) says `.holdsPanel()`. Nothing else keeps an unpinned panel open.
+- A home page says how things are; what is set once or rarely is behind its gear, on both Macs. How the rig is doing is a `Verdict` under its name
+  (`state`), and a card shows only for what the person has to do something about.
+- A list of devices has what runs first, with every phone, then three devices that are off: just made, or used last. The rest is folded under one row that says how many;
+  an app that crashed is never in it.
 - Its pages exist only while it is open, so their polling stops with it. What must outlive that belongs in a model.
 
 **Adding and deleting**
@@ -84,10 +93,10 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 - Standard windows, toolbars and buttons, none of them prominent. Glass is for controls, never content. Text is
   13 pt by default and never under 10.
-- A device's window is only the device. Its body is read from Xcode or the Android SDK at run time, never copied here.
+- A device's window is only the device. Which Mac it is on is said in its title, or over the screen while the window is too narrow for one or has no picture yet. Its body is read from Xcode or the Android SDK at run time, never copied here.
 - Say "Boot", never "Start". Show the rig's own names in words: "Fold", not `posture`.
 
 ## Reference
 
-The canvas, with the app as it is under **Now** and everything older under **Archive**:
+The canvas, with the README's pictures and the boards the user kept:
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab

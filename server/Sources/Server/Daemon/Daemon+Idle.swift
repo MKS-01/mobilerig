@@ -127,6 +127,7 @@ extension Daemon {
             close(feed)
         }
         additions.cancelAll()
+        tunnels.closeAll(pausedText)
         guard let manager = o.devices?.manager else { return }
         // A real phone is never shut down.
         for device in manager.list() where device.kind != .usb && device.state != .off && device.state != .stopping {

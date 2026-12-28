@@ -32,6 +32,16 @@ final class DeviceArt {
 
     private static var displays: [String: [Display]] = [:]
     private static var loaded: [String: DeviceArt?] = [:]
+    /// Who has device windows open.
+    private static var users: Set<ObjectIdentifier> = []
+
+    static func keep(for user: RigModel) { users.insert(ObjectIdentifier(user)) }
+
+    /// Each picture is some 11 MB, so with the last device window they go too.
+    static func letGo(of user: RigModel) {
+        users.remove(ObjectIdentifier(user))
+        if users.isEmpty { (displays, loaded) = ([:], [:]) }
+    }
 
     /// The art for the screen now shown: a foldable has one for each. Nil when this Mac has none.
     static func find(name: String, isIOS: Bool, picture: CGSize) -> DeviceArt? {

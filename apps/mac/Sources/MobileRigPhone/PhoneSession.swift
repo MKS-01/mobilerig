@@ -1,5 +1,6 @@
 import Foundation
-import MobileRigSetup
+import MobileRigShared
+import MobileRigShell
 import Network
 import Synchronization
 
@@ -18,8 +19,6 @@ struct PhoneSession: Sendable {
 
     func stop() async { await close() }
 
-    private static let onPhone = "/data/local/tmp/mobilerig-android.jar"
-
     /// The program as the app carries it.
     static func program() throws -> URL {
         guard let file = Bundle.main.url(forResource: "mobilerig-android", withExtension: "jar", subdirectory: "Rig") else {
@@ -28,20 +27,16 @@ struct PhoneSession: Sendable {
         return file
     }
 
-    /// Every value on this line is ours.
-    static func command(_ name: String) -> String { "CLASSPATH=\(onPhone) app_process / io.github.mks01.mobilerig.Main \(name)" }
-
     static func start(adb: String, serial: String, jar: URL) async throws -> PhoneSession {
-        // A new one each time: a program from before may still be ending.
-        let name = "mobilerig_" + String(format: "%016llx", UInt64.random(in: .min ... .max))
-        guard try await Shell.run(adb, ["-s", serial, "push", jar.path, onPhone]).ok else {
+        let name = PhoneProgram.newName()
+        guard try await Shell.run(adb, ["-s", serial, "push", jar.path, PhoneProgram.path]).ok else {
             throw Failure("The screen helper could not be copied to the phone.")
         }
         let forward = try await Shell.run(adb, ["-s", serial, "forward", "tcp:0", "localabstract:\(name)"])
         guard forward.ok, let port = UInt16(forward.out.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             throw Failure("adb could not reach the phone.")
         }
-        let running = Task.detached { _ = try? await Shell.run(adb, ["-s", serial, "shell", command(name)], keep: 0) }
+        let running = Task.detached { _ = try? await Shell.run(adb, ["-s", serial, "shell", PhoneProgram.start(name)], keep: 0) }
         let open = Held()
         let end = PhoneCleanup.add {
             // The program sees the connection end, puts the phone's own setting back and stops; adb goes after it.

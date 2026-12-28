@@ -19,7 +19,7 @@ struct AskAI: View {
             }
         }
         Button("Copy Prompt", systemImage: "document.on.document") {
-            Task { Self.copy(await prompt()) }
+            Task { NSPasteboard.copy(await prompt()) }
         }
     }
 
@@ -28,10 +28,5 @@ struct AskAI: View {
 
     static func open(_ prompt: String, in folder: URL) {
         if let link = AIPrompt.claudeCode(prompt, in: folder) { NSWorkspace.shared.open(link) }
-    }
-
-    static func copy(_ prompt: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(prompt, forType: .string)
     }
 }

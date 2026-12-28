@@ -1,31 +1,17 @@
 import MobileRigTools
 import SwiftUI
 
-/// Android without an emulator, above the devices, and the apps it ran last.
-struct QuickRunSection: View {
+/// Android without an emulator: an app is chosen here, or dropped.
+struct DroidsimRow: View {
     let quick: QuickRunModel
     let here: RigModel
-    @State private var isTargeted = false
-    @Environment(Panel.self) private var panel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
 
-    var body: some View {
-        VStack(spacing: 6) {
-            if let problem = quick.problem { PanelCard(text: problem) { Button("OK") { quick.problem = nil } } }
-            first
-            ForEach(quick.apps) { row($0) }
-        }
-        .background(.primary.opacity(isTargeted ? 0.1 : 0), in: .rect(cornerRadius: 10))
-        .dropDestination(for: URL.self) { files, _ in
-            guard quick.isReady, let file = files.first else { return false }
-            start(file)
-            return true
-        } isTargeted: { isTargeted = $0 && quick.isReady }
-        Divider()
-    }
+    var body: some View { row.modifier(TakesAPK(isReady: quick.isReady, start: start)) }
 
-    @ViewBuilder private var first: some View {
+    private func start(_ file: URL) { Task { await quick.open(file, on: here, openWindow) } }
+
+    @ViewBuilder private var row: some View {
         if quick.isDownloading {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Downloading droidsim, about a minute")
@@ -33,7 +19,7 @@ struct QuickRunSection: View {
             }
             .frame(minHeight: 40)
         } else {
-            PanelRow(symbol: "smartphone", colour: quick.isReady ? .green : .secondary, title: "droidsim", detail: about) {
+            PanelRow(symbol: "smartphone", title: "droidsim", detail: about) {
                 switch quick.tools {
                 case .ready: Button("Choose APK…") { if let file = AppPicker.apk() { start(file) } }
                 case .toDownload: Button("Get") { Task { await quick.download() } }
@@ -46,43 +32,49 @@ struct QuickRunSection: View {
 
     private var about: String {
         switch quick.tools {
-        case .ready: "Android 17, no boot"
+        case .ready: "Runs one Android 17 app"
         case .toDownload: "Android without an emulator. About 280 MB from Google."
         case .missing, nil: "Android without an emulator. Needs Google’s Android CLI."
         }
     }
+}
 
-    private func row(_ app: QuickRunModel.App) -> some View {
+/// An app droidsim ran, with what can be done to it now.
+struct DroidsimAppRow: View {
+    let app: QuickRunModel.App
+    let quick: QuickRunModel
+    let here: RigModel
+    @Environment(Panel.self) private var panel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
         let run = quick.runs[app.id], isBad = run == nil && quick.endings[app.id] != nil
-        return PanelRow(symbol: isBad ? "exclamationmark.triangle" : "macwindow", colour: isBad ? .orange : run == nil ? .secondary : .green, title: app.name, detail: detail(app, run)) {
-            if let run {
-                if here.shown.contains(app.avd) {
-                    RowButton(symbol: "eye.slash", label: "Hide \(app.name)", help: "Hide its window. \(app.name) keeps running.") {
-                        dismissWindow(id: "device", value: here.windowID(app.avd))
+        return PanelRow(symbol: isBad ? "exclamationmark.triangle" : "macwindow", colour: isBad ? .orange : run == nil ? .secondary : .green, title: app.name, detail: detail(run)) {
+            HStack(spacing: 6) {
+                if let run {
+                    WindowButton(rig: here, avd: app.avd, name: app.name)
+                    if run.isStopping { ProgressView().controlSize(.small) } else {
+                        RowButton(symbol: "stop.fill", label: "Stop \(app.name)") { Task { await quick.stop(app.id) } }
                     }
                 } else {
-                    RowButton(symbol: "eye", label: "Show \(app.name)") { show(app.avd) }
+                    if quick.log(of: app.id) != nil { RowButton(symbol: "text.alignleft", label: "Logs of \(app.name)") { openLogs() } }
+                    RowButton(symbol: "arrow.up.forward.app", label: "Run \(app.name)", help: "Run it again. A new build is picked up.") { start() }
+                        .disabled(!quick.isReady)
                 }
-                if run.isStopping { ProgressView().controlSize(.small) } else {
-                    RowButton(symbol: "stop.fill", label: "Stop \(app.name)") { Task { await quick.stop(app.id) } }
-                }
-            } else {
-                if quick.log(of: app.id) != nil { logs(app) }
-                RowButton(symbol: "arrow.up.forward.app", label: "Run \(app.name)", help: "Run it again. A new build is picked up.") { start(app.file) }
-                    .disabled(!quick.isReady)
             }
         }
         .contentShape(.rect)
+        .modifier(TakesAPK(isReady: quick.isReady) { file in Task { await quick.open(file, on: here, openWindow) } })
         .help(app.file.path(percentEncoded: false))
         .contextMenu {
-            if run != nil { Button("Bring to Front", systemImage: "macwindow") { show(app.avd) } }
-            if run != nil { Button("Logs", systemImage: "text.alignleft") { openLogs(app) } }
+            if run != nil { Button("Bring to Front", systemImage: "macwindow") { show() } }
+            if run != nil { Button("Logs", systemImage: "text.alignleft") { openLogs() } }
             Button("Show in Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([app.file]) }
             Divider()
             Button("Erase Its Data and Run…", systemImage: "arrow.counterclockwise", role: .destructive) {
                 Task {
                     guard await panel.ask("Erase what \(app.name) has saved in droidsim?\nIt starts as if new. This can’t be undone.", do: "Erase and Run") else { return }
-                    start(app.file, erasing: true)
+                    start(erasing: true)
                 }
             }
             .disabled(!quick.isReady)
@@ -90,30 +82,13 @@ struct QuickRunSection: View {
         }
     }
 
-    private func logs(_ app: QuickRunModel.App) -> some View {
-        RowButton(symbol: "text.alignleft", label: "Logs of \(app.name)") {
-            openLogs(app)
-        }
-    }
+    private func openLogs() { openWindow.inFront("quick-logs", app.id) }
 
-    private func openLogs(_ app: QuickRunModel.App) {
-        openWindow(id: "quick-logs", value: app.id)
-        NSApp.activate()
-    }
+    private func start(erasing: Bool = false) { Task { await quick.open(app.file, erasing: erasing, on: here, openWindow) } }
 
-    private func start(_ file: URL, erasing: Bool = false) {
-        Task {
-            await quick.run(file, erasing: erasing)
-            if quick.runs[file.path] != nil { show(QuickRunModel.App(file: file).avd) }
-        }
-    }
+    private func show() { openWindow.inFront("device", here.windowID(app.avd)) }
 
-    private func show(_ avd: String) {
-        openWindow(id: "device", value: here.windowID(avd))
-        NSApp.activate()
-    }
-
-    private func detail(_ app: QuickRunModel.App, _ run: QuickRunModel.Run?) -> String {
+    private func detail(_ run: QuickRunModel.Run?) -> String {
         if let run {
             if run.isStopping { return "Stopping" }
             guard run.isShown else { return "Starting" }
@@ -126,6 +101,31 @@ struct QuickRunSection: View {
         case .failed(let why): return why
         case .finished, nil: return app.file.lastPathComponent
         }
+    }
+}
+
+/// An APK dropped on any of droidsim's rows runs.
+private struct TakesAPK: ViewModifier {
+    let isReady: Bool
+    let start: (URL) -> Void
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(.primary.opacity(isTargeted ? 0.1 : 0), in: .rect(cornerRadius: 10))
+            .dropDestination(for: URL.self) { files, _ in
+                guard isReady, let file = files.first else { return false }
+                start(file)
+                return true
+            } isTargeted: { isTargeted = $0 && isReady }
+    }
+}
+
+extension QuickRunModel {
+    /// Runs it, and shows its window once it has one.
+    fileprivate func open(_ file: URL, erasing: Bool = false, on here: RigModel, _ openWindow: OpenWindowAction) async {
+        await run(file, erasing: erasing)
+        if runs[file.path] != nil { openWindow.inFront("device", here.windowID(App(file: file).avd)) }
     }
 }
 

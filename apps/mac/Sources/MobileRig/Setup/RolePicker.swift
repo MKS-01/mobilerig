@@ -15,19 +15,31 @@ extension Role {
     func save() { UserDefaults.standard.set(rawValue, forKey: "role") }
 }
 
-/// The first page of the first run: which Mac this is.
+/// The first page of the first run. One Mac is enough, so a second is only asked about by those who have one.
+struct FirstPage: View {
+    let useThisMac: () -> Void
+    let addSpare: () -> Void
+
+    var body: some View {
+        PanelPage(title: "Set up MobileRig", detail: "You can change this later", symbol: "laptopcomputer") {
+            RoleCard(symbol: "laptopcomputer", title: "Use this Mac", words: "Its own devices, and your phones", pick: useThisMac)
+            RoleCard(symbol: "macmini", title: "I have a spare Mac too", words: "It runs devices and builds for this one", pick: addSpare)
+        } foot: {}
+        .holdsPanel()
+    }
+}
+
+/// With a spare Mac: which of the two this is.
 struct RolePicker: View {
-    /// Back to the devices, on a Mac that is only being set up again.
-    let back: (() -> Void)?
+    /// To the first page, or to the devices on a Mac that is in use already.
+    let back: () -> Void
     let pick: (Role) -> Void
-    let useAlone: () -> Void
     @State private var cable = Bridge.State()
 
     var body: some View {
-        PanelPage(title: "Which Mac is this?", detail: "With a spare Mac, open the app on both", symbol: "laptopcomputer", back: back) {
-            RoleCard(symbol: "laptopcomputer", title: "The one I work on", words: "Devices show up here") { pick(.mac) }
-            RoleCard(symbol: "macmini", title: "The spare one", words: "It runs devices and builds") { pick(.rig) }
-            if back == nil { RoleCard(symbol: "laptopcomputer.and.iphone", title: "I only have this one", words: "Its own devices, and your phones", pick: useAlone) }
+        PanelPage(title: "Set up a spare Mac", detail: "Open the app on both Macs", back: back) {
+            RoleCard(symbol: "laptopcomputer", title: "This is the one I work on", words: "Devices show up here") { pick(.mac) }
+            RoleCard(symbol: "macmini", title: "This is the spare one", words: "It runs devices and builds") { pick(.rig) }
             Divider()
             if cable.isConnected {
                 Verdict(word: "Another Mac is on Thunderbolt", symbol: "checkmark", colour: .green).font(.subheadline)

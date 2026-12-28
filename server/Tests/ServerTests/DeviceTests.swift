@@ -21,6 +21,11 @@ struct DeviceTests {
         let udid = "00000000-0000-0000-0000-000000000000"
         #expect(simulatorAppArguments(.stop, udid, "dev.my-app.App") == ["terminate", udid, "dev.my-app.App"])
         #expect(simulatorAppArguments(.stop, udid, "--all") == nil)
+        // A recipe's own words for opening its app: each stays one argument, and none reaches the device's shell bare.
+        #expect(Adb.launchArguments("a.b/.Main", ["--es", "u", "x'; reboot"])?.last == #"am start -S -n 'a.b/.Main' '--es' 'u' 'x'\''; reboot'"#)
+        #expect(Adb.launchArguments("No activity found", []) == nil && Adb.launchArguments("a.b/.Main", ["a\nb"]) == nil)
+        #expect(simulatorLaunchArguments(udid, "a.b", ["-u", "x y"]) == ["launch", "--terminate-running-process", udid, "a.b", "-u", "x y"])
+        #expect(simulatorLaunchArguments(udid, "--all", ["-u"]) == nil)
         #expect(simulatorURLArguments(udid, "FILE:///etc/hosts") == nil)
     }
 
@@ -46,6 +51,32 @@ struct DeviceTests {
         #expect(try #require(processStats([stubborn.pid])[stubborn.pid]?.memBytes) > 0)
         #expect(android.stop("alpha").ok)
         #expect(stubborn.wait(15) != nil)
+    }
+
+    @Test func `a port reaches each device that is up once, and only what was set here is taken off`() throws {
+        let home = temporaryFolder(), adb = "\(home)/adb", log = "\(home)/log"
+        // Port 3000 was set by the project's own command.
+        write(
+            """
+            #!/bin/sh
+            shift; echo "$@" >> '\(log)'
+            case "$*" in *--no-rebind\\ tcp:3000*) echo "adb: error: cannot rebind existing socket" >&2; exit 1;; esac
+            """, to: adb, executable: true)
+        func said() -> [String] {
+            defer { try? FileManager.default.removeItem(atPath: log) }
+            return ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init).sorted()
+        }
+        let reverses = Reverses()
+        reverses.settle(adb, [("alpha 1", "emulator-5554")], [8081, 3000])
+        #expect(said() == ["emulator-5554 reverse --no-rebind tcp:3000 tcp:3000", "emulator-5554 reverse --no-rebind tcp:8081 tcp:8081"])
+        reverses.settle(adb, [("alpha 1", "emulator-5554")], [8081, 3000])
+        #expect(said() == [])
+        // Started again, so it has none.
+        reverses.settle(adb, [("alpha 2", "emulator-5554")], [8081, 3000])
+        #expect(said().count == 2)
+        reverses.settle(adb, [("alpha 2", "emulator-5554")], [])
+        #expect(said() == ["emulator-5554 reverse --remove tcp:8081"])
+        #expect(reverses.isEmpty)
     }
 
     @Test func `an Android version comes only under accepted terms and undamaged, and goes with its last device`() throws {
@@ -119,7 +150,7 @@ struct DeviceTests {
         #expect((try? FileManager.default.contentsOfDirectory(atPath: "\(home)/.android/avd")) == [])
     }
 
-    @Test func `phones are listed only on a cable, by a hash, and driven with our messages`() {
+    @Test func `phones are listed only on a cable, by a hash`() {
         let phones = parseUsbPhones("""
             List of devices attached
             R5CT00000 device usb:1-1 product:x model:Pixel_9 device:y
@@ -128,11 +159,6 @@ struct DeviceTests {
             """)
         #expect(phones.map(\.model) == ["Pixel-9"])
         #expect(usbID("R5CT00000").hasPrefix("usb-") && !usbID("R5CT00000").contains("R5CT"))
-        #expect([UInt8](PhoneMessage.touch(.move, finger: 1, x: 0.5, y: 2)) == [1, 1, 1, 128, 0, 255, 255])
-        #expect([UInt8](PhoneMessage.key(down: true, 187)) == [2, 1, 0, 187])
-        #expect([UInt8](PhoneMessage.text("a")) == [3, 0, 1, 97])
-        // The name the program on the phone accepts.
-        #expect(PhoneMessage.newName().wholeMatch(of: #/mobilerig_[0-9a-f]{16}/#) != nil)
     }
 
     @Test func `a simulator build is accepted, the rest refused, leaving nothing behind`() throws {
@@ -181,6 +207,13 @@ struct DeviceTests {
         #expect(slow.get() == 1)
         let started = Date()
         #expect(slow.get() == 1 && Date().timeIntervalSince(started) < 0.5)
+        // What the memory limit counts on is waited for instead.
+        let again = Counter()
+        let exact = Shared<Int>(age: 0, patience: 60) {
+            Thread.sleep(forTimeInterval: 0.2)
+            return again.next()
+        }
+        #expect(exact.get() == 1 && exact.get() == 2)
     }
 
     @Test func `what a running tool prints arrives while it runs, and is freed as it goes`() throws {
@@ -197,6 +230,14 @@ struct DeviceTests {
         #expect(eventually { lock.withLock { got == Data("one\n".utf8) } })
         // The thread is still reading, so only a pool of its own can have freed it.
         #expect(eventually { lock.withLock { temporary == nil } })
+
+        // Killed at once, `simctl spawn` would leave what it runs in a simulator running.
+        let asked = try Child(["/bin/sh", "-c", "trap 'echo ended; exit' TERM; echo ready; while :; do sleep 0.05; done"], output: .pipe)
+        var said = ""
+        asked.stream { piece in lock.withLock { said += String(decoding: piece, as: UTF8.self) } }
+        #expect(eventually { lock.withLock { said == "ready\n" } })
+        asked.stop()
+        #expect(eventually { lock.withLock { said == "ready\nended\n" } })
     }
 }
 

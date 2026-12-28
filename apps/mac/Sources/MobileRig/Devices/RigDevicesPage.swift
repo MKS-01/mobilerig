@@ -80,7 +80,7 @@ struct RigDevicesPage: View {
 
     var body: some View {
         if isAdding {
-            NewDevicePages(place: "on this Mac", taken: (list.items ?? []).map(\.device.name), back: { isAdding = false }) {
+            NewDevicePages(place: "on this Mac", toolsHint: "Press Check again in Settings.", taken: (list.items ?? []).map(\.device.name), back: { isAdding = false }) {
             } load: {
                 await list.catalog()
             } create: { new in
@@ -141,19 +141,11 @@ struct RigDevicesPage: View {
 
     private func row(_ item: RigDevices.Item) -> some View {
         let device = item.device
-        return HStack(spacing: 12) {
-            Image(systemName: device.isTablet ? "ipad" : device.platform == .ios ? "iphone" : "smartphone")
-                .symbolRenderingMode(.monochrome).foregroundStyle(device.platform == .ios ? .blue : .green).exactColour()
-                .frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(device.name).fontWeight(.semibold)
-                Text([
-                    device.system, device.state == .off ? nil : device.state == .running ? "running" : "busy",
-                    item.belongings.bytes?.formatted(.byteCount(style: .file)) ?? "size unknown",
-                ].compactMap(\.self).joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-            }
-            Spacer(minLength: 8)
+        let words = [
+            device.system, device.state == .off ? nil : device.state == .running ? "running" : "busy",
+            item.belongings.bytes?.formatted(.byteCount(style: .file)) ?? "size unknown",
+        ].compactMap(\.self).joined(separator: " · ")
+        return PanelRow(symbol: device.symbol, colour: device.platform.colour, title: device.name, detail: words) {
             if list.busy.contains(item.id) {
                 ProgressView().controlSize(.small).frame(width: 28)
             } else {
@@ -162,7 +154,6 @@ struct RigDevicesPage: View {
             }
         }
         .lineLimit(1)
-        .frame(minHeight: 40)
         .accessibilityElement(children: .contain)
     }
 }

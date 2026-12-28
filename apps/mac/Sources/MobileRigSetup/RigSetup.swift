@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShell
 
 /// Turns this Mac into a rig: what needs a person first, then steps that run by themselves. Each step
 /// looks before it changes anything, so all of it can run again.
@@ -271,20 +272,14 @@ public struct RigSetup: Sendable {
         throw Shell.Failure("The rig server did not start. Its log is /var/mobilerig/mobilerigd.log.")
     }
 
-    /// Macs whose certificate the rig holds.
-    public static func pairedMacs() async -> [String] {
-        let list = (try? await Shell.script("\(RigTrust.asMobileRig) ls \(RigTrust.rigHome)/peers").out) ?? ""
-        return list.split(separator: "\n").filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }.filter(Pairing.isCallsign)
-    }
-
-    /// What each paired Mac calls itself, by callsign, once it has told the server.
-    public static func macNames() async -> [String: String] {
-        let kept = (try? await Shell.script("\(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/names.json").out) ?? ""
-        return (try? JSONDecoder().decode([String: String].self, from: Data(kept.utf8))) ?? [:]
-    }
-
     public static func isServerUp() async -> Bool {
-        (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
+        // With the cable out macOS takes the address away and the server goes on, so its process is looked for.
+        // An address lost with the cable in is trouble, which Check again mends.
+        let bridge = await Bridge.state()
+        guard bridge.isConnected || bridge.address == Bridge.rigAddress else {
+            return (try? await Shell.run("/usr/bin/pgrep", ["-P", "1", "-u", "_mobilerig", "-x", "mobilerigd"]).ok) ?? false
+        }
+        return (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
     }
 
     // MARK: What the paired Mac sees

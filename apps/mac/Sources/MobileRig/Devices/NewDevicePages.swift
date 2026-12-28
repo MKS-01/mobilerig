@@ -17,6 +17,8 @@ private enum NewDeviceKind: String, CaseIterable {
 struct NewDevicePages<Top: View>: View {
     /// "on the spare Mac", or "on this Mac" there.
     let place: String
+    /// What to do there when Android's tools are missing.
+    let toolsHint: String
     /// Names that are in use.
     let taken: [String]
     let back: () -> Void
@@ -121,13 +123,12 @@ struct NewDevicePages<Top: View>: View {
             choice("System", picked.map { $0.downloadBytes == nil ? $0.name : "\($0.name) · download" } ?? "") { step = .system }
             Divider()
         }
-        FactRow(name: "Memory", value: "About \(Int((Double(model.memBytes) / 1_073_741_824).rounded())) GB while it runs")
+        FactRow(name: "Memory", value: "About \(model.memBytes.memoryGB) GB while it runs")
         if let picked {
             Divider()
             FactRow(name: "Disk", value: "About \(size(picked.diskBytes)) of \(size(catalog.freeBytes)) free")
         }
-        Text(problem ?? hint ?? listNote ?? "Made \(place). It is listed, off, when ready.")
-            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Hint(problem ?? hint ?? listNote ?? "Made \(place). It is listed, off, when ready.")
     }
 
     private func choice(_ title: String, _ value: String, open: @escaping () -> Void) -> some View {
@@ -136,7 +137,7 @@ struct NewDevicePages<Top: View>: View {
                 Text(title)
                 Spacer()
                 Text(value).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+                Chevron()
             }
             .lineLimit(1).frame(minHeight: 24).contentShape(.rect)
         }
@@ -151,7 +152,7 @@ struct NewDevicePages<Top: View>: View {
     }
 
     private var nothing: String {
-        kind == .android ? "Android’s tools are missing \(place). Press Check again in the panel there."
+        kind == .android ? "Android’s tools are missing \(place). \(toolsHint)"
             : "Simulators come with Xcode. Install it \(place), then open it once."
     }
 
@@ -257,21 +258,15 @@ struct AdditionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Image(systemName: addition.platform == .ios ? "iphone" : "smartphone")
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(hasFailed ? .orange : addition.platform == .ios ? .blue : .green).exactColour()
-                    .frame(width: 24).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(hasFailed ? "\(addition.name) was not created" : addition.name).fontWeight(.semibold)
-                    if !hasFailed { Text(line).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
-                }
+                RowIcon(symbol: addition.platform.symbol, colour: hasFailed ? .orange : addition.platform.colour)
+                RowWords(title: hasFailed ? "\(addition.name) was not created" : addition.name, detail: hasFailed ? nil : Text(line))
                 Spacer(minLength: 8)
                 if hasFailed || addition.phase != .creating {
                     RowButton(symbol: "xmark", label: hasFailed ? "Remove \(addition.name) from the list" : "Cancel \(addition.name)", action: cancel)
                 }
             }
             if hasFailed {
-                Text(line).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Hint(line)
                 Button("Try again", action: retry).buttonBorderShape(.capsule)
             } else {
                 bar
