@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/poster.png" width="900" alt="A drawing of two Macs joined by a cable. The main Mac shows the app's menu bar panel, with a switch between This Mac and Spare Mac, and tabs for Devices, Ports and Storage. Devices is open: a running emulator, an app running in droidsim and two phones, then what is ready to boot, with four more devices folded. At the foot are memory, CPU, GPU and chip temperature. The spare Mac, which is optional, shows its own panel: running with one Mac linked, 21 of 48 GB of memory in use, CPU, GPU and chip temperature, what is running now, its devices, Pause and Kill all devices.">
+  <img src="docs/media/poster.png" width="600" alt="A drawing of two Macs joined by a cable. The main Mac shows the app's menu bar panel, with a switch between This Mac and Spare Mac, and tabs for Devices, Ports and Storage. Devices is open: a running emulator, an app running in droidsim and two phones, then what is ready to boot, with four more devices folded. At the foot are memory, CPU, GPU and chip temperature. The spare Mac, which is optional, shows its own panel: running with one Mac linked, 21 of 48 GB of memory in use, CPU, GPU and chip temperature, what is running now, its devices, Pause and Kill all devices.">
 </p>
 
 Testing a mobile app usually means a phone on a cable and emulators eating your Mac's memory. MobileRig puts the
@@ -100,7 +100,7 @@ device or run a command, and Settings lists what it did. [Set it up](docs/GUIDE.
 ## How it works
 
 <p align="center">
-  <img src="docs/media/how-it-works.svg" alt="Your Mac runs the MobileRig app, where every device opens in its own window. It runs its own Android emulators and iOS simulators, and Android apps in droidsim. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi. A spare Mac, called the rig, is optional: over a Thunderbolt cable, or Wi-Fi when the cable is out, it runs Android emulators, phones on USB, iOS simulators and builds of your project with its own memory.">
+  <img src="docs/media/how-it-works.svg" width="720" alt="Your Mac runs the MobileRig app, where every device opens in its own window. It runs its own Android emulators and iOS simulators, and Android apps in droidsim. It shows a QR code that your Android phone scans once; an iPhone pairs in Apple's Device Hub. The phone then connects straight to your Mac over Wi-Fi. A spare Mac, called the rig, is optional: over a Thunderbolt cable, or Wi-Fi when the cable is out, it runs Android emulators, phones on USB, iOS simulators and builds of your project with its own memory.">
 </p>
 
 Every device sends its screen to the app as live pictures, and your taps and keys go back the other way.

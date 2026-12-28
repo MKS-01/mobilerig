@@ -37,7 +37,7 @@ steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. 
 
 1. The same head as readback and appscreenmap (the user, 2026-12-29: the left-aligned one without badges did not look like the other
    READMEs): centred mark, `h1`, an `h3` tagline that says plainly what it does, one sub-line, a row of flat black badges, and a row of links.
-2. **One picture, the poster**, with no caption; its alt text says it is a drawing. No other product picture
+2. **One picture, the poster**, 600 wide (the user, 2026-12-29: full width was too big), with no caption; its alt text says it is a drawing. No other product picture
    anywhere: the user found one per section ruined the page. Under it, two sentences on why, five bullets of what it does, and one
    note that the app is early.
 3. **Get started**: what it needs in one line, the commands, and three steps for one Mac. No folds.
