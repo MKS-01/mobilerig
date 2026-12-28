@@ -42,7 +42,7 @@ All of this is early, and needs no spare Mac: on the app's first screen choose *
 ### Emulators and simulators
 
 The simulators from Xcode and the emulators from Android Studio on this Mac are listed under **Devices**. The power symbol boots one, the eye
-shows its window and the square stops it. **+** makes a new one. What runs is on top; of the rest, the three used last show and the others are folded.
+shows its window and the square stops it. **+** makes a new one. What runs is on top; of the rest, three show, just made or used last, and the others are folded.
 
 - An emulator that is open in Android Studio stays there: stop it first.
 - Quitting MobileRig leaves running devices running.

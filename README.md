@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/poster.png" width="792" alt="A drawing of two Macs joined by a cable. The main Mac shows the app's menu bar panel, with a switch between This Mac and Spare Mac, and tabs for Devices, Ports and Storage. Devices is open: an app running in droidsim, a running emulator, two phones and a simulator that is off. The spare Mac, which is optional, shows its own panel, with the linked Mac, Wireless, Pause, 21 of 48 GB of memory in use, what is running and Kill all devices.">
+  <img src="docs/media/poster.png" width="792" alt="A drawing of two Macs joined by a cable. The main Mac shows the app's menu bar panel, with a switch between This Mac and Spare Mac, and tabs for Devices, Ports and Storage. Devices is open: a running emulator, an app running in droidsim and two phones, then what is ready to boot, with four more devices folded. The spare Mac, which is optional, shows its own panel: running with one Mac linked, 21 of 48 GB of memory in use, what is running now, its devices, Pause and Kill all devices.">
 </p>
 
 ## What it does
