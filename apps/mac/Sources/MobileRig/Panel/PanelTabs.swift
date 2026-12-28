@@ -113,6 +113,7 @@ struct RigTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            PanelRow(symbol: "macmini", title: rig.title, detail: rig.linkText) {}
             if let memory = rig.activity?.memory { MemoryBar(memory: memory, devices: rig.activity?.capacity?.devicesBytes ?? 0) }
             VStack(spacing: 14) {
                 if let status = rig.status {

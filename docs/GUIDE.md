@@ -11,7 +11,7 @@ icon or use Settings.
 With no spare Mac, open the app and choose **I only have this one**. If you have one,
 [add it](#add-a-spare-mac) first.
 
-For an Android phone press **Pair Android**: the app shows a QR code.
+To add a phone, press **+** and choose **Pair a phone**. For an Android phone press **Pair Android**: the app shows a QR code.
 
 - On the phone, with Developer options on, open **Wireless debugging**.
 - Tap **Pair device with QR code** and scan it. The phone is listed, and opens in its own window.
@@ -42,7 +42,7 @@ All of this is early, and needs no spare Mac: on the app's first screen choose *
 ### Emulators and simulators
 
 The simulators from Xcode and the emulators from Android Studio on this Mac are listed under **Devices**. The power symbol boots one, the eye
-shows its window and the square stops it. **+** makes a new one.
+shows its window and the square stops it. **+** makes a new one. What runs is on top; of the rest, the three used last show and the others are folded.
 
 - An emulator that is open in Android Studio stays there: stop it first.
 - Quitting MobileRig leaves running devices running.
@@ -57,7 +57,7 @@ shows its window and the square stops it. **+** makes a new one.
 3. The app opens in a device window. Click, scroll and type in it; Back, rotation, screenshots and its logs are in the window's bar and menu.
 
 - Hiding the window keeps the app running. The square stops it, and so does quitting MobileRig.
-- The last three apps stay listed. Running one again picks up a new build and keeps its data. To start as new, right-click it and choose
+- The last three apps stay listed, under the row that says how many **more** there are. Running one again picks up a new build and keeps its data. To start as new, right-click it and choose
   **Erase Its Data and Run…**
 - If an app crashes, its row says so and its logs stay there.
 - The app can use the network, but can't read your home folder or other disks. Use it for apps you built or trust.
@@ -105,8 +105,8 @@ The spare Mac then stays awake with its lid closed, **on battery too**. Don't ca
 ## Use it without the cable
 
 Thunderbolt is the way to work. For when it is out, open the app **on the spare Mac** and turn on **Wireless** in its Settings. Your Mac learns the way the next
-time it answers over the cable. After that, with both on the same Wi-Fi, it moves to Wi-Fi when you unplug and back when you plug in; the panel's
-header says which one it uses. Live screens stutter now and then over Wi-Fi. Pairing needs the cable.
+time it answers over the cable. After that, with both on the same Wi-Fi, it moves to Wi-Fi when you unplug and back when you plug in; the panel
+says so while it uses Wi-Fi, and the Rig tab says how quick the link is. Live screens stutter now and then over Wi-Fi. Pairing needs the cable.
 
 ## Add and delete devices
 

@@ -6,6 +6,8 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
     var detail: String?
     /// In place of the detail, on a page about how something is doing.
     var state: Verdict?
+    /// In place of the heading, once there are two Macs to choose from.
+    var mac: Binding<RigModel.Place>?
     /// Beside the heading of a page with no way back.
     var symbol = "macmini"
     var back: (() -> Void)?
@@ -39,17 +41,26 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            if let back {
-                RowButton(symbol: "chevron.left", label: "Back", action: back)
+            if let mac {
+                Picker("Mac", selection: mac) {
+                    Text("This Mac").tag(RigModel.Place.here)
+                    Text("Spare Mac").tag(RigModel.Place.spare)
+                }
+                .panelSwitch()
+                .help([title, detail].compactMap(\.self).joined(separator: " · "))
             } else {
-                RowIcon(symbol: symbol, colour: .primary, font: .title3)
+                if let back {
+                    RowButton(symbol: "chevron.left", label: "Back", action: back)
+                } else {
+                    RowIcon(symbol: symbol, colour: .primary, font: .title3)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                    state?.font(.subheadline)
+                    if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+                }
+                .lineLimit(1)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-                state?.font(.subheadline)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
-            }
-            .lineLimit(1)
             Spacer(minLength: 4)
             actions
             RowButton(

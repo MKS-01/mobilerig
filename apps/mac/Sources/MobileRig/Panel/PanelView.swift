@@ -109,17 +109,10 @@ private struct HomePage: View {
 
     var body: some View {
         @Bindable var panel = panel
-        PanelPage(title: isHere ? rig.myTitle : rig.title, detail: detail, symbol: isHere ? "laptopcomputer" : "macmini") {
+        PanelPage(title: isHere ? rig.myTitle : rig.title, detail: detail, mac: rig.hasRig ? $panel.mac : nil, symbol: isHere ? "laptopcomputer" : "macmini") {
             RowButton(symbol: "plus", label: model.canMakeDevices ? "Add a device" : "Pair a phone") { panel.page = .add }
             RowButton(symbol: "gearshape", label: "Settings") { panel.page = .settings }
         } fixed: {
-            if rig.hasRig {
-                Picker("Mac", selection: $panel.mac) {
-                    Text("This Mac").tag(RigModel.Place.here)
-                    Text("Spare Mac").tag(RigModel.Place.spare)
-                }
-                .panelSwitch()
-            }
             if hasTabs {
                 Picker("Show", selection: isHere ? $panel.hereTab : $panel.tab) { ForEach(Panel.Tab.all(model.place), id: \.self) { Text($0.rawValue) } }
                     .panelSwitch()
@@ -130,14 +123,17 @@ private struct HomePage: View {
             if !hasTabs || tab == .devices {
                 if let message = rig.message { MessageCard(rig: rig, message: message) }
                 if isHere, let message = here.message { MessageCard(rig: here, message: message) }
+                if isHere, let problem = quick.problem { PanelCard(text: problem) { Button("OK") { quick.problem = nil } } }
                 if let asked = model.deleting { deleteCard(asked) }
             }
         } content: {
             if isHere, tab == .devices {
-                if quick.isOffered { QuickRunSection(quick: quick, here: here) }
                 if here.isAnswering == true {
-                    DevicesTab(rig: here, phones: rig)
+                    DevicesTab(rig: here, phones: rig, quick: quick)
                 } else {
+                    ForEach(quick.apps) { DroidsimAppRow(app: $0, quick: quick, here: here) }
+                    if quick.isOffered { DroidsimRow(quick: quick, here: here) }
+                    if quick.isOffered || !quick.apps.isEmpty { Divider() }
                     if here.isAnswering == false || here.problem != nil {
                         PanelSign(title: "No emulators or simulators", line: here.problem ?? here.noAnswer, symbol: "exclamationmark.triangle")
                     } else {
@@ -165,7 +161,10 @@ private struct HomePage: View {
             }
         } foot: {
             if hasTabs, tab == .devices, let activity = model.activity, let memory = activity.memory {
-                MemoryBar(memory: memory, devices: activity.capacity?.devicesBytes ?? 0, isShort: true)
+                VStack(spacing: 8) {
+                    if !isHere, rig.isOnWiFi { FactRow(name: "Link", value: "Wi-Fi, the cable is out") }
+                    MemoryBar(memory: memory, devices: activity.capacity?.devicesBytes ?? 0, isShort: true)
+                }
             }
         }
     }
@@ -223,10 +222,15 @@ private struct HomePage: View {
     }
 }
 
+/// What runs comes first, then what was used last. The rest is folded: Xcode alone brings a dozen simulators.
 private struct DevicesTab: View {
     let rig: RigModel
     /// Phones are this Mac's, whichever Mac is shown.
     let phones: RigModel
+    /// For this Mac only.
+    var quick: QuickRunModel?
+    @State private var isUnfolded = false
+    private static let shown = 3
 
     var body: some View {
         Group {
@@ -242,34 +246,59 @@ private struct DevicesTab: View {
                 Divider()
             }
             if rig.devices.isEmpty, rig.additions.isEmpty {
-                PanelSign(title: "No devices yet", line: "Press + to make one on \(rig.isHere ? "this" : "the spare") Mac.", symbol: "smartphone", colour: .secondary)
-                Divider()
+                PanelSign(title: "No devices yet", line: "Press + to make one on \(rig.isHere ? "this" : "the spare") Mac, or to pair a phone.", symbol: "smartphone", colour: .secondary)
+                if hasOpen || hasReady { Divider() }
             }
-            if !rig.running.isEmpty {
-                VStack(spacing: 6) { ForEach(rig.running) { DeviceRow(rig: rig, device: $0) } }
-                Divider()
+            if hasOpen {
+                VStack(spacing: 2) {
+                    ForEach(rig.running) { DeviceRow(rig: rig, device: $0) }
+                    if let quick { ForEach(openApps) { DroidsimAppRow(app: $0, quick: quick, here: rig) } }
+                    ForEach(phones.phones.devices) { DeviceRow(rig: phones, device: $0) }
+                }
+                if hasReady { Divider() }
             }
             if !rig.isHere, rig.isFirstRun, !rig.isPaused, let first = rig.off.first(where: { $0.platform == .android && !$0.isPhone }) {
                 FirstDevice(rig: rig, device: first)
                 Divider()
             }
-            // This Mac can have a long list of simulators: phones in use come before it.
-            if phonesFirst {
-                PhoneList(rig: phones)
-                Divider()
-            }
-            if !rig.off.isEmpty {
-                TabHeading("Off")
-                VStack(spacing: 6) { ForEach(rig.off) { DeviceRow(rig: rig, device: $0).disabled(rig.isPaused) } }
-                if !phonesFirst { Divider() }
-            }
-            if !phonesFirst { PhoneList(rig: phones) }
+            if hasReady { ready }
         }
         // For what each device is expected to take.
         .task { await rig.watchStatus(every: .seconds(10)) }
     }
 
-    private var phonesFirst: Bool { rig.isHere && !phones.phones.devices.isEmpty }
+    private var ready: some View {
+        let isAll = isUnfolded || !isFoldable
+        return VStack(alignment: .leading, spacing: 2) {
+            TabHeading("Ready to boot")
+            if let quick, quick.isOffered { DroidsimRow(quick: quick, here: rig) }
+            ForEach(isAll ? rig.off : Array(rig.off.prefix(Self.shown))) { DeviceRow(rig: rig, device: $0).disabled(rig.isPaused) }
+            if isAll, let quick { ForEach(otherApps) { DroidsimAppRow(app: $0, quick: quick, here: rig) } }
+            if isFoldable { fold }
+        }
+    }
+
+    private var fold: some View {
+        let devices = max(0, rig.off.count - Self.shown), apps = otherApps.count
+        let mixed = devices > 0 && apps > 0
+        let more = mixed ? "\(devices + apps) more" : devices > 0 ? "\(devices) more devices" : "\(apps) more droidsim apps"
+        let detail = "\(devices) \(devices == 1 ? "device" : "devices"), \(apps) droidsim \(apps == 1 ? "app" : "apps")"
+        return Button { isUnfolded.toggle() } label: {
+            PanelRow(symbol: "ellipsis.circle", title: isUnfolded ? "Show fewer" : more, detail: mixed && !isUnfolded ? detail : nil) {
+                Chevron(symbol: isUnfolded ? "chevron.up" : "chevron.down")
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Folding a single row away would save nothing.
+    private var isFoldable: Bool { max(0, rig.off.count - Self.shown) + otherApps.count > 1 }
+    private var hasOpen: Bool { !rig.running.isEmpty || !openApps.isEmpty || !phones.phones.devices.isEmpty }
+    private var hasReady: Bool { !rig.off.isEmpty || quick?.isOffered == true || !otherApps.isEmpty }
+    /// Running, or ended in a way the person should see.
+    private var openApps: [QuickRunModel.App] { quick.map { quick in quick.apps.filter { quick.runs[$0.id] != nil || quick.endings[$0.id] != nil } } ?? [] }
+    private var otherApps: [QuickRunModel.App] { quick.map { quick in quick.apps.filter { quick.runs[$0.id] == nil && quick.endings[$0.id] == nil } } ?? [] }
 }
 
 /// Straight after setup: one device to boot, and where a project comes in.

@@ -76,7 +76,7 @@ make app                            # builds apps/mac/dist/MobileRig.app
 
 1. Move the app to Applications and open it. It lives in the menu bar, with no Dock icon.
 2. Choose **I only have this one**. Your emulators and simulators are listed already.
-3. Press **Pair Android** or **Pair iPhone** to add a phone.
+3. To add a phone, press **+**, choose **Pair a phone**, then **Pair Android** or **Pair iPhone**.
 
 Some devices need a little more:
 
