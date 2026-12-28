@@ -176,7 +176,8 @@ refused. `version` is the app's version and the server's last commit, stamped wh
 `downloading`, `creating` or `failed`. One that is there leaves it and is among `devices`; a failed one stays, with why in
 `error`, until it is dismissed. `paused` (optional) is `true` while the rig is [paused](#pause). `tablet` (optional) is `true` on a tablet, whose name need not say so.
 
-`simctl` takes 20 s and more while a simulator boots, so the simulators here can be a read old: `mobilerigd`
+Simulators and phones are read at most every 3.5 s, whoever asks, so a change made outside `mobilerigd` can show that much later.
+`simctl` takes 20 s and more while a simulator boots, so the simulators can also be a read old: `mobilerigd`
 waits 1 s and then gives the last list, with `booting` and `stopping` still current. A Mac should give
 this request and `/v1/activity` longer than `hello`, which stays quick.
 
@@ -278,7 +279,7 @@ hostname and private network addresses replaced.
 
 What the rig is doing now. The Mac app asks with the device list, every 2 s, and only while it shows the
 rig. With `?hardware=0`, `hardware` is `null` and macmon is left alone: the app asks for the hardware only on
-the page that shows it. What each device takes is read at most every 3 s, whoever asks. `rig`, then:
+the page that shows it. What each device takes is read at most every 3.5 s, whoever asks. `rig`, then:
 
 - `hardware`: `chip`, `gpuCores`, `p` and `e` (`pct`, `mhz`, `cores`), `gpu` (`pct`,
   `mhz`), `power` (`cpuW`, `gpuW`, `mediaW`, `totalW`), `tempC`, `fansRpm`. From macmon, which

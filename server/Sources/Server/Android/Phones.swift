@@ -225,15 +225,18 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
     private let jar: String
     private let lock = NSLock()
     private var facts: [String: (api: Int?, abi: String?)] = [:]
+    private let connected: Shared<[UsbPhone]>
 
     public init(sdk: String, jar: String) {
-        (adb, self.jar) = ("\(sdk)/platform-tools/adb", jar)
+        let adb = "\(sdk)/platform-tools/adb"
+        (self.adb, self.jar) = (adb, jar)
+        connected = Shared(age: readingSeconds) {
+            guard FileManager.default.isExecutableFile(atPath: adb) else { return [] }
+            return parseUsbPhones(Child.run([adb, "devices", "-l"], timeout: 15).text)
+        }
     }
 
-    private func phones() -> [UsbPhone] {
-        guard FileManager.default.isExecutableFile(atPath: adb) else { return [] }
-        return parseUsbPhones(Child.run([adb, "devices", "-l"], timeout: 15).text)
-    }
+    private func phones() -> [UsbPhone] { connected.get() ?? [] }
 
     private func find(_ id: String) -> UsbPhone? { phones().first { usbID($0.serial) == id } }
 

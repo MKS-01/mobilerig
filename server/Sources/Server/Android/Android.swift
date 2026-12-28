@@ -398,7 +398,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         images = AndroidImages(sdk: sdk, folder: folder ?? "\(home)/android-images", fetch: fetch)
         changing = ChangeLock(path: "\(home)/.android/mobilerig.lock")
         models = Shared(age: 3600) { avdModels(avdmanager(["list", "device"], home: home, sdk: sdk, java: java)) }
-        measured = Shared(age: measureSeconds) { processStats(runningEmulators(home).map(\.pid)) }
+        measured = Shared(age: readingSeconds) { processStats(runningEmulators(home).map(\.pid)) }
         (self.home, self.sdk, self.box, self.bootTimeout, self.stopTimeout) = (home, sdk, box, bootTimeout, stopTimeout)
     }
 

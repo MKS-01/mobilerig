@@ -40,8 +40,9 @@ final class Kept<Value: Codable & Equatable & Sendable>: @unchecked Sendable {
 /// A young device is still growing, so its reading would let one boot too many through.
 let settleSeconds = 60
 
-/// How long one reading of what the devices take serves everyone who asks: each one starts tools.
-let measureSeconds = 3.0
+/// How long one reading of the devices serves everyone who asks: each starts tools, and a Mac that shows them asks every
+/// 2 s. What mobilerigd does itself shows at once all the same; this is how late a change made elsewhere may be.
+let readingSeconds = 3.5
 
 /// A reading as it is remembered: to the nearest 256 MiB, so the file is written when it matters and not every time.
 /// Nil under 2 GiB, a device on its way up or down: noted, it would let one boot too many through.

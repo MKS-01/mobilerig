@@ -417,7 +417,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["DEVELOPER_DIR"] = developerDir
         (self.simctl, self.environment) = (simctl, environment)
-        listed = Shared(age: 1) { [environment] in
+        listed = Shared(age: readingSeconds) { [environment] in
             guard FileManager.default.isExecutableFile(atPath: simctl) else { return [] }
             let r = Child.run([simctl, "list", "devices", "-j"], env: environment, timeout: 30)
             // A failure keeps the last list: a slow rig must not look like one with no simulators.
@@ -429,7 +429,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             return r.ok ? parseSimulatorCatalog(r.out) : nil
         }
         changing = ChangeLock(path: (notes ?? NSTemporaryDirectory() + "mobilerig-simulators") + ".lock")
-        measured = Shared(age: measureSeconds) { [weak self] in self?.measure() }
+        measured = Shared(age: readingSeconds) { [weak self] in self?.measure() }
     }
 
     private func sim(_ arguments: [String], timeout: TimeInterval = 60) -> Output {
