@@ -8,8 +8,11 @@ description: MobileRig's verify recipe, in tiers (static, unit + security-refusa
 Run the tiers in order and report each as **passed**, **failed** or **skipped** (with the
 reason). Never imply a skipped tier passed.
 
+**The user runs the tests and the latency runs**: they load the Mac heavily. Build, hand over the exact command and what a pass looks like, and
+report the tier as skipped until they give the result.
+
 1. **Static:** `make check` (the server, `shared/` and their tests build; the personal-details scan).
-2. **Unit:** `make test`. A change to `shared/` (`Keys.swift` above all), `TLS.swift`, `HTTP.swift`, `Wire.swift` or a route must keep the
+2. **Unit:** `make test`. A change to `shared/` (`Keys.swift` above all), `TLS.swift`, `HTTP.swift`, `Tunnel.swift`, `Wire.swift` or a route must keep the
    **refusal tests** green: an unpaired peer, an oversized frame and an out-of-scope action are all
    rejected. A new control adds its own refusal test.
    Keep the suite lean: a change adds at most one test per new behaviour or refusal,
@@ -25,6 +28,8 @@ reason). Never imply a skipped tier passed.
    delete only what the test made: `HOME=<empty folder> server/.build/debug/mobilerigd devices list --home <folder>/.mobilerig --sdk <sdk>`.
    An emulator started with another `HOME` refuses this Mac's `adb`: look for "Boot completed" in its output.
    Two Macs on one rig is the same kind of handoff. Never claim it works without the second Mac.
+   For a change to the dev-server tunnel, the user turns on a port's switch in **Ports**, opens a debug app that loads from `localhost` on an emulator and
+   on a simulator of the rig, and edits a file. Then the switch goes off, and a reload fails.
 5. **Latency:** for any change on the stream path, `make latency` (touch to changed frame) before and
    after, and the user measures glass-to-glass (stopwatch overlay + slow-motion phone video). Report both numbers;
    never estimate them.
@@ -54,7 +59,7 @@ Building is not enough: colour, icon and selection faults have passed every test
 
 ## Replacing the installed app
 
-Ask first, every time, then follow `mobilerig-app-update`: it covers both Macs and the rig's server copy.
+Follow `mobilerig-app-update`, which says when to ask: it covers both Macs and the rig's server copy.
 On this Mac it is done when `lsof` shows the app connected to port 7412 and listening on none.
 
 ## Grading a milestone

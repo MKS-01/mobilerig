@@ -20,6 +20,7 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 - Pairing is done in the app, by the user, with a person at both keyboards (`mobilerig-setup`).
 - SSH is for setup, updates and the source copy (rsync as `_mobilerig` into `/var/mobilerig/projects`).
   Runtime traffic goes through `mobilerigd`'s mutual TLS, never over SSH tunnels.
+- A dev server on the Mac reaches the rig's devices the same way ("Dev-server tunnel", below).
 
 ## What the app installs on the rig
 
@@ -66,6 +67,15 @@ Never script around a macOS privacy prompt (TCC); tell the user which switch to 
   `du -sk /var/mobilerig/android-sdk` still grows. If not, cancel, and copy the parts from the Mac's SDK
   (`rsync -aR ndk/<v> cmake/<v> build-tools/<v> platforms/<v>`, with
   `--rsync-path="cd /tmp && sudo -n -u _mobilerig /opt/homebrew/bin/rsync"`, into `/var/mobilerig/android-sdk/`).
+
+## Dev-server tunnel
+
+- Switched on per port in **Ports** on the Mac. `mobilerigd` then listens on the rig's `127.0.0.1:<port>` and the Mac connects out: it opens no port.
+  The messages are in `docs/PROTOCOL.md`, the code in `Daemon/Tunnel.swift` and `Android/Reverse.swift`.
+- Simulators share the rig's loopback. Emulators and USB phones get `adb reverse`, asked for again every 30 s; one that another tool set is left alone.
+- "Port N is in use on this rig" is a program there: `ssh rig-alpha lsof -nP -iTCP:<port> -sTCP:LISTEN` shows the owner's, and the same through
+  `sudo -n -u _mobilerig` shows the devices' and builds'.
+- The audit log has `tunnel.open`, refusals too, and `tunnel.close`.
 
 ## Traps
 

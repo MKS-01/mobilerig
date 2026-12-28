@@ -19,12 +19,12 @@ from the built app with `sips`. `docs/media/how-it-works.svg` uses the same syst
 
 ## The Mac app
 
-Code in `apps/mac/Sources/MobileRig/`. Build to the boards under **Now** on the canvas and put your picture
-beside the board before saying it matches.
+Code in `apps/mac/Sources/MobileRig/`. Build to the board the user picked on the canvas, and put your picture
+beside it before saying it matches.
 
-**Before you propose a design**, read the canvas's **Archive** section and the "Turned down" section of
-`.mobilerig/PLAN.md`. Don't offer one of those again unless the user asks. When a screen changes, redraw its **Now**
-board and move the round's boards to **Archive**, titled built or turned down. Delete none.
+**Before you propose a design**, read the "Turned down" section of
+`.mobilerig/PLAN.md`. Don't offer one of those again unless the user asks. The canvas page holds only what the user kept (trimmed 2026-12-25): add boards for
+a round they ask for, and no **Now** or **Archive** boards unasked.
 
 **Colour**
 
@@ -98,5 +98,5 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 ## Reference
 
-The canvas, with the app as it is under **Now** and everything older under **Archive**:
+The canvas, with the README's pictures and the boards the user kept:
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab

@@ -3,7 +3,7 @@
 Open-source (Apache-2.0) tool that turns a spare Mac (**the rig**) into an emulator,
 simulator and build machine, driven live from a native app on the main Mac
 (**the Mac**). The app also runs the Mac's own simulators, its emulators, and Android apps in Google's droidsim, with no second Mac. The
-canvas (the app as it is now, older designs archived below) is at
+canvas (the README's pictures and the boards the user kept) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
 Status: **1.0.0.** The GitHub repo is `MKS-01/mobilerig`, private for now.
@@ -20,9 +20,9 @@ on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the
 - Link: Thunderbolt 4 or newer only (Thunderbolt Bridge, plain IP). Don't recommend Ethernet. **Wireless** (the user's call 2026-12-25) is a fallback
   for when the cable is out: off until switched on at the rig, never for pairing. The app pairs over Thunderbolt only (pairing over the local network was dropped on
   2026-12-23, and `mobilerigd --lan` and Bonjour are gone with it).
-- One rig serves two Macs by default (`--max-macs`; one constant, `DEFAULT_MAX_MACS`). Each is pinned
+- One rig serves two Macs by default (`--max-macs`; `defaultMaxMacs` in the server's `TLS.swift` and `maxMacs` in the app's `RigTrust.swift`, kept the same). Each is pinned
   under its own name (`peers/<name>.crt` on the rig). Each window picks its own device, and every paired
-  Mac may drive a shared one (the watch-only rule for a network Mac has no effect now). Two Macs can't be on
+  Mac may drive a shared one. Two Macs can't be on
   the cable at once yet: the app gives each `10.0.0.2`.
 - This session runs on the Mac. Anything for the rig goes there by ssh. Never assume a command ran on
   the rig because it ran here.
@@ -138,7 +138,7 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
   - Every message is schema-validated with size limits; unknown types are rejected.
   - Signing keys live only in `_mobilerig`'s keychain, are redacted from logs, and are never
     synced or committed.
-  - Every privileged action (build, install, making or deleting a device, removing a project, pair, unpair, secrets) is written to the
+  - Every privileged action (build, install, making or deleting a device, removing a project, opening a tunnel, pair, unpair, secrets) is written to the
     rig's audit log. A Wi-Fi phone or a real iPhone never touches
     the rig, so pairing one and installing on it are not.
   - Memory is the device limit, enforced in `mobilerigd` (warn past comfortable, refuse at the

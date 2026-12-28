@@ -54,7 +54,14 @@ redraw the board and the picture together.
 
 Voice: short, plain sentences, no slogans, jokes or drama (the user found those cringe), no emoji.
 Claim only what works today: every number
-is measured and in `.mobilerig/PLAN.md`, and a feature that isn't built (iOS builds, for now) isn't promised.
+is measured and in `.mobilerig/PLAN.md`, and a feature that isn't built (release builds, for now) isn't promised.
+
+## Guide style
+
+`docs/GUIDE.md` is the one doc with the steps: never start a second. In this order: choose your setup, one Mac, a phone, a device's window, this Mac's
+own devices, the spare Mac, what works on both, when something does not work, update, remove, what is checked. Steps are numbered and say which Mac
+they are on; button names are the app's own, in bold. A message a person can get stuck on has a row under "When something does not work".
+Headings are links from the README and the skills: after renaming one, check them all.
 
 ## When something changes
 
@@ -64,7 +71,7 @@ Find the change, then update only the homes it touches:
    (a command, flag, default, number, screen, message, limit, name).
 2. Re-derive, don't recall. The app's wording: its views in `apps/mac/Sources`.
    Daemon flags: `server/Sources/mobilerigd/main.swift`. Defaults and limits: the constant in code
-   (for example `defaultMaxMacs`). Wire: `server/Sources/Server/Daemon/Wire.swift`,
+   (for example `defaultMaxMacs`, which the app has too, as `RigTrust.maxMacs`). Wire: `server/Sources/Server/Daemon/Wire.swift`,
    and `apps/mac/Sources/MobileRigSetup/PairMessages.swift` for pairing.
 3. Edit each home. If the wire changed, `docs/PROTOCOL.md` is part of the same commit.
 4. If a decision was made or reversed, change its line in `.mobilerig/PLAN.md` (and in `CLAUDE.md`'s Decisions, if it changes how code is written), with the date and whose call it was. Replace what it

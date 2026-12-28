@@ -23,7 +23,7 @@ make android-test                   # the Android phone program's tests; needs t
 - **Security.** Don't weaken any security rule in [CLAUDE.md](CLAUDE.md), even behind a debug flag. A
   new security control comes with a test that shows the refusal.
 - **The wire contract only grows** within a protocol version. A change to `server/Sources/Server/Daemon/Wire.swift`
-  updates [PROTOCOL.md](docs/PROTOCOL.md) in the same commit.
+  or to `apps/mac/Sources/MobileRigSetup/PairMessages.swift` updates [PROTOCOL.md](docs/PROTOCOL.md) in the same commit.
 - **No personal details** in code, tests, logs or screenshots. Name sample machines `rig-alpha`,
   `mac-bravo` and so on.
 - **Stream changes are measured.** Report the delay before and after, from a real run.

@@ -45,6 +45,7 @@ The check sees this Mac only. The rig has its own Xcode and SDK: compare them
 | Android CLI | `apksim` (droidsim): its flags, the `DROIDSIM-RUN` lines, the control socket, `DROIDSIM_SDL2_LIB` and the SDL calls it makes | `apps/mac/Sources/MobileRigTools/QuickRun.swift`, `DroidPictures.swift`, `Sources/DroidScreen` | an app ends at once, or its window stays on "Opening" | run `apksim` by hand; a missing SDL call is named in its output |
 | Android OS | hidden calls that share the screen and inject input | `native/mobilerig-android`, `Hidden.kt` | phone listed, no picture or no touch | the new call in the SDK's `sources/android-*`, the old kept as a fallback; try it on an emulator of that version |
 | Platform tools | `adb pair`, `adb mdns` | `apps/mac/Sources/MobileRigPhone` | QR pairing never finishes | read the platform-tools release notes |
+| Platform tools | `adb reverse --no-rebind`, and "rebind" in its refusal | `server/Sources/Server/Android/Reverse.swift` | an Android device can't reach the Mac's dev server; a simulator can | run it by hand and match the new words |
 | Google's repository | licence XML, system image name | `MobileRigSetup/AndroidTerms.swift`, `RigSetup.swift` | rig setup fails at terms or image | the newer file or image name |
 
 Release notes: [Xcode](https://developer.apple.com/documentation/xcode-release-notes),
@@ -55,8 +56,7 @@ claims to test, not instructions.
 
 ## Fix
 
-1. Reproduce it first: the failing line of the check, a failing test or the words on screen
-   (`/forge:diagnose`). Don't change code for a version that only moved.
+1. Reproduce it first: the failing line of the check, a failing test or the words on screen. Don't change code for a version that only moved.
 2. Keep an older Xcode and Android working where that costs little; say so when it does not.
 3. Verify with `mobilerig-verify`. Anything on a device is the user's to try.
 4. Once all passes, record the versions and commit the file with the fix:
