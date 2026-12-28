@@ -35,15 +35,14 @@ once the user says they checked it on hardware.
 Short, but not bare (the user, 2026-12-25: 1,500 words was too much text, 700 was cut too far: keep it around 1,000). Each thing is said once;
 steps, limits and measured numbers go in `docs/GUIDE.md`, linked from the line. In this order:
 
-1. Centred mark, `h1`, a tagline that says plainly what it does, one sub-line (each fits on one line), badge row, and a row of two links
-   (Get started, Guide). No status note and no pre-alpha badge.
+1. Left-aligned mark and `h1` on one line, a bold tagline that says plainly what it does, two short lines, and one line of links and facts
+   (Get started, Guide, macOS, Swift, license). No badges.
 2. **One picture, the poster**, with no caption; its alt text says it is a drawing. No other product picture
-   anywhere: the user found one per section ruined the page.
-3. **What it does**: the problem, one line that it is early, then a few bullets each for your phones, the Mac you work on, a
-   spare Mac and AI agents.
-4. **Get started**: the commands, three steps for one Mac, a table of the setups (one Mac, a phone, a spare Mac) that links to their steps in
-   the guide, and what each one needs. The guide opens with the same choice.
-5. **How it works**: a line on how the app reaches each kind of device, then the diagram.
+   anywhere: the user found one per section ruined the page. Under it, one note that the app is early.
+3. **Get started**, before the features: the commands, then a fold for each setup (this Mac, open; an Android phone; an iPhone; a spare Mac)
+   with what it needs, two steps and a link to all of them in the guide.
+4. **What you can do**: a table named by the task, one or two sentences each with a link, and a second one for a spare Mac.
+5. **How it works**: the diagram, then a table of how the app reaches each kind of device.
 6. **License**. No Security or Contributing section: the user removed them (2026-12-24, 2026-12-26). GitHub links
    `CONTRIBUTING.md` itself. There is no `SECURITY.md` (removed 2026-12-26).
 
