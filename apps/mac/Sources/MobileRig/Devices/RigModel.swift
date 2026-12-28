@@ -151,6 +151,8 @@ final class RigModel {
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var logs: [String: DeviceLog] = [:]
     @ObservationIgnored private var logsShown: Set<String> = []
+    /// Logs an agent asked for, kept coming until the device's window closes: it asks again and again.
+    @ObservationIgnored private var logsForAgent: Set<String> = []
 
     /// The spare Mac's devices, and this Mac's phones. The rig itself has no rig to ask.
     init() {
@@ -693,6 +695,7 @@ final class RigModel {
     func windowClosed(_ avd: String) {
         shown.remove(avd)
         close[avd] = nil
+        logsForAgent.remove(avd)
         dropLog(of: avd)
         if shown.isEmpty { DeviceArt.letGo(of: self) }
     }
@@ -707,11 +710,22 @@ final class RigModel {
         return log
     }
 
-    func logOpened(_ avd: String) { logsShown.insert(avd) }
+    func wantsLog(of avd: String) -> Bool { logsShown.contains(avd) || logsForAgent.contains(avd) }
+
+    func logOpened(_ avd: String) {
+        logsShown.insert(avd)
+        screens[avd]?.askForLogs()
+    }
 
     func logClosed(_ avd: String) {
         logsShown.remove(avd)
+        screens[avd]?.askForLogs()
         dropLog(of: avd)
+    }
+
+    func agentReadsLog(of avd: String) {
+        logsForAgent.insert(avd)
+        screens[avd]?.askForLogs()
     }
 
     private func dropLog(of avd: String) {

@@ -82,22 +82,56 @@ enum Adb {
 // MARK: logcat
 
 // `adb logcat -v epoch`:  "  1734412345.123  1234  1256 I Tag     : message"
-/// One line, or nil for a header ("--------- beginning of main").
+/// One line, or nil for a header ("--------- beginning of main"). By hand: a phone can log thousands of
+/// lines a second, and a pattern took 50 µs for each.
 func parseLogcat(_ raw: String) -> LogLine? {
-    guard let m = raw.wholeMatch(of: #/\s*(\d+)\.(\d{3})\s+(\d+)\s+\d+\s+([VDIWEF])\s+(.*?)\s*: (.*)/#),
-        let seconds = Int(m.1), let millis = Int(m.2), let pid = Int(m.3), let level = LogLine.Level(rawValue: String(m.4))
-    else { return nil }
-    return LogLine(t: seconds * 1000 + millis, level: level, tag: String(m.5), pid: pid, msg: String(m.6))
+    var raw = raw
+    return raw.withUTF8 { text in
+        var at = 0
+        func isSpace(_ byte: UInt8) -> Bool { byte == UInt8(ascii: " ") || byte == UInt8(ascii: "\t") }
+        func skipSpaces() -> Bool {
+            let from = at
+            while at < text.count, isSpace(text[at]) { at += 1 }
+            return at > from
+        }
+        /// At most 15 digits, which no number here comes near and an `Int` holds a thousand times over.
+        func number() -> (value: Int, digits: Int)? {
+            let from = at
+            var value = 0
+            while at < text.count, case let digit = Int(text[at]) - 48, (0...9).contains(digit) {
+                guard at - from < 15 else { return nil }
+                value = value * 10 + digit
+                at += 1
+            }
+            return at > from ? (value, at - from) : nil
+        }
+        _ = skipSpaces()
+        guard let seconds = number(), at < text.count, text[at] == UInt8(ascii: ".") else { return nil }
+        at += 1
+        guard let millis = number(), millis.digits == 3, skipSpaces(), let pid = number(), skipSpaces(), number() != nil, skipSpaces(),
+            at < text.count, let level = LogLine.Level(rawValue: String(UnicodeScalar(text[at])))
+        else { return nil }
+        at += 1
+        guard skipSpaces() else { return nil }
+        // The tag is padded, and ends at the first ": ".
+        guard let colon = (at..<text.count).first(where: { text[$0] == UInt8(ascii: ":") && $0 + 1 < text.count && text[$0 + 1] == UInt8(ascii: " ") })
+        else { return nil }
+        var end = colon
+        while end > at, isSpace(text[end - 1]) { end -= 1 }
+        return LogLine(
+            t: seconds.value * 1000 + millis.value, level: level, tag: String(decoding: text[at..<end], as: UTF8.self), pid: pid.value,
+            msg: String(decoding: text[(colon + 2)...], as: UTF8.self))
+    }
 }
 
-/// The device's log from now on, until the returned process is ended.
-func logcat(_ adb: String, _ serial: String, line: @escaping (LogLine) -> Void) -> Child? {
-    guard let child = try? Child([adb, "-s", serial, "logcat", "-v", "epoch", "-T", "1"], output: .pipe) else { return nil }
+/// The device's log, its last lines first, until what is returned is called.
+func logcat(_ adb: String, _ serial: String, line: @escaping (LogLine) -> Void) -> (@Sendable () -> Void)? {
+    guard let child = try? Child([adb, "-s", serial, "logcat", "-v", "epoch", "-T", String(logHistory)], output: .pipe) else { return nil }
     var lines = Lines()
     child.stream { piece in
         lines.push(piece) { if let parsed = parseLogcat($0) { line(parsed) } }
     }
-    return child
+    return { child.signalGroup(SIGKILL) }
 }
 
 // MARK: AVDs
@@ -666,13 +700,10 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         let screen = EmulatorScreen(port: e.grpcPort, token: e.grpcToken, box: box, panel: panel)
         let input = EmulatorInput(port: e.grpcPort, token: e.grpcToken, panel: panel) { screen.frameShape }
         let (adb, serial) = (self.adb, self.serial(e))
-        let logs = Held<Child>()
         let keys = DispatchQueue(label: "mobilerig.keys", qos: .userInteractive)
         return DeviceSession(
-            start: { frame, failed, log in
-                screen.start(frame: frame, failed: failed)
-                logs.set(logcat(adb, serial, line: log))
-            },
+            start: { screen.start(frame: $0, failed: $1) },
+            log: { logcat(adb, serial, line: $0) },
             touch: { input.touch(id: $0, x: $1, y: $2, down: $3) },
             key: { key in
                 guard let arguments = Adb.navigationArguments(key) else { return input.key(key) }
@@ -683,10 +714,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
                 }
             },
             actions: EmulatorActions(home: home, avd: avd, adb: adb, serial: serial, input: input),
-            close: {
-                screen.stop()
-                logs.end()?.signalGroup(SIGKILL)
-            },
+            close: { screen.stop() },
             tune: { screen.tune($0, key: $1) })
     }
 

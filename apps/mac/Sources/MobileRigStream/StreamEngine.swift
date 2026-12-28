@@ -51,7 +51,14 @@ public protocol DeviceStream: Actor {
     /// Streams until the surrounding task is cancelled.
     func run() async
     nonisolated func send(_ message: ControlMessage)
+    /// Whether anyone reads its log. Off at first: reading a log is work for the device and its Mac.
+    nonisolated func want(logs: Bool)
     func screenshot() -> CGImage?
+}
+
+extension DeviceStream {
+    /// For a device without a log of its own to ask for.
+    public nonisolated func want(logs: Bool) {}
 }
 
 /// The stream path, off the main thread: socket, VideoToolbox, display layer. It starts at a key frame,
@@ -90,6 +97,9 @@ public actor StreamEngine: DeviceStream {
     private let current: @Sendable () async -> RigLink?
     /// On Wi-Fi each picture is answered, and a word every 50 ms keeps both radios awake.
     private var isPaced = false
+    private var wantsLogs = false
+    /// This rig sends the log only when asked. An older one always sends it, and would refuse to be asked.
+    private var canAskForLogs = false
     /// The one device this window shows.
     private let avd: String
     private let renderer: AVSampleBufferVideoRenderer
@@ -175,6 +185,19 @@ public actor StreamEngine: DeviceStream {
         queue.async { self.assumeIsolated { $0.write(message) } }
     }
 
+    public nonisolated func want(logs: Bool) {
+        queue.async { self.assumeIsolated { $0.wants(logs: logs) } }
+    }
+
+    private func wants(logs: Bool) {
+        guard logs != wantsLogs else { return }
+        wantsLogs = logs
+        guard canAskForLogs else { return }
+        // Its last lines come again.
+        if logs { logsTo.yield(.restarted) }
+        write(.logs(on: logs))
+    }
+
     private func write(_ message: ControlMessage) {
         // Closing is reported by the receive loop, so a failed send needs nothing here.
         socket?.send(.string(message.json)) { _ in }
@@ -198,6 +221,7 @@ public actor StreamEngine: DeviceStream {
         joined = false
         isOurs = false
         isPaced = false
+        canAskForLogs = false
         askedKeyAt = nil
         dropDecoder()
         starvedSince = nil
@@ -283,6 +307,9 @@ public actor StreamEngine: DeviceStream {
             // Twenty a second on Wi-Fi is more than a title needs.
             if let sent = pings.removeValue(forKey: id), !isPaced || id % 20 == 0 { snapshot.roundTripMs = (clock.now - sent).milliseconds }
         case .pace: isPaced = true
+        case .logs:
+            canAskForLogs = true
+            if wantsLogs { write(.logs(on: true)) }
         case .drive(let allowed):
             snapshot.mayDrive = allowed
         case .notice(let isError, let text):

@@ -66,6 +66,7 @@ final class DeviceModel {
         }
         self.engine = engine
         rig.screens[avd] = self
+        askForLogs()
         defer {
             self.engine = nil
             if rig.screens[avd] === self { rig.screens[avd] = nil }
@@ -75,6 +76,9 @@ final class DeviceModel {
         for await snapshot in engine.snapshots { take(snapshot) }
         _ = await (streaming, logging)
     }
+
+    /// The log is read only for a log window or an agent.
+    func askForLogs() { engine?.want(logs: rig.wantsLog(of: avd)) }
 
     private func take(_ snapshot: StreamSnapshot) {
         if figures != (snapshot.fps, snapshot.roundTripMs) { figures = (snapshot.fps, snapshot.roundTripMs) }

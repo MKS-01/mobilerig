@@ -120,6 +120,10 @@ struct DeviceTests {
     }
 
     @Test func `phones are listed only on a cable, by a hash, and driven with our messages`() {
+        #expect(
+            parseLogcat("  1734412345.023  1234 12565 W Tag one : at a: b")
+                == LogLine(t: 1_734_412_345_023, level: .W, tag: "Tag one", pid: 1234, msg: "at a: b"))
+        #expect(parseLogcat("--------- beginning of main") == nil && parseLogcat("1.02 1 2 I Tag: cut") == nil)
         let phones = parseUsbPhones("""
             List of devices attached
             R5CT00000 device usb:1-1 product:x model:Pixel_9 device:y

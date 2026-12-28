@@ -87,7 +87,7 @@ What crosses the link when a Mac opens a device. The app pinned the rig's certif
    `?confirm=1`. At the most it answers `409` and refuses, whatever is sent.
 4. **Connect the stream.** The app opens `/v1/stream`. The rig answers at once with a `device`
    message (where this window starts, `null` if nothing), then a key frame and recent logs if a
-   device is shown.
+   device is shown and this viewer wants them.
 5. **Choose a device.** The app sends `{ "type": "select", "avd": "Pixel_8" }`. Only this
    connection changes. The rig opens the device's session if no other window has, answers
    `{ "type": "device", "avd": "Pixel_8" }`, and sends a key frame, then video.
@@ -360,6 +360,7 @@ Text messages are JSON control messages. Binary messages are video frames, rig �
 | `pace` | rig → Mac | Nothing else. First on a stream over Wi-Fi: answer each picture |
 | `seen` | Mac → rig | Nothing else. A binary message has arrived. Only after `pace` |
 | `refresh` | Mac → rig | Nothing else. The next picture has to be a key frame. Only after `pace` |
+| `logs` | both | `on`: a boolean. First from the rig, `false`: the device's log is off, and this Mac may now ask. From the Mac: whether to send it. Only on a stream opened with `?logs=0` |
 | `drive` | rig → Mac | `allowed`: whether this connection may drive the device it shows. Not sent since 2026-12-24: it told a Mac on a network to watch only, and `mobilerigd` listens on Thunderbolt and loopback alone. The app treats a connection as allowed until told otherwise, so the type stays reserved |
 | `log` | rig → Mac | `lines`: up to 200 of `{ t, level, tag, pid, msg }`: `t` ms since the epoch (device clock), `level` one of `V D I W E F`, `tag` ≤ 64 chars, `msg` ≤ 1000 chars (the rig cuts longer ones) |
 
@@ -372,8 +373,11 @@ last. No message can carry a command or a file: `openUrl` and
 before they are single-quoted into the device's shell. `app` and `openUrl` are written to
 the rig's audit log (time, action, target, result).
 
-`mobilerigd` sends `log` batches every 100 ms and replays its last 500 lines to a viewer that
-connects. When the device rotates or folds, the picture changes shape and the stream restarts at
+A device's log is read only while a viewer wants it. The app opens `/v1/stream?logs=0`, and sends `logs` when a
+log window or an agent reads the log. A stream opened without it gets the log from the start, as an older app
+expects; an older `mobilerigd` takes no notice of the query, never sends `logs` and must not be sent it. Asked for,
+the log starts with up to its last 500 lines (a simulator's of the last 5 minutes, after a second or two), then comes in `log`
+batches every 100 ms. When the device rotates or folds, the picture changes shape and the stream restarts at
 the new size with a key frame. A simulator's picture turns after a `rotate` also when the app on
 screen stays upright, and then shows that app sideways. A viewer that sends `log`, `notice`, `device`,
 `drive` or `pace` is closed with `1008`.

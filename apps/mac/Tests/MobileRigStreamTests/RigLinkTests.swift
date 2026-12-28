@@ -62,8 +62,13 @@ final class RigLinkTests {
             let socket = paired.streamSocket()
             socket.resume()
             try await socket.send(.string(ControlMessage.ping(id: 7).json))
-            guard case .string(let reply) = try await socket.receive() else { return #expect(Bool(false), "expected text") }
-            #expect(RigMessage(json: reply) == .pong(id: 7))
+            // First that the log is off until asked for, which the asking then has to pass the rig's checks.
+            try await socket.send(.string(ControlMessage.logs(on: true).json))
+            try await socket.send(.string(ControlMessage.ping(id: 8).json))
+            for expected in [RigMessage.logs, .pong(id: 7), .pong(id: 8)] {
+                guard case .string(let reply) = try await socket.receive() else { return #expect(Bool(false), "expected text") }
+                #expect(RigMessage(json: reply) == expected)
+            }
             socket.cancel()
 
             // Another machine answering at the rig's address.

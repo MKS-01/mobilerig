@@ -91,7 +91,8 @@ public struct RigLink: Sendable {
     func isSame(as other: RigLink) -> Bool { host == other.host && session === other.session }
 
     func streamSocket() -> URLSessionWebSocketTask {
-        var request = request("wss", "/v1/stream")
+        // It asks for the log when someone reads it. An older mobilerigd takes no notice and always sends it.
+        var request = request("wss", "/v1/stream", query: "logs=0")
         // A quiet stream is watched by the pings, not by a request timeout.
         request.timeoutInterval = .infinity
         let socket = session.webSocketTask(with: request)
@@ -125,13 +126,13 @@ public struct RigLink: Sendable {
 
     /// `withHardware`: how warm the rig is too, which starts a tool there. An older mobilerigd always says.
     public func activity(withHardware: Bool) async throws -> RigActivity {
-        try await answer(to: patient("/v1/activity\(withHardware ? "" : "?hardware=0")"), as: RigActivity.self)
+        try await answer(to: patient("/v1/activity", query: withHardware ? nil : "hardware=0"), as: RigActivity.self)
     }
 
     /// For what the rig can be slow at while a simulator boots. Whether it is there at all is
     /// `reach()`'s to say, which keeps the short time.
-    private func patient(_ path: String) -> URLRequest {
-        var request = request("https", path)
+    private func patient(_ path: String, query: String? = nil) -> URLRequest {
+        var request = request("https", path, query: query)
         request.timeoutInterval = 30
         return request
     }

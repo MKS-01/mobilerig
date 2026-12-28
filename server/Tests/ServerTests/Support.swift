@@ -128,7 +128,9 @@ func send(_ method: String, _ path: String, port: Int, body: Data? = nil, length
 final class FakeSession: @unchecked Sendable, DeviceActions {
     let lock = NSLock()
     var frame: (@Sendable (EncodedFrame) -> Void)?
+    /// Set while the log is read.
     var log: (@Sendable (LogLine) -> Void)?
+    var isLogRead: Bool { lock.withLock { log != nil } }
     var calls: [String] = []
     var closed = false
 
@@ -157,8 +159,10 @@ final class FakeSession: @unchecked Sendable, DeviceActions {
 
     var session: DeviceSession {
         DeviceSession(
-            start: { frame, _, log in
-                self.lock.withLock { (self.frame, self.log) = (frame, log) }
+            start: { frame, _ in self.lock.withLock { self.frame = frame } },
+            log: { line in
+                self.lock.withLock { self.log = line }
+                return { self.lock.withLock { self.log = nil } }
             },
             touch: { self.note("touch \($0) \($1) \($2) \($3)") },
             key: { self.note("key \($0)") },
@@ -284,9 +288,9 @@ final class TestRig {
     }
 
     /// A viewer watching `avd`.
-    func watch(_ avd: String) -> (Sink, Viewer) {
+    func watch(_ avd: String, asksForLogs: Bool = false) -> (Sink, Viewer) {
         let sink = Sink()
-        let viewer = daemon.join(sink, by: "alpha")
+        let viewer = daemon.join(sink, by: "alpha", asksForLogs: asksForLogs)
         daemon.receive(Data(#"{"type":"select","avd":"\#(avd)"}"#.utf8), from: viewer)
         eventually { viewer.feed?.avd == avd }
         return (sink, viewer)

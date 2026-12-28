@@ -124,5 +124,10 @@ struct BuildTests {
         #expect(
             redact(line, home: "\(linux)/me", rig: "rig-alpha", host: "delta.local")
                 == "\(mac)/…/x ~/y on rig-alpha at <address>,<address> and 10.0.0.1, gradle 8.10.2")
+        // Each kind alone: a line is first asked cheaply whether it can hold one.
+        for address in ["10.1.2.3", "172.31.0.9", "192.168.1.5", "169.254.3.4"] {
+            #expect(redact("at \(address)", home: "", rig: "rig-alpha", host: "") == "at <address>")
+        }
+        #expect(redact("\(mac)/charlie", home: "", rig: "rig-alpha", host: "") == "\(mac)/…")
     }
 }

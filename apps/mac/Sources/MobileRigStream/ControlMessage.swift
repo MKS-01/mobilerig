@@ -19,6 +19,8 @@ public enum ControlMessage: Sendable, Equatable {
     case seen
     /// The next pictures can't be shown without a key frame. Only for a rig that sent `pace`.
     case refresh
+    /// Whether to send the device's log. Only for a rig that sent `logs`.
+    case logs(on: Bool)
 
     var json: String {
         let fields: [String: Any] = switch self {
@@ -29,6 +31,7 @@ public enum ControlMessage: Sendable, Equatable {
         case .posture(let to): ["type": "posture", "to": to.rawValue]
         case .seen: ["type": "seen"]
         case .refresh: ["type": "refresh"]
+        case .logs(let on): ["type": "logs", "on": on]
         case .select(let avd): ["type": "select", "avd": avd ?? NSNull()]
         }
         // Strings, numbers and booleans always encode.
@@ -37,7 +40,7 @@ public enum ControlMessage: Sendable, Equatable {
     }
 }
 
-/// What the rig sends back as text. Types this app has no use for yet (logs) read as nil.
+/// What the rig sends back as text. Types this app has no use for yet read as nil.
 enum RigMessage: Equatable {
     /// The largest text message the wire allows (Limits.controlMessageBytes in server/Sources/Server/Daemon/Wire.swift).
     static let maxBytes = 64 * 1024
@@ -48,6 +51,8 @@ enum RigMessage: Equatable {
     case notice(isError: Bool, text: String)
     /// This stream is on Wi-Fi: the rig wants to hear of each picture.
     case pace
+    /// It sends the device's log only when asked.
+    case logs
 
     private struct Wire: Decodable {
         let type: String
@@ -67,6 +72,7 @@ enum RigMessage: Equatable {
             guard let id = m.id else { return nil }
             self = .pong(id: id)
         case "pace": self = .pace
+        case "logs": self = .logs
         case "device": self = .device(avd: m.avd)
         case "drive":
             guard let allowed = m.allowed else { return nil }

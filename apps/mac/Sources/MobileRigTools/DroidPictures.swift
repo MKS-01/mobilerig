@@ -260,7 +260,7 @@ public actor DroidEngine: DeviceStream {
                 pictures.send(.text, text: key)
             }
         case .rotate(let to): ask("rotate \(to == .landscape ? 90 : 0)")
-        case .ping, .posture, .select, .seen, .refresh: break
+        case .ping, .posture, .select, .seen, .refresh, .logs: break
         }
     }
 

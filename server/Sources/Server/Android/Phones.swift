@@ -284,19 +284,13 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
             throw OpenError("Could not start mirroring the phone. Replug it and try again.")
         }
         let (adb, serial) = (self.adb, p.serial)
-        let logs = Held<Child>()
         return DeviceSession(
-            start: { frame, failed, log in
-                session.start(frame: frame, failed: failed)
-                logs.set(logcat(adb, serial, line: log))
-            },
+            start: { session.start(frame: $0, failed: $1) },
+            log: { logcat(adb, serial, line: $0) },
             touch: { session.touch(id: $0, x: $1, y: $2, isDown: $3) },
             key: { session.key($0) },
             actions: PhoneActions(adb: adb, serial: serial),
-            close: {
-                session.close()
-                logs.end()?.signalGroup(SIGKILL)
-            })
+            close: { session.close() })
     }
 
     public func install(_ id: String, path: String) -> ActionResult {

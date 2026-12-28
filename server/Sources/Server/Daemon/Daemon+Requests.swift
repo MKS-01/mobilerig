@@ -23,7 +23,7 @@ extension Daemon {
                     .send(on: connection, keep: false)
                 return false
             }
-            let viewer = join(socket, by: by, isWireless: connection.isWireless)
+            let viewer = join(socket, by: by, isWireless: connection.isWireless, asksForLogs: request.query["logs"] == "0")
             socket.read(limit: Limits.controlMessageBytes) { data, isText in receive(data, from: viewer, isText: isText) }
             leave(viewer)
             return false

@@ -54,12 +54,11 @@ extension DeviceActions {
 
 /// One running device opened for viewing. Frames and log lines arrive on the adapter's own threads.
 public struct DeviceSession: Sendable {
-    /// Starts the picture and the log. `failed` says why a picture stopped by itself.
+    /// Starts the picture. `failed` says why it stopped by itself.
     public var start:
-        @Sendable (
-            _ frame: @escaping @Sendable (EncodedFrame) -> Void, _ failed: @escaping @Sendable (String) -> Void,
-            _ log: @escaping @Sendable (LogLine) -> Void
-        ) -> Void
+        @Sendable (_ frame: @escaping @Sendable (EncodedFrame) -> Void, _ failed: @escaping @Sendable (String) -> Void) -> Void
+    /// Reads the log, its last lines first, until what it returns is called. Nil when there is none to read.
+    public var log: @Sendable (_ line: @escaping @Sendable (LogLine) -> Void) -> (@Sendable () -> Void)?
     public var touch: @Sendable (_ id: Int, _ x: Double, _ y: Double, _ down: Bool) -> Void
     public var key: @Sendable (String) -> Void
     public var actions: any DeviceActions
@@ -69,14 +68,14 @@ public struct DeviceSession: Sendable {
 
     public init(
         start: @escaping @Sendable (
-            _ frame: @escaping @Sendable (EncodedFrame) -> Void, _ failed: @escaping @Sendable (String) -> Void,
-            _ log: @escaping @Sendable (LogLine) -> Void
+            _ frame: @escaping @Sendable (EncodedFrame) -> Void, _ failed: @escaping @Sendable (String) -> Void
         ) -> Void,
+        log: @escaping @Sendable (_ line: @escaping @Sendable (LogLine) -> Void) -> (@Sendable () -> Void)?,
         touch: @escaping @Sendable (Int, Double, Double, Bool) -> Void, key: @escaping @Sendable (String) -> Void,
         actions: any DeviceActions, close: @escaping @Sendable () -> Void,
         tune: (@Sendable (Tuning, Bool) -> Void)? = nil
     ) {
-        (self.start, self.touch, self.key, self.actions, self.close, self.tune) = (start, touch, key, actions, close, tune)
+        (self.start, self.log, self.touch, self.key, self.actions, self.close, self.tune) = (start, log, touch, key, actions, close, tune)
     }
 }
 

@@ -94,17 +94,26 @@ private let thisHost: String = {
     return gethostname(&buffer, buffer.count) == 0 ? String(cString: buffer) : ""
 }()
 
+/// Whether the text holds these bytes: a quick no before a pattern, which takes some 50 µs to say the same.
+/// Only for bytes that every match of that pattern has in it.
+private func has(_ text: inout String, _ bytes: StaticString) -> Bool {
+    text.withUTF8 { $0.count > 0 && memmem($0.baseAddress!, $0.count, bytes.utf8Start, bytes.utf8CodeUnitCount) != nil }
+}
+
 /// Logs name no user, host, home folder or network address.
 func redact(_ line: String, home: String, rig: String, host: String = thisHost) -> String {
-    var out = line.replacing(#/\x{1b}\[[0-9;?]*[A-Za-z]/#, with: "")  // terminal colour codes
+    var out = line
+    if has(&out, "\u{1b}[") { out = out.replacing(#/\x{1b}\[[0-9;?]*[A-Za-z]/#, with: "") }  // terminal colour codes
     if !home.isEmpty {
         out = out.replacingOccurrences(of: "/private\(home)", with: "~").replacingOccurrences(of: home, with: "~")
     }
-    out = out.replacing(#/\/Users\/(?!Shared\b)[^\/\s:'"]+/#, with: "/Users/…")
+    if has(&out, "/Users/") { out = out.replacing(#/\/Users\/(?!Shared\b)[^\/\s:'"]+/#, with: "/Users/…") }
     // Private ranges only, so version numbers survive; the bridge's own 10.0.0.x may stay.
-    out = out.replacing(
-        #/\b(?:(?:192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}|10(?!\.0\.0\.)(?:\.\d{1,3}){3})\b/#.wordBoundaryKind(.simple),
-        with: "<address>")
+    if has(&out, "10.") || has(&out, "172.") || has(&out, "192.168.") || has(&out, "169.254.") {
+        out = out.replacing(
+            #/\b(?:(?:192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}|10(?!\.0\.0\.)(?:\.\d{1,3}){3})\b/#.wordBoundaryKind(.simple),
+            with: "<address>")
+    }
     let short = String(host.split(separator: ".").first ?? "")
     for name in [host, short] where name.count > 3 { out = out.replacingOccurrences(of: name, with: rig) }
     return out.cut(to: 1000)

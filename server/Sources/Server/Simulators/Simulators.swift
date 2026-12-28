@@ -137,7 +137,7 @@ struct SimulatorInput {
 
 /// iOS logs hundreds of lines a second, and its frameworks log inside every app too, which would bury
 /// the app being tested: installed apps only, with Apple's own lines only when they are errors.
-private let logPredicate =
+let logPredicate =
     #"processImagePath CONTAINS "/Containers/Bundle/Application/" AND (NOT subsystem BEGINSWITH "com.apple." OR messageType == error OR messageType == fault)"#
 
 /// One `log stream --style ndjson` line; nil for its header and anything malformed.
@@ -159,6 +159,76 @@ func parseSimulatorLog(_ raw: String) -> LogLine? {
         t: (timegm(&time) - offset) * 1000 + Int(m.7)!, level: level,
         tag: !category.isEmpty ? category : process ?? "app",
         pid: max(0, (j["processID"] as? NSNumber)?.intValue ?? 0), msg: message)
+}
+
+/// A simulator's log, its last minutes first, until what is returned is called.
+func simulatorLog(
+    _ simctl: String, _ environment: [String: String], _ udid: String, only predicate: String = logPredicate,
+    line: @escaping @Sendable (LogLine) -> Void
+) -> (@Sendable () -> Void)? {
+    let command = [simctl, "spawn", udid, "log"], shape = ["--style", "ndjson", "--predicate", predicate]
+    guard let live = try? Child(command + ["stream", "--level", "debug"] + shape, env: environment, output: .pipe) else { return nil }
+    let before = Held<Child>(), order = LogOrder(line)
+    @Sendable func readBefore() {
+        guard let child = try? Child(command + ["show", "--last", "5m", "--info", "--debug"] + shape, env: environment, output: .pipe)
+        else { return order.start() }
+        before.set(child)
+        read(child, into: order.before) { order.start() }
+        // One that hangs must not hold back what is logged now.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { child.signalGroup(SIGKILL) }
+    }
+    // `log stream` says so once it listens. Only then, or a line between the two would be in neither.
+    var isListening = false
+    read(live, into: order.now) {} heard: {
+        if !isListening { readBefore() }
+        isListening = true
+    }
+    return {
+        live.signalGroup(SIGKILL)
+        before.end()?.signalGroup(SIGKILL)
+    }
+}
+
+private func read(_ child: Child, into line: @escaping (LogLine) -> Void, end: @escaping () -> Void, heard: @escaping () -> Void = {}) {
+    // A JSON line cut in half would be dropped, so allow long ones.
+    var lines = Lines(longest: 1024 * 1024)
+    child.stream({ piece in
+        heard()
+        lines.push(piece) { if let parsed = parseSimulatorLog($0) { line(parsed) } }
+    }, end: end)
+}
+
+/// Puts what a simulator logged before in front of what it logs now, with nothing twice.
+final class LogOrder: @unchecked Sendable {
+    private let line: (LogLine) -> Void
+    private let lock = NSLock()
+    private var old: [LogLine] = []
+    /// What came meanwhile; nil once lines go straight through.
+    private var waiting: [LogLine]? = []
+
+    init(_ line: @escaping (LogLine) -> Void) { self.line = line }
+
+    func before(_ one: LogLine) { lock.withLock { Self.keep(one, in: &old) } }
+
+    func now(_ one: LogLine) {
+        lock.withLock {
+            if waiting == nil { line(one) } else { Self.keep(one, in: &waiting!) }
+        }
+    }
+
+    func start() {
+        lock.withLock {
+            guard let new = waiting else { return }
+            let known = Set(old)
+            for one in old.suffix(logHistory) + new.filter({ !known.contains($0) }) { line(one) }
+            (old, waiting) = ([], nil)
+        }
+    }
+
+    private static func keep(_ one: LogLine, in lines: inout [LogLine]) {
+        lines.append(one)
+        if lines.count >= 2 * logHistory { lines.removeFirst(lines.count - logHistory) }
+    }
 }
 
 // MARK: Installing
@@ -546,32 +616,15 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             throw OpenError("The rig could not start the simulator's screen. Press Check again on the rig.")
         }
         let link = MirrorLink(child)
-        let logs = Held<Child>()
         let (simctl, environment, udid) = (self.simctl, self.environment, s.udid)
         return DeviceSession(
-            start: { frame, failed, log in
-                link.start(frame: frame, failed: failed)
-                logs.set(Self.logs(simctl, environment, udid, line: log))
-            },
+            start: { link.start(frame: $0, failed: $1) },
+            log: { simulatorLog(simctl, environment, udid, line: $0) },
             touch: { link.touch(id: $0, x: $1, y: $2, pressed: $3) },
             key: { if let line = SimulatorInput.key($0) { link.send(line) } },
             actions: SimulatorActions(udid: s.udid, folds: s.folds, simctl: simctl, environment: environment, link: link),
-            close: {
-                link.close()
-                logs.end()?.signalGroup(SIGKILL)
-            },
+            close: { link.close() },
             tune: { link.send("q \($0.bitrate) \($1 ? 1 : 0) \($0.isHeld ? 1 : 0) \($0.hasRegularKeys ? 1 : 0)") })
-    }
-
-    private static func logs(_ simctl: String, _ environment: [String: String], _ udid: String, line: @escaping (LogLine) -> Void) -> Child? {
-        let command = [simctl, "spawn", udid, "log", "stream", "--style", "ndjson", "--level", "debug", "--predicate", logPredicate]
-        guard let child = try? Child(command, env: environment, output: .pipe) else { return nil }
-        // A JSON line cut in half would be dropped, so allow long ones.
-        var lines = Lines(longest: 1024 * 1024)
-        child.stream { piece in
-            lines.push(piece) { if let parsed = parseSimulatorLog($0) { line(parsed) } }
-        }
-        return child
     }
 
     public func install(_ id: String, path: String) -> ActionResult {

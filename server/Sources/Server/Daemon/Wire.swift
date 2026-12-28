@@ -318,7 +318,7 @@ public struct BuildLog: Encodable, Sendable {
     public var lines: [String]
 }
 
-public struct LogLine: Encodable, Sendable {
+public struct LogLine: Encodable, Hashable, Sendable {
     public enum Level: String, Encodable, Sendable { case V, D, I, W, E, F }
     public var t: Int
     public var level: Level
@@ -344,6 +344,8 @@ enum Outgoing {
     static func pong(_ id: Int) -> String { text(["type": "pong", "id": id]) }
     /// Asks a Mac on Wi-Fi to answer each picture with `seen`.
     static let pace = text(["type": "pace"])
+    /// The device's log is off until this Mac asks for it. Only to one that said it can ask.
+    static let logsOff = text(["type": "logs", "on": false])
     static func device(_ avd: String?) -> String { text(["type": "device", "avd": avd ?? NSNull()]) }
     static func notice(error: Bool, _ words: String) -> String {
         text(["type": "notice", "level": error ? "error" : "info", "text": Place.words(words).cut(to: 500)])
@@ -399,6 +401,8 @@ enum ControlMessage: Equatable {
     case seen
     /// It lost its place and needs a key frame. Sent only after `pace`.
     case refresh
+    /// Whether it wants the device's log.
+    case logs(on: Bool)
     /// Real, but only ever rig -> Mac.
     case rigOnly(String)
 
@@ -431,6 +435,10 @@ enum ControlMessage: Equatable {
             else { throw .malformed }
             return Int(n)
         }
+        func bool(_ key: String) throws(Refusal) -> Bool {
+            guard let n = object[key] as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { throw .malformed }
+            return n.boolValue
+        }
         func fraction(_ key: String) throws(Refusal) -> Double {
             guard let n = number(key), (0...1).contains(n) else { throw .malformed }
             return n
@@ -447,8 +455,7 @@ enum ControlMessage: Equatable {
             return type == "ping" ? .ping(id) : .rigOnly(type)
         case "touch":
             try only(["id", "x", "y", "down"])
-            guard let down = object["down"] as? NSNumber, CFGetTypeID(down) == CFBooleanGetTypeID() else { throw .malformed }
-            return .touch(id: try whole("id", 0...9), x: try fraction("x"), y: try fraction("y"), down: down.boolValue)
+            return .touch(id: try whole("id", 0...9), x: try fraction("x"), y: try fraction("y"), down: try bool("down"))
         case "key":
             try only(["key"])
             return .key(try string("key") { matches($0, #/[\x20-\x7e]{1,24}/#) })
@@ -477,6 +484,9 @@ enum ControlMessage: Equatable {
         case "refresh":
             try only([])
             return .refresh
+        case "logs":
+            try only(["on"])
+            return .logs(on: try bool("on"))
         case "log", "notice", "device", "drive", "pace":
             return .rigOnly(type)
         default:

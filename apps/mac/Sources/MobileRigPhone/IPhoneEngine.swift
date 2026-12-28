@@ -214,7 +214,7 @@ public actor IPhoneEngine: DeviceStream {
             } else {
                 line = "n \(key)"
             }
-        case .rotate, .ping, .posture, .select, .seen, .refresh:
+        case .rotate, .ping, .posture, .select, .seen, .refresh, .logs:
             return
         }
         try? commands?.write(contentsOf: Data("\(line)\n".utf8))

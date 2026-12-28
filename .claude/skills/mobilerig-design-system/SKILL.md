@@ -84,7 +84,7 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 
 - Standard windows, toolbars and buttons, none of them prominent. Glass is for controls, never content. Text is
   13 pt by default and never under 10.
-- A device's window is only the device. Its body is read from Xcode or the Android SDK at run time, never copied here.
+- A device's window is only the device. Which Mac it is on is said in its title, or over the screen while the window is too narrow for one or has no picture yet. Its body is read from Xcode or the Android SDK at run time, never copied here.
 - Say "Boot", never "Start". Show the rig's own names in words: "Fold", not `posture`.
 
 ## Reference

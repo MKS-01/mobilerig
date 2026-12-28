@@ -31,7 +31,10 @@ public actor PhoneEngine: DeviceStream {
     private var generation = 0
     private var shown: CVPixelBuffer?
     private var drawn = 0
+    private var wantsLogs = false
     private var hasLogged = false
+    /// Ends the log's reader that runs.
+    private var endLog: (@Sendable () async -> Void)?
 
     public init(id: String, adb: String, renderer: AVSampleBufferVideoRenderer) {
         self.init(id: id, adb: adb, renderer: renderer) { try PhoneSession.program() }
@@ -75,20 +78,17 @@ public actor PhoneEngine: DeviceStream {
         if case .lost = snapshot.status {} else { snapshot.status = .connecting }
         guard let phone = try await Adb.phones(adb).first(where: { $0.id == id }) else { return snapshot.status = .lost(reason: nil) }
         let session = try await PhoneSession.start(adb: adb, serial: phone.serial, jar: try await jar())
-        // Cleared once, not on every reconnect: the phone sends only new lines, so the old ones are gone for good.
-        if !hasLogged { logsTo.yield(.restarted) }
-        hasLogged = true
-        let log = Task.detached { [adb, logsTo] in await Logcat.follow(adb: adb, serial: phone.serial, into: logsTo) }
-        let endLog = PhoneCleanup.add { log.cancel() }
         defer {
+            let endLog = endLog
             Task.detached {
-                await endLog()
+                await endLog?()
                 await session.stop()
             }
-            (link, serial, decoder, isDown) = (nil, nil, nil, false)
+            (link, serial, decoder, isDown, self.endLog) = (nil, nil, nil, false, nil)
             generation += 1
         }
         (link, serial) = (session.link, phone.serial)
+        startLog()
         snapshot.status = .waiting
         snapshot.isOpen = true
         var video = PhoneVideo()
@@ -97,6 +97,29 @@ public actor PhoneEngine: DeviceStream {
             for item in try video.push(piece) { try take(item) }
             bytes = await session.link.receive()
         }
+    }
+
+    public nonisolated func want(logs: Bool) {
+        queue.async { self.assumeIsolated { $0.wants(logs: logs) } }
+    }
+
+    private func wants(logs: Bool) {
+        guard logs != wantsLogs else { return }
+        (wantsLogs, hasLogged) = (logs, false)
+        if logs { return startLog() }
+        let endLog = endLog
+        self.endLog = nil
+        Task.detached { await endLog?() }
+    }
+
+    private func startLog() {
+        guard wantsLogs, endLog == nil, let serial else { return }
+        // Its last lines once. After a reconnect only new ones, since those shown are still right.
+        let last = hasLogged ? 1 : Logcat.history
+        if !hasLogged { logsTo.yield(.restarted) }
+        hasLogged = true
+        let log = Task.detached { [adb, logsTo] in await Logcat.follow(adb: adb, serial: serial, last: last, into: logsTo) }
+        endLog = PhoneCleanup.add { log.cancel() }
     }
 
     private func take(_ item: PhoneVideo.Item) throws {
@@ -159,7 +182,7 @@ public actor PhoneEngine: DeviceStream {
             }
         case .rotate(let to):
             Task { await rotate(to) }
-        case .ping, .posture, .select, .seen, .refresh:
+        case .ping, .posture, .select, .seen, .refresh, .logs:
             break
         }
     }

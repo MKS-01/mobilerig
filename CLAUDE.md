@@ -170,6 +170,8 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 - Builds are debug only, iOS for simulators only. Source goes by rsync over pairing's SSH link, never a `mobilerigd` route.
   Commands come from the synced `mobilerig.toml`, never from a request. One build at a time.
 - Pause is a file the rig's own app writes: no route sets or clears it.
+- Nothing runs for a page nobody sees: the rig's numbers are asked for only while shown, its temperature only on the Rig page, and a device's
+  log is read only while a log window or an agent wants it.
 - Nothing boots by itself, and watching a device is not using it. Memory limits booting, never making a device.
 - Measure an emulator's memory with `footprint` only: `ps` and the kernel's counter have Android's RAM in twice.
 - Simulators boot light: services are stopped after `bootstatus`, at every boot. `sleepd` stays: without it Health loops.

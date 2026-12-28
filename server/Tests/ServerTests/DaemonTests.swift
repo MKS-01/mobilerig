@@ -14,6 +14,7 @@ struct DaemonTests {
         let session = try #require(rig.rig.session("alpha"))
         session.frame?(frame(1, key: true))
         session.frame?(frame(2))
+        #expect(eventually { session.isLogRead })
         session.log?(LogLine(t: 1, level: .I, tag: "app", pid: 1, msg: "started"))
         Thread.sleep(forTimeInterval: 0.3)
         // Joining a still screen: the frames since the last key frame, then the log so far.
@@ -29,6 +30,50 @@ struct DaemonTests {
         session.frame?(frame(5, key: true))
         #expect(second.frames.map { $0[1] } == [1, 2, 5])
         #expect(first.frames.map { $0[1] } == [1, 2, 3, 4, 5])
+    }
+
+    @Test func `a log is read only while a Mac asks, and an older app that can't ask still gets it`() throws {
+        let rig = try TestRig()
+        let (sink, viewer) = rig.watch("alpha", asksForLogs: true)
+        let session = try #require(rig.rig.session("alpha"))
+        #expect(sink.texts.first?.contains(#""type":"logs""#) == true)
+        Thread.sleep(forTimeInterval: 0.2)
+        #expect(!session.isLogRead)
+        func ask(_ on: Bool) { rig.daemon.receive(Data(#"{"type":"logs","on":\#(on)}"#.utf8), from: viewer) }
+        ask(true)
+        #expect(eventually { session.isLogRead })
+        session.log?(LogLine(t: 1, level: .I, tag: "app", pid: 1, msg: "first"))
+        #expect(eventually { sink.heard("first") })
+
+        let (old, other) = rig.watch("alpha")
+        #expect(old.heard("first"))
+        ask(false)
+        Thread.sleep(forTimeInterval: 0.2)
+        session.log?(LogLine(t: 2, level: .I, tag: "app", pid: 1, msg: "second"))
+        #expect(eventually { old.heard("second") } && !sink.heard("second"))
+        // The last one that wants it leaves: the reader ends, and a late line of its goes nowhere.
+        let late = session.log
+        rig.daemon.leave(other)
+        #expect(eventually { !session.isLogRead } && !session.closed)
+        late?(LogLine(t: 3, level: .I, tag: "app", pid: 1, msg: "third"))
+        ask(true)
+        #expect(eventually { session.isLogRead })
+        #expect(!sink.heard("third"))
+        rig.daemon.leave(viewer)
+        #expect(eventually { !session.isLogRead } && session.closed)
+
+        // A simulator's log from before and the new one come from two readers, which can both have a line.
+        var said: [String] = []
+        let order = LogOrder { said.append($0.msg) }
+        func line(_ t: Int) -> LogLine { LogLine(t: t, level: .I, tag: "app", pid: 1, msg: "\(t)") }
+        order.now(line(3))
+        order.before(line(2))
+        order.before(line(3))
+        order.now(line(4))
+        #expect(said.isEmpty)
+        order.start()
+        order.now(line(5))
+        #expect(said == ["2", "3", "4", "5"])
     }
 
     @Test func `each viewer has its own device, and one nobody watches is closed`() throws {

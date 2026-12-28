@@ -246,8 +246,10 @@ final class AgentAccess {
             screen.send(.rotate(isLandscape ? .landscape : .portrait))
         case .logs(_, let count, let level):
             let log = rig.log(of: id)
-            // They arrive with the stream, a moment after the picture.
-            for _ in 0..<10 where log.count == 0 { try? await Task.sleep(for: .milliseconds(200)) }
+            let isFirst = !rig.wantsLog(of: id)
+            if isFirst { rig.agentReadsLog(of: id) }
+            // Reading starts now, and a simulator takes a second or two to say what came before.
+            for _ in 0..<(isFirst ? 20 : 10) where log.count == 0 { try? await Task.sleep(for: .milliseconds(200)) }
             let floor: LogLine.Level = switch level {
             case .verbose: .verbose
             case .debug: .debug

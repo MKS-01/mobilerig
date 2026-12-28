@@ -5,6 +5,7 @@ import Foundation
 
 /// Past this much unsent data a viewer is lagging: drop, never queue (latency is a feature).
 let maxUnsentBytes = 512 * 1024
+/// The last lines a Mac gets when it asks for a log.
 let logHistory = 500
 /// The stream figures on the Activity page cover this long.
 private let windowSeconds = 2.0
@@ -15,6 +16,8 @@ final class Viewer: @unchecked Sendable {
     let by: String?
     /// True until it gets a key frame: inter frames are useless without one. Guarded by its feed.
     var needKey = true
+    /// Guarded by the daemon and its feed together: read with either, set with both.
+    var wantsLogs: Bool
     /// The device it watches. Guarded by the daemon, like the two below.
     var feed: Feed?
     var gone = false
@@ -24,7 +27,9 @@ final class Viewer: @unchecked Sendable {
     /// Only over Wi-Fi.
     let pace: Pace?
 
-    init(_ sink: any FrameSink, by: String?, pace: Pace? = nil) { (self.sink, self.by, self.pace) = (sink, by, pace) }
+    init(_ sink: any FrameSink, by: String?, pace: Pace? = nil, wantsLogs: Bool = true) {
+        (self.sink, self.by, self.pace, self.wantsLogs) = (sink, by, pace, wantsLogs)
+    }
 
     /// Sends one frame, or drops it. Returns whether it was sent.
     @discardableResult
@@ -51,6 +56,12 @@ final class Feed: @unchecked Sendable {
     private var gop: [Data] = []
     private var history: [LogLine] = []
     private var pending: [LogLine] = []
+    /// Counts the times the log was read, so a late line of an ended reader is not taken for a new one's.
+    private var logTurn = 0
+    /// Starts and ends the log's reader, which starts processes: never with the lock held.
+    private let logQueue = DispatchQueue(label: "mobilerig.log")
+    /// On `logQueue` only: ends the reader that runs.
+    private var endLog: (@Sendable () -> Void)?
     /// Bytes and time of the frames of the last 2 s, for the Activity page's stream column.
     private var sent: [(at: Date, bytes: Int)] = []
     private var open = true
@@ -65,8 +76,7 @@ final class Feed: @unchecked Sendable {
     func start() {
         session.start(
             { [weak self] frame in self?.push(frame) },
-            { [weak self] why in self?.failed(why) },
-            { [weak self] line in self?.add(line) })
+            { [weak self] why in self?.failed(why) })
     }
 
     func push(_ frame: EncodedFrame) {
@@ -120,9 +130,47 @@ final class Feed: @unchecked Sendable {
         say(error: true, "The rig stopped sending video for \(avd): \(why)")
     }
 
-    private func add(_ line: LogLine) {
+    // MARK: The log
+
+    /// Read only while someone wants it: reading a simulator's costs more than showing its screen.
+    func want(logs: Bool, _ viewer: Viewer) {
         lock.withLock {
-            guard open else { return }
+            guard viewer.wantsLogs != logs else { return }
+            viewer.wantsLogs = logs
+            if logs { sendHistory(to: viewer) }
+            settleLog()
+        }
+    }
+
+    /// With the lock held. A reader that has just started has nothing yet, and sends its last lines itself.
+    private func sendHistory(to viewer: Viewer) {
+        // Those still waiting are in the history too: the others get them now, or this one would get them twice.
+        sendPending(besides: viewer)
+        for text in logBatches(history) { viewer.sink.send(text: text) }
+    }
+
+    /// Strong on purpose: a closed feed must still end its reader.
+    private func settleLog() {
+        logQueue.async { [self] in
+            let isWanted = lock.withLock { open && viewers.contains(where: \.wantsLogs) }
+            guard isWanted != (endLog != nil) else { return }
+            endLog?()
+            endLog = nil
+            let turn = lock.withLock {
+                logTurn += 1
+                (history, pending) = ([], [])
+                return logTurn
+            }
+            if isWanted { endLog = session.log { [weak self] line in self?.add(line, turn) } ?? {} }
+        }
+    }
+
+    /// For a feed that has ended: returns once its reader has too, so none outlives mobilerigd.
+    func finishLog() { logQueue.sync {} }
+
+    private func add(_ line: LogLine, _ turn: Int) {
+        lock.withLock {
+            guard open, turn == logTurn else { return }
             history.append(line)
             if history.count > logHistory { history.removeFirst(history.count - logHistory) }
             pending.append(line)
@@ -130,13 +178,14 @@ final class Feed: @unchecked Sendable {
     }
 
     /// Log lines go out in batches, a few times a second.
-    func flush() {
-        lock.withLock {
-            guard !pending.isEmpty else { return }
-            let texts = logBatches(pending)
-            pending = []
-            for viewer in viewers { for text in texts { viewer.sink.send(text: text) } }
-        }
+    func flush() { lock.withLock { sendPending() } }
+
+    /// With the lock held.
+    private func sendPending(besides late: Viewer? = nil) {
+        guard !pending.isEmpty else { return }
+        let texts = logBatches(pending)
+        pending = []
+        for viewer in viewers where viewer.wantsLogs && viewer !== late { for text in texts { viewer.sink.send(text: text) } }
     }
 
     func say(error: Bool, _ words: String) {
@@ -156,7 +205,8 @@ final class Feed: @unchecked Sendable {
             } else {
                 for (i, bytes) in gop.enumerated() { viewer.sendFrame(key: i == 0, bytes) }
             }
-            for text in logBatches(history) { viewer.sink.send(text: text) }
+            if viewer.wantsLogs { sendHistory(to: viewer) }
+            settleLog()
         }
     }
 
@@ -165,6 +215,7 @@ final class Feed: @unchecked Sendable {
         lock.withLock {
             viewers.removeAll { $0 === viewer }
             steer()
+            settleLog()
             return viewers.count
         }
     }
@@ -174,6 +225,7 @@ final class Feed: @unchecked Sendable {
         lock.withLock {
             guard open else { return nil }
             open = false
+            settleLog()
             defer { viewers = [] }
             return viewers
         }

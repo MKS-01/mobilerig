@@ -87,7 +87,7 @@ struct RefusalTests {
             for text in [
                 "nonsense", "[]", #"{"type":"reboot"}"#, #"{"type":"ping","id":1,"x":1}"#, #"{"type":"ping","id":-1}"#,
                 #"{"type":"ping","id":true}"#, #"{"type":"touch","id":0,"x":1.1,"y":0,"down":true}"#,
-                #"{"type":"seen","id":1}"#, #"{"type":"refresh","id":1}"#, #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
+                #"{"type":"seen","id":1}"#, #"{"type":"refresh","id":1}"#, #"{"type":"logs","on":1}"#, #"{"type":"logs"}"#, #"{"type":"touch","id":10,"x":0,"y":0,"down":true}"#, #"{"type":"touch","id":0,"x":0,"y":0,"down":1}"#,
                 #"{"type":"key","key":"\n"}"#, #"{"type":"app","action":"format","package":"a.b"}"#,
                 #"{"type":"app","action":"stop","package":"a.b;reboot"}"#, #"{"type":"select","avd":"../x"}"#,
                 #"{"type":"ping","id":1,"pad":"\#(String(repeating: "x", count: 70_000))"}"#,
