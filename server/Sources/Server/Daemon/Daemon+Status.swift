@@ -6,12 +6,13 @@ import MobileRigShared
 
 extension Daemon {
     func deviceList() -> DeviceList {
+        // Before the devices: one that is finished in between is then in both, never in neither.
+        let adding = additions.list
         let devices = o.devices?.manager.list() ?? []
         // A device that stopped under us is no longer shown.
         for feed in lock.withLock({ Array(feeds.values) }) where !devices.contains(where: { $0.avd == feed.avd && $0.state == .running }) {
             close(feed)
         }
-        let adding = additions.list
         return DeviceList(
             devices: devices, adding: adding.isEmpty ? nil : adding, active: lock.withLock { lastAvd }, paused: o.paused() ? true : nil)
     }
