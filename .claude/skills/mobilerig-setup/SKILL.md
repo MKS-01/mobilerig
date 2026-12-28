@@ -52,10 +52,10 @@ macOS blocks the first open: allow it under System Settings › Privacy & Securi
 
 The app is open on both, with the Thunderbolt cable between them.
 
-1. On the rig: **The spare one**. Then three things on one page: allow the setup with their
+1. On the rig: **I have a spare Mac too**, then **This is the spare one**. Then three things on one page: allow the setup with their
    password (**What it does** shows the script that runs as root), read and accept Google's Android
    terms, and turn on Remote Login. Then **Next: pair**.
-2. On this Mac: **The one I work on**. It shows 6 digits. They type them on the rig, then confirm
+2. On this Mac: the same, then **This is the one I work on** (or **Set up a spare Mac** under Devices, if the app is in use there). It shows 6 digits. They type them on the rig, then confirm
    here. Pairing is open for 2 minutes. macOS may ask for a password to give the cable its address.
 
 Never press these buttons for them, or read the code off one screen and type it on the other. A

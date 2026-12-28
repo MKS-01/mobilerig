@@ -21,10 +21,11 @@ Parts marked **early** are built but not fully tried: [what is checked so far](#
 ## Set up one Mac
 
 1. Build the app with the commands in the [README](../README.md#get-started), move `MobileRig.app` to Applications and open it.
-2. Click its icon in the menu bar and choose **I only have this one**.
+2. Click its icon in the menu bar and choose **Use this Mac**.
 3. Under **Devices**, press the power symbol on an emulator or simulator. It opens in its own window.
 
-If the list is empty, install Android Studio or Xcode and open it once, then press **+** to make a device.
+With no devices yet, the list says what this Mac needs for each kind: Xcode for simulators, Android Studio for emulators. It notices them once they are
+installed. If the app can't make an emulator itself, add one in Android Studio's Device Manager and it is listed here.
 
 The app is a panel under its icon: there is no Dock icon and no main window. It closes when you click elsewhere, unless you press the pin.
 If macOS hides the icon, open the app again from Finder. To quit, right-click the icon or use Settings, where **Open at login** is too.
@@ -134,13 +135,14 @@ You can do this now or later.
 **1. Get both ready.** Connect the cable. Put a copy of the app in Applications on the spare Mac, for example with AirDrop. The app
 is not notarised, so the first time macOS blocks it: allow it under System Settings › Privacy & Security.
 
-**2. On the spare Mac,** open the app and choose **The spare one**. Do the three things it lists, then press **Next: pair**:
+**2. On the spare Mac,** open the app and choose **I have a spare Mac too**, then **This is the spare one**. Do the three things it lists, then press **Next: pair**:
 
 - **Your Mac password**, once. **What it does** shows the script it runs.
 - **Android licences**: read and accept Google's terms.
 - **Remote Login**: turn it on.
 
-**3. On your Mac,** open the app and choose **The one I work on**. If you already use the app there, open Settings and press **Set up…** first.
+**3. On your Mac,** open the app and choose **I have a spare Mac too**, then **This is the one I work on**. If you already use the app there, press
+**Set up a spare Mac** at the end of **Devices** instead. This Mac's own devices stay in use while the spare one sets up.
 macOS may ask for your password, to give the cable an address.
 
 **4. Pair them.** Your Mac shows 6 digits. Type them on the spare Mac and press **Pair**. When it says **Paired**, press **Yes, it does** on yours. Pairing is

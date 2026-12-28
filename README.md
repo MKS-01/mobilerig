@@ -28,7 +28,7 @@ Move the app to Applications, open it from there, and click its icon in the menu
 
 You need Android Studio for emulators, and Xcode for simulators.
 
-1. Choose **I only have this one**. Your emulators and simulators are listed already.
+1. Choose **Use this Mac**. Your emulators and simulators are listed already.
 2. Press the power symbol on one. It opens in its own window.
 
 [All the steps](docs/GUIDE.md#set-up-one-mac)
@@ -64,7 +64,7 @@ You need iOS 27, and Xcode 27 on the Mac.
 
 You need a second Apple silicon Mac on macOS 26 or later, and a Thunderbolt 4 or newer cable. For iOS simulators it also needs Xcode.
 
-1. Connect the two Macs and open the app on both: **The spare one** there, **The one I work on** on yours.
+1. Connect the two Macs, open the app on both and choose **I have a spare Mac too**: then **This is the spare one** there, **This is the one I work on** on yours.
 2. Type the 6 digits yours shows on the spare one, and confirm. The rest installs by itself.
 
 [All the steps](docs/GUIDE.md#add-a-spare-mac)
