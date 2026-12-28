@@ -133,7 +133,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         }
         guard let (child, addedKeyboard) = started else {
             release(avd)
-            return .fail("The rig could not start its emulator. Press Check again on the rig.")
+            return .fail("The rig could not start its emulator. Press Check again in Settings on the rig.")
         }
         lock.withLock { starting[avd] = child }
         Thread.detachNewThread { [self] in
@@ -246,7 +246,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         }
         guard made.ok, !text.isEmpty, (try? ready.write(toFile: avdConfigPath(home, avd), atomically: true, encoding: .utf8)) != nil else {
             remove(avd)
-            return .fail("The rig's Android tools could not make \(new.name). Press Check again on the rig.")
+            return .fail("The rig's Android tools could not make \(new.name). Press Check again in Settings on the rig.")
         }
         return .done("Created \(new.name).")
     }

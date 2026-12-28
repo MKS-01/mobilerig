@@ -273,7 +273,13 @@ public struct RigSetup: Sendable {
     }
 
     public static func isServerUp() async -> Bool {
-        (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
+        // With the cable out macOS takes the address away and the server goes on, so its process is looked for.
+        // An address lost with the cable in is trouble, which Check again mends.
+        let bridge = await Bridge.state()
+        guard bridge.isConnected || bridge.address == Bridge.rigAddress else {
+            return (try? await Shell.run("/usr/bin/pgrep", ["-P", "1", "-u", "_mobilerig", "-x", "mobilerigd"]).ok) ?? false
+        }
+        return (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
     }
 
     // MARK: What the paired Mac sees

@@ -37,6 +37,8 @@ final class RigFirstRun {
     var isOpening = false
     /// Set up from start to finish once: what is wrong later is the cable or the server, not the setup.
     var isFinished = false
+    /// The build user is there to ask. The system step alone can't say so: it also wants the cable's address.
+    var isReady: Bool { isFinished || done.contains(.password) }
     var isFileVaultOn = false
     var stats: HostStats?
     var idleMinutes = 30
@@ -101,13 +103,14 @@ final class RigFirstRun {
         if !system, problem == nil, case .failed(let why) = await RigSetup.toolsNow() { problem = "\(why). Press Allow to try again." }
         // Not before the password: every refused sudo goes into the system's log.
         let changed = changes
-        let notes = system || isFinished ? await RigSetup.notes() : .init()
+        let isReady = system || isFinished
+        let notes = isReady ? await RigSetup.notes() : .init()
         (done, macs, isServerUp) = (now, notes.macs, await up)
-        if system || isFinished { computers = notes.names }
+        if isReady { computers = notes.names }
         isCabled = await Bridge.state().isConnected
-        stats = await HostStats.now(isReady: system)
+        stats = await HostStats.now(isReady: isReady)
         // Read before a change that was made meanwhile, they would put the old value back until the next look.
-        if system, changes == changed, changes.begun == changes.ended {
+        if isReady, changes == changed, changes.begun == changes.ended {
             (idleMinutes, server, isPaused, isWireless) = (notes.idleMinutes, notes.server, notes.isPaused, notes.isWireless)
         }
     }
@@ -142,8 +145,16 @@ final class RigFirstRun {
         isKilling = true
         defer { isKilling = false }
         killProblem = nil
+        let wasUp = isServerUp
         do { try await Reset.killDevices() } catch { killProblem = error.localizedDescription }
         stats = await HostStats.now(isReady: true)
+        // The server went too, and launchd takes some 10 s to start it: no trouble until it stays away.
+        let clock = ContinuousClock(), end = clock.now + .seconds(15)
+        repeat {
+            isServerUp = await RigSetup.isServerUp()
+            if isServerUp || !wasUp { break }
+            try? await Task.sleep(for: .seconds(1))
+        } while clock.now < end
     }
 
     func setIdle(_ minutes: Int) {

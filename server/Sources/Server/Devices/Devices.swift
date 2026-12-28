@@ -11,7 +11,7 @@ public enum Place {
 
     static func onThisMac(_ text: String) -> String {
         [
-            ("Press Check again on the rig.", "Check that Xcode and Android Studio are set up."),
+            ("Press Check again in Settings on the rig.", "Check that Xcode and Android Studio are set up."),
             ("Xcode on the rig", "Xcode"), ("The rig", "This Mac"), ("This rig", "This Mac"), ("the rig", "this Mac"), ("this rig", "this Mac"),
         ].reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }

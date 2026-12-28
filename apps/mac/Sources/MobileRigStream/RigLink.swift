@@ -20,7 +20,7 @@ public struct RigLink: Sendable {
             case .notPaired(let rig): "This Mac is not paired with \(rig) yet."
             case .badIdentity: "This Mac's identity in ~/.mobilerig can't be read. Pair it again."
             case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. Pairing writes one."
-            case .otherVersion(let rig): "\(rig) runs another version of MobileRig. Update the app on both Macs, then press Check again on the rig."
+            case .otherVersion(let rig): "\(rig) runs another version of MobileRig. Update the app on both Macs, then press Check again in Settings on the rig."
             }
         }
     }

@@ -4,6 +4,8 @@ import SwiftUI
 struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
     let title: String
     var detail: String?
+    /// In place of the detail, on a page about how something is doing.
+    var state: Verdict?
     /// Beside the heading of a page with no way back.
     var symbol = "macmini"
     var back: (() -> Void)?
@@ -44,6 +46,7 @@ struct PanelPage<Actions: View, Fixed: View, Content: View, Foot: View>: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                state?.font(.subheadline)
                 if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
             }
             .lineLimit(1)
@@ -144,9 +147,9 @@ struct PanelCard<Buttons: View>: View {
             Label {
                 Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             } icon: {
-                Image(systemName: symbol).foregroundStyle(colour).exactColour()
+                RowIcon(symbol: symbol, colour: colour)
             }
-            HStack { buttons }.buttonBorderShape(.capsule)
+            if Buttons.self != EmptyView.self { HStack { buttons }.buttonBorderShape(.capsule) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

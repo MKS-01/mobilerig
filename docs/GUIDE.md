@@ -104,7 +104,7 @@ The spare Mac then stays awake with its lid closed, **on battery too**. Don't ca
 
 ## Use it without the cable
 
-Thunderbolt is the way to work. For when it is out, open the app **on the spare Mac** and turn on **Wireless**. Your Mac learns the way the next
+Thunderbolt is the way to work. For when it is out, open the app **on the spare Mac** and turn on **Wireless** in its Settings. Your Mac learns the way the next
 time it answers over the cable. After that, with both on the same Wi-Fi, it moves to Wi-Fi when you unplug and back when you plug in; the panel's
 header says which one it uses. Live screens stutter now and then over Wi-Fi. Pairing needs the cable.
 
@@ -128,12 +128,12 @@ While the spare Mac is paused nothing can be added or deleted. Your own phones h
 
 ## Update the app
 
-Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac, press
-**Check again** so its server is updated too.
+Pull, run `make app` again and replace the app on each Mac. Then, on a spare Mac, open Settings
+and press **Check again** so its server is updated too.
 
 ## Remove it from the spare Mac
 
-**Reset…** only makes the two Macs forget each other. To take the setup off as well, quit the app on the spare Mac and run this
+**Reset…**, in Settings, only makes the two Macs forget each other. To take the setup off as well, quit the app on the spare Mac and run this
 there, from a clone of the repo:
 
 ```bash

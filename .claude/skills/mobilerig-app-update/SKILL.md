@@ -25,5 +25,5 @@ One build serves both: the app on each Mac, and the rig's server inside it (`mob
 ## What it does not do
 
 - **A changed `apps/mac/Rig/system.sh`** runs as root, once. Only the person can approve that: they
-  press **Check again** in the rig's panel and type the password.
+  press **Check again** in Settings in the rig's panel and type the password.
 - It does not push, tag or release.

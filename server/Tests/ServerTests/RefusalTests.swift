@@ -78,6 +78,7 @@ struct RefusalTests {
             #expect(exchange(port: rig.port, as: strangerIdentity, hello) == nil)
             #expect(exchange(port: rig.port, as: macIdentity, Data("GET /v1/builds HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".utf8))?.contains("404") == true)
             #expect(Place.onThisMac("No device named alpha on this rig.") == "No device named alpha on this Mac.")
+            #expect(Place.onThisMac("No phone program. Press Check again in Settings on the rig.") == "No phone program. Check that Xcode and Android Studio are set up.")
         }
     }
 

@@ -30,7 +30,7 @@ public enum RigDevices {
         return value
     }
 
-    private static let tooOld = Shell.Failure("The rig server did not answer. Press Check again.")
+    private static let tooOld = Shell.Failure("The rig server did not answer. Press Check again in Settings.")
 
     public static func list() async throws -> [Item] { try await read(["list"], as: [Item].self) }
     public static func catalog() async throws -> RigCatalog { try await read(["catalog"], as: RigCatalog.self) }

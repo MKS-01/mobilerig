@@ -17,6 +17,8 @@ private enum NewDeviceKind: String, CaseIterable {
 struct NewDevicePages<Top: View>: View {
     /// "on the spare Mac", or "on this Mac" there.
     let place: String
+    /// What to do there when Android's tools are missing.
+    let toolsHint: String
     /// Names that are in use.
     let taken: [String]
     let back: () -> Void
@@ -150,7 +152,7 @@ struct NewDevicePages<Top: View>: View {
     }
 
     private var nothing: String {
-        kind == .android ? "Android’s tools are missing \(place). Press Check again in the panel there."
+        kind == .android ? "Android’s tools are missing \(place). \(toolsHint)"
             : "Simulators come with Xcode. Install it \(place), then open it once."
     }
 

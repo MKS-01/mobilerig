@@ -63,6 +63,8 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 - Every page is a `PanelPage`: heading, what stays put (tabs, cards), what scrolls, buttons at the foot. Back is at the top left, the pin at the top right.
 - A question or a problem is a `PanelCard` above the list, never an alert or a sheet. macOS's own pickers go through `Panel.ask`.
 - A page that sends the person elsewhere (the other Mac, the phone) says `.holdsPanel()`. Nothing else keeps an unpinned panel open.
+- A home page says how things are; what is set once or rarely is behind its gear, on both Macs. How the rig is doing is a `Verdict` under its name
+  (`state`), and a card shows only for what the person has to do something about.
 - Its pages exist only while it is open, so their polling stops with it. What must outlive that belongs in a model.
 
 **Adding and deleting**

@@ -306,7 +306,11 @@ private struct AddPage: View {
 
     var body: some View {
         if rig.canMakeDevices, !isPhone {
-            NewDevicePages(place: rig.isHere ? "on this Mac" : "on the spare Mac", taken: rig.devices.map(\.name) + rig.additions.map(\.name), back: { panel.page = .home }) {
+            NewDevicePages(
+                place: rig.isHere ? "on this Mac" : "on the spare Mac",
+                toolsHint: rig.isHere ? "Install Android Studio, then open it once." : "Press Check again in Settings there.",
+                taken: rig.devices.map(\.name) + rig.additions.map(\.name), back: { panel.page = .home }
+            ) {
                 kinds
             } load: {
                 await rig.catalog()

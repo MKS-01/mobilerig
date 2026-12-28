@@ -6,6 +6,7 @@ import MobileRigStream
 public struct HostStats: Sendable, Equatable {
     public struct Device: Sendable, Equatable, Identifiable {
         public let name: String
+        public let platform: RigDevice.Platform
         /// Nil when it can't be told apart from the rest, as with a simulator's many processes.
         public let bytes: Int?
         public var id: String { name }
@@ -45,12 +46,12 @@ public struct HostStats: Sendable, Equatable {
             guard words.count > 1, let pid = Int(words[0]) else { continue }
             let program = words[1].split(separator: "/").last.map(String.init) ?? ""
             if program.hasPrefix("qemu-system"), let flag = words.firstIndex(of: "-avd"), flag + 1 < words.count {
-                emulators.append(.init(name: words[flag + 1].replacing("_", with: " "), bytes: memory[pid]))
+                emulators.append(.init(name: words[flag + 1].replacing("_", with: " "), platform: .android, bytes: memory[pid]))
             } else if program == "launchd_sim" {
                 simulators += 1
             }
         }
-        let booted = simulators == 0 ? [] : [Device(name: simulators == 1 ? "1 iOS simulator" : "\(simulators) iOS simulators", bytes: nil)]
+        let booted = simulators == 0 ? [] : [Device(name: simulators == 1 ? "1 iOS simulator" : "\(simulators) iOS simulators", platform: .ios, bytes: nil)]
         return emulators.sorted { $0.name < $1.name } + booted
     }
 

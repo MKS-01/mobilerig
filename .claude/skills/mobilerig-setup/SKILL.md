@@ -75,7 +75,7 @@ For more devices, see "Add and delete devices" in `docs/GUIDE.md`; for builds, "
 | `Permission denied (publickey…)` or `Could not resolve hostname rig-alpha` | Not paired. Step 4. |
 | A step marked failed in the rig's panel | Read its reason there. **Try again** goes on from there. |
 | `10.0.0.1` stops answering | `rig-ops`, "Reaching the rig". |
-| The rig stopped accepting this Mac | **Person**: Reset in the app on both Macs, then step 4. |
+| The rig stopped accepting this Mac | **Person**: Reset, in the app's Settings, on both Macs, then step 4. |
 | Anything else | `rig-ops`, "What the app installs on the rig", for the logs. |
 
 ## Rules

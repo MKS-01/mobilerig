@@ -80,7 +80,7 @@ struct RigDevicesPage: View {
 
     var body: some View {
         if isAdding {
-            NewDevicePages(place: "on this Mac", taken: (list.items ?? []).map(\.device.name), back: { isAdding = false }) {
+            NewDevicePages(place: "on this Mac", toolsHint: "Press Check again in Settings.", taken: (list.items ?? []).map(\.device.name), back: { isAdding = false }) {
             } load: {
                 await list.catalog()
             } create: { new in

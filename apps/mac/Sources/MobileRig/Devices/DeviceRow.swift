@@ -259,7 +259,7 @@ struct Verdict: View {
         Label {
             Text(word).foregroundStyle(.secondary)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(colour).exactColour()
+            Image(systemName: symbol).symbolRenderingMode(.monochrome).foregroundStyle(colour).exactColour()
         }
         .labelStyle(.titleAndIcon)
     }

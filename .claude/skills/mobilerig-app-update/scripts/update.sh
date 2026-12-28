@@ -57,7 +57,7 @@ parts="$dest/Contents/Resources/Rig"
 if [ ! -d "$shared" ]; then echo "No server yet: finish setup in the rig's app."; exit 0; fi
 # Only root can change the service: if it is missing or starts another program, the app has to redo it.
 if ! grep -qF "<string>$shared/mobilerigd</string>" /Library/LaunchDaemons/io.github.mks-01.mobilerig.mobilerigd.plist; then
-  echo "server: not updated. Open the app on the rig, press Check again and type the password."
+  echo "server: not updated. Open the app on the rig, press Check again in Settings and type the password."
   exit 0
 fi
 # The server and the program it puts on a phone, which an app built without the Android SDK lacks.

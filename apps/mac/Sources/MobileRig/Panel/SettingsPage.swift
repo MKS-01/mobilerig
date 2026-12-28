@@ -3,7 +3,7 @@ import MobileRigStream
 import ServiceManagement
 import SwiftUI
 
-/// Settings of the Mac you work on. The spare Mac's are on its own first page.
+/// Settings of the Mac you work on. The spare Mac's are in its own panel (`RigSettings`).
 struct SettingsPage: View {
     @Bindable var rig: RigModel
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -34,7 +34,7 @@ struct SettingsPage: View {
             if isRigBehind {
                 PanelRow(
                     symbol: "exclamationmark.triangle", colour: .orange, title: "\(rig.title) runs another server",
-                    detail: "Put the same build on both Macs, then press Check again on the spare one"
+                    detail: "Put the same build on both Macs, then press Check again in Settings on the spare one"
                 ) {}
                 Divider()
             }

@@ -244,7 +244,7 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
     public func open(_ id: String) throws -> DeviceSession? {
         guard let p = find(id), p.state == "device" else { return nil }
         guard FileManager.default.fileExists(atPath: jar) else {
-            throw OpenError("The rig has no phone program. Press Check again on the rig.")
+            throw OpenError("The rig has no phone program. Press Check again in Settings on the rig.")
         }
         guard let session = PhoneSession(adb: adb, serial: p.serial, jar: jar) else {
             FileHandle.standardError.write(Data("mobilerigd: could not mirror a phone\n".utf8))
