@@ -1,4 +1,4 @@
-// What emulators, simulators and phones share for work that takes time or ends early.
+// For work that takes time: a slow read that many callers share, and something that may be set only after its session closed.
 import Darwin
 import Foundation
 
