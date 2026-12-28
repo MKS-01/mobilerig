@@ -719,29 +719,3 @@ private struct EmulatorActions: DeviceActions {
     func openURL(_ url: String) -> ActionResult { Adb.open(adb, serial, url: url) }
     func app(_ action: AppAction, _ package: String) -> ActionResult { Adb.app(adb, serial, action, package, word: "device") }
 }
-
-/// Something set once a session starts and taken when it closes, whichever comes first.
-final class Held<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value?
-    private var over = false
-    private var late: ((Value) -> Void)?
-
-    init(ifLate: ((Value) -> Void)? = nil) { late = ifLate }
-
-    func set(_ new: Value?) {
-        let tooLate = lock.withLock {
-            if !over { value = new }
-            return over
-        }
-        if tooLate, let new { (late ?? { ($0 as? Child)?.signalGroup(SIGKILL) })(new) }
-    }
-
-    func end() -> Value? {
-        lock.withLock {
-            over = true
-            defer { value = nil }
-            return value
-        }
-    }
-}

@@ -45,7 +45,8 @@ server/                     mobilerigd, the rig's server: one Swift package
     Simulators/             iOS simulators (simctl, and the mirror child)
     Video/                  the H.264 encoder and packets
     Builds/                 builds and the mobilerig.toml reader
-    Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log
+    Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log, and what every
+                            kind of device waits with (Waiting.swift)
   Sources/SimBridge/        Objective-C over the private simulator APIs
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
