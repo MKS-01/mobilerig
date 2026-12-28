@@ -358,6 +358,35 @@ final class EmulatorScreen: @unchecked Sendable {
 
 // MARK: Input
 
+/// Keeps one core busy for a moment as input arrives. macOS slows the processor down between touches, and Android then
+/// draws its first picture too late for its next frame: a touch showed about 10 ms later. A simulator gains nothing.
+final class Burst: @unchecked Sendable {
+    /// Android's drawing, and our own part after it.
+    private static let length: UInt64 = 70_000_000
+    /// Input closer together than this keeps the processor awake by itself.
+    static let quiet: UInt64 = 200_000_000
+
+    private let lock = NSLock()
+    private var last: UInt64?
+
+    /// Returns at once. False when input came a moment ago: a drag is one burst, at its start.
+    @discardableResult
+    func start(at now: UInt64 = DispatchTime.now().uptimeNanoseconds) -> Bool {
+        let isDue = lock.withLock {
+            defer { last = now }
+            return last.map { now > $0 + Self.quiet } ?? true
+        }
+        guard isDue else { return false }
+        let worker = Thread {
+            let end = DispatchTime.now().uptimeNanoseconds + Self.length
+            while DispatchTime.now().uptimeNanoseconds < end {}
+        }
+        worker.qualityOfService = .userInteractive
+        worker.start()
+        return true
+    }
+}
+
 /// Touches, keys and turns, in order, on a connection of their own. Input is fire-and-forget: a lost
 /// tap is better than a queue that replays late.
 final class EmulatorInput: @unchecked Sendable {
@@ -365,6 +394,7 @@ final class EmulatorInput: @unchecked Sendable {
     private let queue = DispatchQueue(label: "mobilerig.input", qos: .userInteractive)
     private let panel: FrameShape
     private let shape: @Sendable () -> FrameShape
+    private let burst = Burst()
 
     /// Nil when the emulator does not say how big its screen is.
     static func panel(port: Int, token: String) -> FrameShape? {
@@ -403,6 +433,7 @@ final class EmulatorInput: @unchecked Sendable {
     }
 
     private func send(_ method: String, _ request: Data) {
+        burst.start()
         queue.async { [rpc] in
             let result = rpc.call(method, request)
             if result != 0 { FileHandle.standardError.write(Data("emulator input failed (\(result))\n".utf8)) }

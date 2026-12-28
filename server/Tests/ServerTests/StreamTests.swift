@@ -32,6 +32,12 @@ struct StreamTests {
         #expect(keys == [true, false, false])
     }
 
+    @Test func `a drag wakes the processor once, and a touch after a quiet moment again`() {
+        let burst = Burst(), frame: UInt64 = 16_000_000
+        #expect((1...60).filter { burst.start(at: $0 * frame) } == [1])
+        #expect(burst.start(at: 61 * frame + Burst.quiet))
+    }
+
     @Test func `the video stream and the messages keep to the wire, and a bad stream is refused`() throws {
         do {
             let config = start + Data([0x68, 0xCE])
