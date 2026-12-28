@@ -100,17 +100,24 @@ final class RigFirstRun {
         if await login { now.insert(.login) }
         if !system, problem == nil, case .failed(let why) = await RigSetup.toolsNow() { problem = "\(why). Press Allow to try again." }
         // Not before the password: every refused sudo goes into the system's log.
+        let changed = changes
         let notes = system || isFinished ? await RigSetup.notes() : .init()
         (done, macs, isServerUp) = (now, notes.macs, await up)
         if system || isFinished { computers = notes.names }
         isCabled = await Bridge.state().isConnected
         stats = await HostStats.now(isReady: system)
-        if system {
+        // Read before a change that was made meanwhile, they would put the old value back until the next look.
+        if system, changes == changed, changes.begun == changes.ended {
             (idleMinutes, server, isPaused, isWireless) = (notes.idleMinutes, notes.server, notes.isPaused, notes.isWireless)
         }
     }
 
+    /// How many changes were made on this page.
+    @ObservationIgnored private var changes = (begun: 0, ended: 0)
+
     func setWireless(_ on: Bool) async {
+        changes.begun += 1
+        defer { changes.ended += 1 }
         isWireless = on
         killProblem = nil
         do { try await RigSetup.setWireless(on) } catch { killProblem = error.localizedDescription }
@@ -120,7 +127,11 @@ final class RigFirstRun {
     func setPaused(_ paused: Bool) async {
         guard !isPausing else { return }
         isPausing = true
-        defer { isPausing = false }
+        changes.begun += 1
+        defer {
+            isPausing = false
+            changes.ended += 1
+        }
         killProblem = nil
         do { try await RigSetup.setPaused(paused) } catch { killProblem = error.localizedDescription }
         isPaused = await RigSetup.isPaused()
@@ -137,8 +148,12 @@ final class RigFirstRun {
 
     func setIdle(_ minutes: Int) {
         idleMinutes = minutes
+        changes.begun += 1
         // Not saved, the next look shows the old time again.
-        Task { try? await RigSetup.setIdleMinutes(minutes) }
+        Task {
+            try? await RigSetup.setIdleMinutes(minutes)
+            changes.ended += 1
+        }
     }
 
     /// Where a cancelled pairing goes back to.

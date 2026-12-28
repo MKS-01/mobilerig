@@ -192,7 +192,8 @@ public actor StreamEngine: DeviceStream {
     private func wants(logs: Bool) {
         guard logs != wantsLogs else { return }
         wantsLogs = logs
-        guard canAskForLogs else { return }
+        // Until the rig shows our device, it would read another's.
+        guard canAskForLogs, isOurs || !logs else { return }
         // Its last lines come again.
         if logs { logsTo.yield(.restarted) }
         write(.logs(on: logs))
@@ -307,9 +308,7 @@ public actor StreamEngine: DeviceStream {
             // Twenty a second on Wi-Fi is more than a title needs.
             if let sent = pings.removeValue(forKey: id), !isPaced || id % 20 == 0 { snapshot.roundTripMs = (clock.now - sent).milliseconds }
         case .pace: isPaced = true
-        case .logs:
-            canAskForLogs = true
-            if wantsLogs { write(.logs(on: true)) }
+        case .logs: canAskForLogs = true
         case .drive(let allowed):
             snapshot.mayDrive = allowed
         case .notice(let isError, let text):
@@ -344,7 +343,10 @@ public actor StreamEngine: DeviceStream {
         // Pictures still in the decoder belong to the stream before this.
         dropDecoder()
         joinedAt = clock.now
-        if ours { logsTo.yield(.restarted) }
+        if ours {
+            logsTo.yield(.restarted)
+            if wantsLogs, canAskForLogs { write(.logs(on: true)) }
+        }
         waitingSince = ours ? clock.now : nil
         var next = snapshot
         next.isOpen = ours

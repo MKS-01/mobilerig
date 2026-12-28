@@ -201,6 +201,14 @@ struct DeviceTests {
         #expect(eventually { lock.withLock { got == Data("one\n".utf8) } })
         // The thread is still reading, so only a pool of its own can have freed it.
         #expect(eventually { lock.withLock { temporary == nil } })
+
+        // Killed at once, `simctl spawn` would leave what it runs in a simulator running.
+        let asked = try Child(["/bin/sh", "-c", "trap 'echo ended; exit' TERM; echo ready; while :; do sleep 0.05; done"], output: .pipe)
+        var said = ""
+        asked.stream { piece in lock.withLock { said += String(decoding: piece, as: UTF8.self) } }
+        #expect(eventually { lock.withLock { said == "ready\n" } })
+        asked.stop()
+        #expect(eventually { lock.withLock { said == "ready\nended\n" } })
     }
 }
 

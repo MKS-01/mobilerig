@@ -174,8 +174,11 @@ func simulatorLog(
         else { return order.start() }
         before.set(child)
         read(child, into: order.before) { order.start() }
-        // One that hangs must not hold back what is logged now. One that ended is left alone: its number may be another's by then.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { child.signal(SIGKILL) }
+        // One that hangs must not hold back what is logged now.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
+            child.stop()
+            order.start()
+        }
     }
     // `log stream` says so once it listens. Only then, or a line between the two would be in neither.
     var isListening = false
@@ -184,8 +187,8 @@ func simulatorLog(
         isListening = true
     }
     return {
-        live.signal(SIGKILL)
-        before.end()?.signal(SIGKILL)
+        live.stop()
+        before.end()?.stop()
     }
 }
 
@@ -208,7 +211,8 @@ final class LogOrder: @unchecked Sendable {
 
     init(_ line: @escaping (LogLine) -> Void) { self.line = line }
 
-    func before(_ one: LogLine) { lock.withLock { Self.keep(one, in: &old) } }
+    /// Too late once new lines go through.
+    func before(_ one: LogLine) { lock.withLock { if waiting != nil { Self.keep(one, in: &old) } } }
 
     func now(_ one: LogLine) {
         lock.withLock {

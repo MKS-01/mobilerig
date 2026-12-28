@@ -728,6 +728,12 @@ final class RigModel {
         screens[avd]?.askForLogs()
     }
 
+    func agentsLeft() {
+        let read = logsForAgent
+        logsForAgent = []
+        for avd in read { screens[avd]?.askForLogs() }
+    }
+
     private func dropLog(of avd: String) {
         if !shown.contains(avd), !logsShown.contains(avd) { logs[avd] = nil }
     }

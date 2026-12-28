@@ -50,7 +50,10 @@ final class AgentAccess {
         round += 1
         // A call that hangs must not hold its device after a switch off and on.
         turns = [:]
-        guard isOn else { return }
+        guard isOn else {
+            for one in [rig, here] { one?.agentsLeft() }
+            return
+        }
         let granted = round
         do {
             socket = try AgentSocket(path: Self.path, server: AgentServer(version: AppVersion.shown) { [weak self] call in
@@ -247,7 +250,11 @@ final class AgentAccess {
         case .logs(_, let count, let level):
             let log = rig.log(of: id)
             let isFirst = !rig.wantsLog(of: id)
-            if isFirst { rig.agentReadsLog(of: id) }
+            if isFirst {
+                rig.agentReadsLog(of: id)
+                // Lines from an earlier reading are cleared first, or they would pass for today's.
+                try? await Task.sleep(for: .milliseconds(200))
+            }
             // Reading starts now, and a simulator takes a second or two to say what came before.
             for _ in 0..<(isFirst ? 20 : 10) where log.count == 0 { try? await Task.sleep(for: .milliseconds(200)) }
             let floor: LogLine.Level = switch level {
