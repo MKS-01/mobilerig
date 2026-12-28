@@ -37,9 +37,6 @@ devices you already have in one list in the menu bar. If you have a spare Mac, i
 - **Ports and Storage:** see what holds port 8081 and stop it, and clear what Gradle, Xcode and old builds take.
 - **A spare Mac, if you have one:** it runs the devices and the builds, and the windows open on yours.
 
-> [!NOTE]
-> **Early:** the guide says [what has been checked on real devices](docs/GUIDE.md#what-is-checked-so-far) and what has not.
-
 ## Get started
 
 Needs an Apple silicon Mac on macOS 26 or later, and Xcode 26 or later to build the app. Emulators need Android Studio.
