@@ -72,18 +72,22 @@ final class RigFirstRun {
     /// Keeps looking: Remote Login is switched on in System Settings, not here.
     func watch() async {
         guard looks else { return }
-        var round = 0
+        let clock = ContinuousClock()
+        var asked: ContinuousClock.Instant?
         while !Task.isCancelled {
-            // Asking Xcode is slow, and it changes rarely.
-            if round % 15 == 0 { (isFileVaultOn, xcode) = (await RigSetup.isFileVaultOn(), await RigSetup.xcodeNow()) }
-            round += 1
+            // Asking Xcode is slow, and it changes rarely: again soon only while setup waits for the person.
+            if asked.map({ clock.now - $0 > (page == .home ? .seconds(600) : .seconds(30)) }) ?? true {
+                (isFileVaultOn, xcode) = (await RigSetup.isFileVaultOn(), await RigSetup.xcodeNow())
+                asked = clock.now
+            }
             await look()
             if page == nil {
                 // Paired and confirmed, but the steps did not finish: they go on from there.
                 page = rest
                 if page == .needs, done.count == 3, RigSetup.isConfirmed() { start() }
             }
-            try? await Task.sleep(for: .seconds(2))
+            // Each look starts a dozen tools, and once set up what is done here shows at once anyway.
+            try? await Task.sleep(for: page == .home ? .seconds(5) : .seconds(2))
         }
     }
 
@@ -96,15 +100,13 @@ final class RigFirstRun {
         if await login { now.insert(.login) }
         if !system, problem == nil, case .failed(let why) = await RigSetup.toolsNow() { problem = "\(why). Press Allow to try again." }
         // Not before the password: every refused sudo goes into the system's log.
-        (done, macs, isServerUp) = (now, system || isFinished ? await RigSetup.pairedMacs() : [], await up)
-        if system || isFinished { computers = await RigSetup.macNames() }
+        let notes = system || isFinished ? await RigSetup.notes() : .init()
+        (done, macs, isServerUp) = (now, notes.macs, await up)
+        if system || isFinished { computers = notes.names }
         isCabled = await Bridge.state().isConnected
         stats = await HostStats.now(isReady: system)
         if system {
-            idleMinutes = await RigSetup.idleMinutes()
-            server = await RigSetup.serverState()
-            isPaused = await RigSetup.isPaused()
-            isWireless = await RigSetup.isWireless()
+            (idleMinutes, server, isPaused, isWireless) = (notes.idleMinutes, notes.server, notes.isPaused, notes.isWireless)
         }
     }
 

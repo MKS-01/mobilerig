@@ -143,7 +143,8 @@ struct RigTab: View {
             }
             Text("Pause, Kill and idle time are set on the rig.").font(.subheadline).foregroundStyle(.secondary)
         }
-        .task { await rig.watchStatus() }
+        .task { await rig.watchStatus(every: .seconds(5)) }
+        .task { await rig.watchHeat() }
     }
 
     private func row(_ name: String, _ value: String) -> some View { FactRow(name: name, value: value) }

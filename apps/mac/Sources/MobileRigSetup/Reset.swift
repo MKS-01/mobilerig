@@ -80,7 +80,7 @@ public enum Reset {
         let hasUser = try await Shell.script("id _mobilerig >/dev/null 2>&1").ok
         var certificates: [String] = []
         if hasUser {
-            // Not `pairedMacs()`: a list that can't be read must not pass for an empty one.
+            // Not `RigSetup.notes()`: a list that can't be read must not pass for an empty one.
             let folder = "\(RigTrust.rigHome)/peers"
             let list = try await Shell.script("cd /tmp && \(RigTrust.asMobileRig) sh -c \(Shell.quoted("[ ! -d \(folder) ] || ls \(folder)"))")
             guard list.ok else { throw Shell.Failure("The paired Macs could not be listed. \(Shell.lastLine(list.err))") }

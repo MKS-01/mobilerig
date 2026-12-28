@@ -359,7 +359,7 @@ public final class SimulatorDevices: DeviceManager, @unchecked Sendable {
             return r.ok ? parseSimulatorCatalog(r.out) : nil
         }
         changing = ChangeLock(path: (notes ?? NSTemporaryDirectory() + "mobilerig-simulators") + ".lock")
-        measured = Shared(age: 0.9) { [weak self] in self?.measure() }
+        measured = Shared(age: measureSeconds) { [weak self] in self?.measure() }
     }
 
     private func sim(_ arguments: [String], timeout: TimeInterval = 60) -> Output {

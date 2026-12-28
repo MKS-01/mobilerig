@@ -67,6 +67,7 @@ struct DaemonTests {
         let refused = send("POST", "/v1/devices/alpha/boot", port: rig.port)
         #expect(refused?.status == 409 && refused?.body.contains("is paused") == true)
         #expect(rig.audited.contains("device.boot alpha (refused: paused) false"))
+        #expect(send("GET", "/v1/devices", port: rig.port)?.body.contains(#""paused":true"#) == true)
         rig.daemon.settle()
         #expect(try String(contentsOfFile: "\(rig.home)/state.json", encoding: .utf8) == #"{"building":false,"linked":["alpha"]}"#)
     }
@@ -74,7 +75,9 @@ struct DaemonTests {
     @Test func `memory limits booting: asked past comfortable, refused at the most, and pressure overrides`() throws {
         do {
             let fake = FakeRig(["alpha", "bravo", "charlie"], state: .off)
+            let sampler = CountingSampler()
             let rig = try TestRig(fake) { options, _ in
+                options.sampler = sampler
                 options.hostMemory = {
                     HostMemory(totalBytes: 32 * gib, appBytes: 0, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, swapUsedBytes: 0, pressure: .normal)
                 }
@@ -91,8 +94,12 @@ struct DaemonTests {
             #expect(boot("charlie", "?confirm=1").contains("is full: 2 of 2"))
             #expect(rig.audited.last == "device.boot charlie (refused: full) false")
             // The activity page names only MobileRig's workloads, and one row for everything else.
-            let activity = send("GET", "/v1/activity", port: rig.port)?.body ?? ""
+            let activity = send("GET", "/v1/activity?hardware=0", port: rig.port)?.body ?? ""
             #expect(activity.contains("everything else") && activity.contains(#""id":"bravo""#))
+            // The hardware takes a tool to read, so it is left alone when nobody wants it.
+            #expect(sampler.asked == 0)
+            _ = send("GET", "/v1/activity", port: rig.port)
+            #expect(sampler.asked == 1)
             // All of iOS is asked for by name, counts as more and is audited as such.
             fake.devices = [Device(avd: "ios-delta", name: "delta", platform: .ios, state: .off, kind: .simulator)]
             fake.ram = [DeviceMemory(avd: "ios-delta", name: "delta", running: false, expectedBytes: 5 * gib, wholeBytes: 30 * gib)]
@@ -115,4 +122,14 @@ struct DaemonTests {
 
 private final class Clock: @unchecked Sendable {
     var now = Date()
+}
+
+private final class CountingSampler: Sampler, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var asked: Int { lock.withLock { count } }
+    func latest() -> Hardware? {
+        lock.withLock { count += 1 }
+        return nil
+    }
 }

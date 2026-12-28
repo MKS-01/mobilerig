@@ -15,23 +15,23 @@ public struct HostStats: Sendable, Equatable {
     public let load: Double
     public let devices: [Device]
 
-    /// As server/Sources/Server/Host/Host.swift splits it, so the rig and the Mac show the same number.
-    static func memory(vmStat: String, pressure: String, total: Int) -> RigActivity.Memory? {
-        guard let size = vmStat.firstMatch(of: /page size of (\d+) bytes/).flatMap({ Int($0.1) }) else { return nil }
-        var pages: [String: Int] = [:]
-        for line in vmStat.split(separator: "\n") {
-            guard let match = String(line).wholeMatch(of: /(.+?):\s+(\d+)\./) else { continue }
-            pages[String(match.1)] = Int(match.2)
+    /// Asked of the kernel and split as server/Sources/Server/Host/Host.swift does, so the rig and the Mac show the same number.
+    static func memory() -> RigActivity.Memory? {
+        var stats = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+        let result = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(host, HOST_VM_INFO64, $0, &count) }
         }
-        func bytes(_ name: String) -> Int { (pages[name] ?? 0) * size }
-        let level: RigActivity.Memory.Pressure = switch pressure.trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "4": .critical
-        case "2": .warn
-        default: .normal
-        }
+        guard result == KERN_SUCCESS else { return nil }
+        let page = Int(getpagesize())
+        var level: Int32 = 1, size = MemoryLayout<Int32>.size
+        sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0)
         return .init(
-            totalBytes: total, pressure: level, appBytes: max(0, bytes("Anonymous pages") - bytes("Pages purgeable")),
-            wiredBytes: bytes("Pages wired down"), compressedBytes: bytes("Pages occupied by compressor"))
+            totalBytes: Int(ProcessInfo.processInfo.physicalMemory), pressure: level == 4 ? .critical : level == 2 ? .warn : .normal,
+            appBytes: max(0, Int(stats.internal_page_count) - Int(stats.purgeable_count)) * page,
+            wiredBytes: Int(stats.wire_count) * page, compressedBytes: Int(stats.compressor_page_count) * page)
     }
 
     /// From `ps -o pid=,command=`: emulators by their AVD, and how many simulators are booted. `footprint` says
@@ -62,10 +62,7 @@ public struct HostStats: Sendable, Equatable {
 
     /// `isReady`: the owner may act as `_mobilerig`. Before that sudo refuses, and every refusal goes into the system's log.
     public static func now(isReady: Bool) async -> HostStats {
-        async let vmStat = Shell.run("/usr/bin/vm_stat", [])
-        async let pressure = Shell.run("/usr/sbin/sysctl", ["-n", "kern.memorystatus_vm_pressure_level"])
-        async let processes = Shell.run("/bin/ps", ["-axww", "-o", "pid=,command="])
-        let running = (try? await processes.out) ?? ""
+        let running = (try? await Shell.run("/bin/ps", ["-axww", "-o", "pid=,command="]).out) ?? ""
         let emulators = running.split(separator: "\n").filter { $0.contains("qemu-system") }.compactMap { $0.split(separator: " ").first }
         // Another user's process, so it is asked as that user; `ps` would show some 2 GiB too much.
         let sizes = emulators.isEmpty || !isReady ? "" : (try? await Shell.script(
@@ -74,9 +71,7 @@ public struct HostStats: Sendable, Equatable {
         var loads = [Double](repeating: 0, count: 1)
         getloadavg(&loads, 1)
         return HostStats(
-            memory: memory(
-                vmStat: (try? await vmStat.out) ?? "", pressure: (try? await pressure.out) ?? "",
-                total: Int(ProcessInfo.processInfo.physicalMemory)),
+            memory: memory(),
             load: min(1, max(0, loads[0] / Double(max(1, ProcessInfo.processInfo.activeProcessorCount)))),
             devices: devices(running, footprints: sizes))
     }

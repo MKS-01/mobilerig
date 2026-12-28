@@ -115,7 +115,7 @@ extension Daemon {
             return .json(rigStatus())
         case ("GET", "activity", 2):
             hear(by)
-            return .json(activity())
+            return .json(activity(withHardware: request.query["hardware"] != "0"))
         case ("GET", "devices", 2):
             hear(by)
             return .json(deviceList())

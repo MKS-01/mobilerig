@@ -86,7 +86,8 @@ final class RigModel {
     /// The problem is the rig's version, which setting up again would not mend.
     private(set) var needsUpdate = false
     /// Someone at the rig paused it: it takes no boot, build or install.
-    var isPaused: Bool { isAnswering == true && activity?.paused == true }
+    var isPaused: Bool { isAnswering == true && saysPaused }
+    private var saysPaused = false
     /// Nothing on the rig was booted or opened from this Mac yet.
     var isFirstRun: Bool { !devices.isEmpty && running.allSatisfy(\.isPhone) && !devices.contains { recent.contains($0.avd) } }
     private(set) var devices: [RigDevice] = []
@@ -140,6 +141,7 @@ final class RigModel {
     /// Says when the cable comes or goes, sooner than the next look.
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var watchers = 0
+    @ObservationIgnored private var heatWatchers = 0
     /// How to close each open device window.
     @ObservationIgnored private var close: [String: () -> Void] = [:]
     @ObservationIgnored private var polling: Task<Void, Never>?
@@ -255,18 +257,30 @@ final class RigModel {
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
     }
 
+    /// For the page that says how warm the rig is: the rig runs a tool for it, only while asked.
+    func watchHeat() async {
+        heatWatchers += 1
+        poll()
+        defer { heatWatchers -= 1 }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
     func refresh() async {
         do {
             // First, so another version is said as such and not as a reply that can't be read.
             let (link, reach) = try await reachRig()
             (problem, needsUpdate) = (nil, false)
-            async let activity = try? link.activity()
+            // What the rig takes is work to find out: only for a view that shows it.
+            let isWatched = watchers > 0, wantsHeat = heatWatchers > 0
+            async let activity = isWatched ? try? link.activity(withHardware: wantsHeat) : nil
             let list = try await link.devices(), devices = list.devices
             let now = await activity
             guard !Task.isCancelled else { return }
             self.devices = devices
             additions = list.additions
-            self.activity = now
+            saysPaused = list.paused ?? now?.paused ?? false
+            // The last one stays for a panel that opens: it is put right within a moment.
+            if isWatched { self.activity = now }
             self.reach = reach
             if !isHere { remember(wireless: reach.wireless) }
             (isAnswering, isUnplugged) = (true, false)
@@ -379,8 +393,8 @@ final class RigModel {
         poll()
     }
 
-    /// Asks again every second or so while the view that shows it is up.
-    func watchStatus(every pause: Duration = .seconds(1.5)) async {
+    /// Asks again while the view that shows it is up.
+    func watchStatus(every pause: Duration) async {
         await repeating(every: pause) { self.status = try await $0.status() }
     }
 

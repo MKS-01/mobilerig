@@ -180,6 +180,13 @@ final class SetupTests {
         let settle = stubs + Reset.settleScript(asMobileRig: "", home: rigHome.path)
         let pause = rigHome.appending(path: "paused").path
         #expect(FileManager.default.createFile(atPath: pause, contents: nil))
+        // What the rig's panel shows of the same folder, in one go, whatever a Mac calls itself.
+        try #"{"mac-delta":"delta * \"two\" $HOME"}"#.write(to: rigHome.appending(path: "names.json"), atomically: true, encoding: .utf8)
+        try #"{"building":true,"linked":["mac-delta"]}"#.write(to: rigHome.appending(path: "state.json"), atomically: true, encoding: .utf8)
+        let notes = RigSetup.notes(from: try await Shell.script(RigSetup.notesScript(asMobileRig: "", folder: rigHome.path)).out)
+        #expect(notes.macs == ["mac-delta"] && notes.names == ["mac-delta": #"delta * "two" $HOME"#])
+        #expect(notes.isPaused && !notes.isWireless && notes.idleMinutes == 30)
+        #expect(notes.server?.linked == ["mac-delta"] && notes.server?.building == true)
         #expect(try await Shell.script(settle).ok)
         // A pause stays while a Mac does, and goes with the last one.
         #expect(FileManager.default.fileExists(atPath: pause))

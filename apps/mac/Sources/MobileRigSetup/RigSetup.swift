@@ -271,18 +271,6 @@ public struct RigSetup: Sendable {
         throw Shell.Failure("The rig server did not start. Its log is /var/mobilerig/mobilerigd.log.")
     }
 
-    /// Macs whose certificate the rig holds.
-    public static func pairedMacs() async -> [String] {
-        let list = (try? await Shell.script("\(RigTrust.asMobileRig) ls \(RigTrust.rigHome)/peers").out) ?? ""
-        return list.split(separator: "\n").filter { $0.hasSuffix(".crt") }.map { String($0.dropLast(4)) }.filter(Pairing.isCallsign)
-    }
-
-    /// What each paired Mac calls itself, by callsign, once it has told the server.
-    public static func macNames() async -> [String: String] {
-        let kept = (try? await Shell.script("\(RigTrust.asMobileRig) cat \(RigTrust.rigHome)/names.json").out) ?? ""
-        return (try? JSONDecoder().decode([String: String].self, from: Data(kept.utf8))) ?? [:]
-    }
-
     public static func isServerUp() async -> Bool {
         (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
     }

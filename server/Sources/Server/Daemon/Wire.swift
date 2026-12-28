@@ -114,6 +114,8 @@ struct DeviceList: Encodable {
     /// Devices being made; absent when there are none.
     var adding: [Addition]?
     @Null var active: String?
+    /// True while the rig is paused, else absent.
+    var paused: Bool?
 }
 
 struct ActionReply: Encodable {

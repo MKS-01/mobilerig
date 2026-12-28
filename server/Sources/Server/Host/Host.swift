@@ -92,7 +92,7 @@ func cpuBusy() -> Double {
 
 // MARK: Processes
 
-struct ProcessStat {
+struct ProcessStat: Sendable {
     /// What it really holds; nil when that can't be read.
     var memBytes: Int?
     /// Percent of one core.

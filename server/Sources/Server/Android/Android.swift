@@ -336,6 +336,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private let java: String
     private let changing: ChangeLock
     private let models: Shared<[Model]>
+    private let measured: Shared<[pid_t: ProcessStat]>
     private let lock = NSLock()
     /// Only what mobilerigd is in the middle of; everything else is read from the system.
     private var transient: [String: Device.State] = [:]
@@ -363,6 +364,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
         images = AndroidImages(sdk: sdk, folder: folder ?? "\(home)/android-images", fetch: fetch)
         changing = ChangeLock(path: "\(home)/.android/mobilerig.lock")
         models = Shared(age: 3600) { avdModels(avdmanager(["list", "device"], home: home, sdk: sdk, java: java)) }
+        measured = Shared(age: measureSeconds) { processStats(runningEmulators(home).map(\.pid)) }
         (self.home, self.sdk, self.box, self.bootTimeout, self.stopTimeout) = (home, sdk, box, bootTimeout, stopTimeout)
     }
 
@@ -398,7 +400,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
 
     public func memory() -> [DeviceMemory] {
         let live = runningEmulators(home)
-        let stats = processStats(live.map(\.pid))
+        let stats = live.isEmpty ? [:] : measured.get() ?? [:]
         return listAvds(home).map { a in
             let e = live.first { $0.avd == a.avd }
             let stat = state(of: a.avd) == nil ? e.flatMap { stats[$0.pid] } : nil
@@ -412,7 +414,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
 
     public func workloads() -> [Workload] {
         let live = runningEmulators(home)
-        let stats = processStats(live.map(\.pid))
+        let stats = live.isEmpty ? [:] : measured.get() ?? [:]
         let avds = listAvds(home)
         return live.map { e in
             let stat = stats[e.pid]

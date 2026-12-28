@@ -123,8 +123,9 @@ public struct RigLink: Sendable {
         try await post("/v1/devices/\(avd)/delete", body: JSONEncoder().encode(["key": key]), timeout: 150)
     }
 
-    public func activity() async throws -> RigActivity {
-        try await answer(to: patient("/v1/activity"), as: RigActivity.self)
+    /// `withHardware`: how warm the rig is too, which starts a tool there. An older mobilerigd always says.
+    public func activity(withHardware: Bool) async throws -> RigActivity {
+        try await answer(to: patient("/v1/activity\(withHardware ? "" : "?hardware=0")"), as: RigActivity.self)
     }
 
     /// For what the rig can be slow at while a simulator boots. Whether it is there at all is

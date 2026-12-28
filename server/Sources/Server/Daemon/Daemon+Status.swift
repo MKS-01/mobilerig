@@ -11,7 +11,8 @@ extension Daemon {
             close(feed)
         }
         let adding = additions.list
-        return DeviceList(devices: devices, adding: adding.isEmpty ? nil : adding, active: lock.withLock { lastAvd })
+        return DeviceList(
+            devices: devices, adding: adding.isEmpty ? nil : adding, active: lock.withLock { lastAvd }, paused: o.paused() ? true : nil)
     }
 
     /// The rig's memory and how many devices it holds; `avd` sizes the next one, `whole` with all of iOS.
@@ -30,7 +31,8 @@ extension Daemon {
                 pressure: memory?.pressure ?? .normal))
     }
 
-    func activity() -> Activity {
+    /// Without `hardware` macmon is left alone, which is work of its own to run.
+    func activity(withHardware: Bool = true) -> Activity {
         let group = DispatchGroup()
         var hardware: Hardware?
         var rows: [Workload] = []
@@ -42,7 +44,7 @@ extension Daemon {
                 group.leave()
             }
         }
-        aside { [o] in hardware = o.sampler?.latest() }
+        if withHardware { aside { [o] in hardware = o.sampler?.latest() } }
         aside { [o] in rows = o.devices?.manager.workloads() ?? [] }
         let now = capacityNow()
         group.wait()

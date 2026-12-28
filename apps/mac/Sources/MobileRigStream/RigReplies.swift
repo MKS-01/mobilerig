@@ -59,6 +59,8 @@ public struct RigDeviceList: Decodable, Sendable {
     /// Devices being made; an older mobilerigd makes none.
     let adding: [RigAddition]?
     public var additions: [RigAddition] { adding ?? [] }
+    /// Someone at the rig paused it. An older mobilerigd says so only in its activity.
+    public let paused: Bool?
 }
 
 /// One device on its way.

@@ -71,6 +71,8 @@ private struct MacPages: View {
     @Environment(QuickRunModel.self) private var quick
 
     private var place: RigModel.Place { rig.hasRig ? panel.mac : .here }
+    /// While this Mac is shown the heading only says whether the spare one is there, which it learns without this.
+    private var showsSpare: Bool { place == .spare || ![.home, .setup].contains(panel.page) }
 
     var body: some View {
         Group {
@@ -87,7 +89,7 @@ private struct MacPages: View {
             case .adding(let folder): AddProjectPage(rig: rig, folder: folder).id(folder)
             }
         }
-        .task { await rig.watch() }
+        .task(id: showsSpare) { if showsSpare { await rig.watch() } else { await rig.refresh() } }
         .task { await rig.phones.watch() }
     }
 }
