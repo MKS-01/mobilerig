@@ -71,7 +71,7 @@ private struct MacPages: View {
     @Environment(QuickRunModel.self) private var quick
 
     private var place: RigModel.Place { rig.hasRig ? panel.mac : .here }
-    /// While this Mac is shown the heading only says whether the spare one is there, which it learns without this.
+    /// While this Mac is shown only the heading's tooltip is about the spare one, which it learns without this.
     private var showsSpare: Bool { place == .spare || ![.home, .setup].contains(panel.page) }
 
     var body: some View {
@@ -131,9 +131,11 @@ private struct HomePage: View {
                 if here.isAnswering == true {
                     DevicesTab(rig: here, phones: rig, quick: quick)
                 } else {
-                    ForEach(quick.apps) { DroidsimAppRow(app: $0, quick: quick, here: here) }
-                    if quick.isOffered { DroidsimRow(quick: quick, here: here) }
-                    if quick.isOffered || !quick.apps.isEmpty { Divider() }
+                    if quick.isOffered {
+                        ForEach(quick.apps) { DroidsimAppRow(app: $0, quick: quick, here: here) }
+                        DroidsimRow(quick: quick, here: here)
+                        Divider()
+                    }
                     if here.isAnswering == false || here.problem != nil {
                         PanelSign(title: "No emulators or simulators", line: here.problem ?? here.noAnswer, symbol: "exclamationmark.triangle")
                     } else {
@@ -160,10 +162,11 @@ private struct HomePage: View {
                 }
             }
         } foot: {
-            if hasTabs, tab == .devices, let activity = model.activity, let memory = activity.memory {
-                VStack(spacing: 8) {
-                    if !isHere, rig.isOnWiFi { FactRow(name: "Link", value: "Wi-Fi, the cable is out") }
-                    MemoryBar(memory: memory, devices: activity.capacity?.devicesBytes ?? 0, isShort: true)
+            let memory = model.activity?.memory, isOnWiFi = !isHere && rig.isOnWiFi
+            if hasTabs, tab == .devices, memory != nil || isOnWiFi {
+                VStack(spacing: 10) {
+                    if let memory { MemoryBar(memory: memory, devices: model.activity?.capacity?.devicesBytes ?? 0, isShort: true) }
+                    if isOnWiFi { FactRow(name: "Link", value: "Wi-Fi, the cable is out") }
                 }
             }
         }
@@ -171,7 +174,6 @@ private struct HomePage: View {
 
     private var detail: String? {
         if isHere {
-            // The spare Mac's state shows also while this one is looked at.
             guard rig.hasRig else { return "Devices, ports and storage" }
             return rig.isAnswering == true ? "Spare Mac connected" : rig.isAnswering == nil ? nil : "Spare Mac not connected"
         }
@@ -246,14 +248,18 @@ private struct DevicesTab: View {
                 Divider()
             }
             if rig.devices.isEmpty, rig.additions.isEmpty {
-                PanelSign(title: "No devices yet", line: "Press + to make one on \(rig.isHere ? "this" : "the spare") Mac, or to pair a phone.", symbol: "smartphone", colour: .secondary)
+                PanelSign(
+                    title: "No devices yet", line: "Press + to make one on \(rig.isHere ? "this" : "the spare") Mac\(ownPhones.isEmpty ? ", or to pair a phone" : "").",
+                    symbol: "smartphone", colour: .secondary)
                 if hasOpen || hasReady { Divider() }
             }
             if hasOpen {
                 VStack(spacing: 2) {
                     ForEach(rig.running) { DeviceRow(rig: rig, device: $0) }
                     if let quick { ForEach(openApps) { DroidsimAppRow(app: $0, quick: quick, here: rig) } }
-                    ForEach(phones.phones.devices) { DeviceRow(rig: phones, device: $0) }
+                    // One on the rig's USB that can't be used says why here. It is no device to boot.
+                    ForEach(rig.off.filter(\.isPhone)) { DeviceRow(rig: rig, device: $0) }
+                    ForEach(ownPhones) { DeviceRow(rig: phones, device: $0) }
                 }
                 if hasReady { Divider() }
             }
@@ -270,35 +276,36 @@ private struct DevicesTab: View {
     private var ready: some View {
         let isAll = isUnfolded || !isFoldable
         return VStack(alignment: .leading, spacing: 2) {
-            TabHeading("Ready to boot")
+            TabHeading(rig.isPaused ? "Off" : "Ready to boot")
             if let quick, quick.isOffered { DroidsimRow(quick: quick, here: rig) }
-            ForEach(isAll ? rig.off : Array(rig.off.prefix(Self.shown))) { DeviceRow(rig: rig, device: $0).disabled(rig.isPaused) }
+            ForEach(isAll ? off : Array(off.prefix(Self.shown))) { DeviceRow(rig: rig, device: $0).disabled(rig.isPaused) }
             if isAll, let quick { ForEach(otherApps) { DroidsimAppRow(app: $0, quick: quick, here: rig) } }
             if isFoldable { fold }
         }
     }
 
     private var fold: some View {
-        let devices = max(0, rig.off.count - Self.shown), apps = otherApps.count
+        let devices = max(0, off.count - Self.shown), apps = otherApps.count
         let mixed = devices > 0 && apps > 0
         let more = mixed ? "\(devices + apps) more" : devices > 0 ? "\(devices) more devices" : "\(apps) more droidsim apps"
         let detail = "\(devices) \(devices == 1 ? "device" : "devices"), \(apps) droidsim \(apps == 1 ? "app" : "apps")"
-        return Button { isUnfolded.toggle() } label: {
-            PanelRow(symbol: "ellipsis.circle", title: isUnfolded ? "Show fewer" : more, detail: mixed && !isUnfolded ? detail : nil) {
-                Chevron(symbol: isUnfolded ? "chevron.up" : "chevron.down")
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        return PanelLink(
+            symbol: "square.stack", title: isUnfolded ? "Show fewer" : more, detail: mixed && !isUnfolded ? detail : nil,
+            chevron: isUnfolded ? "chevron.up" : "chevron.down"
+        ) { isUnfolded.toggle() }
     }
 
     /// Folding a single row away would save nothing.
-    private var isFoldable: Bool { max(0, rig.off.count - Self.shown) + otherApps.count > 1 }
-    private var hasOpen: Bool { !rig.running.isEmpty || !openApps.isEmpty || !phones.phones.devices.isEmpty }
-    private var hasReady: Bool { !rig.off.isEmpty || quick?.isOffered == true || !otherApps.isEmpty }
+    private var isFoldable: Bool { max(0, off.count - Self.shown) + otherApps.count > 1 }
+    private var hasOpen: Bool { !rig.running.isEmpty || !openApps.isEmpty || !ownPhones.isEmpty || rig.off.contains(where: \.isPhone) }
+    private var hasReady: Bool { !off.isEmpty || quick?.isOffered == true }
+    /// What can be booted.
+    private var off: [RigDevice] { rig.off.filter { !$0.isPhone } }
+    private var ownPhones: [RigDevice] { phones.phones.devices.filter { $0.state == .running } + phones.phones.devices.filter { $0.state != .running } }
+    private var apps: [QuickRunModel.App] { quick?.isOffered == true ? quick?.apps ?? [] : [] }
     /// Running, or ended in a way the person should see.
-    private var openApps: [QuickRunModel.App] { quick.map { quick in quick.apps.filter { quick.runs[$0.id] != nil || quick.endings[$0.id] != nil } } ?? [] }
-    private var otherApps: [QuickRunModel.App] { quick.map { quick in quick.apps.filter { quick.runs[$0.id] == nil && quick.endings[$0.id] == nil } } ?? [] }
+    private var openApps: [QuickRunModel.App] { apps.filter { quick?.runs[$0.id] != nil || quick?.endings[$0.id] != nil } }
+    private var otherApps: [QuickRunModel.App] { apps.filter { quick?.runs[$0.id] == nil && quick?.endings[$0.id] == nil } }
 }
 
 /// Straight after setup: one device to boot, and where a project comes in.

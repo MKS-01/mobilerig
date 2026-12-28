@@ -65,7 +65,7 @@ board and move the round's boards to **Archive**, titled built or turned down. D
 - A page that sends the person elsewhere (the other Mac, the phone) says `.holdsPanel()`. Nothing else keeps an unpinned panel open.
 - A home page says how things are; what is set once or rarely is behind its gear, on both Macs. How the rig is doing is a `Verdict` under its name
   (`state`), and a card shows only for what the person has to do something about.
-- A list of devices has what runs first, phones in use included, then the three used last. The rest is folded under one row that says how many;
+- A list of devices has what runs first, with every phone, then three devices that are off: just made, or used last. The rest is folded under one row that says how many;
   an app that crashed is never in it.
 - Its pages exist only while it is open, so their polling stops with it. What must outlive that belongs in a model.
 

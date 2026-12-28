@@ -48,6 +48,8 @@ struct DeviceRow: View {
             RowWords(
                 title: device.name, detail: Text(device.detail ?? [device.system, expected].compactMap(\.self).joined(separator: " · ")),
                 help: expected == nil ? "" : "What it took when it last ran, or about what to expect")
+                // What to do about a phone must not be cut off.
+                .lineLimit(device.detail == nil ? 1 : 2)
             Spacer(minLength: 8)
             if rig.busy.contains(device.avd) {
                 ProgressView().controlSize(.small)
@@ -55,8 +57,10 @@ struct DeviceRow: View {
                 RowButton(symbol: "xmark", label: "Remove \(device.name) from the list") { rig.phones.forget(device.avd) }
                 RowButton(symbol: "wifi", label: "Connect \(device.name)") { Task { await rig.connect(device.avd) } }
             } else if !device.isPhone, device.detail == nil {
-                MoreMenu(name: device.name) { choices }
-                RowButton(symbol: "power", label: "Boot \(device.name)") { boot() }
+                HStack(spacing: 6) {
+                    MoreMenu(name: device.name) { choices }
+                    RowButton(symbol: "power", label: "Boot \(device.name)") { boot() }
+                }
             }
         }
         .frame(minHeight: 40)
@@ -94,7 +98,9 @@ struct DeviceRow: View {
         case .running, .off:
             let memory = rig.memory(of: device.avd).map { Int64($0).formatted(.byteCount(style: .memory)) }
             // Only a panel that stays open is still there when a file is dragged from another app.
-            return Text([device.system, memory, panel.isPinned ? "drop an app here" : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
+            // Among devices, "iPhone, iOS 27" reads as a simulator.
+            let own = device.isOnThisMac ? device.isTablet ? "Your tablet" : "Your phone" : nil
+            return Text([own, device.system, memory, panel.isPinned ? "drop an app here" : nil].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
         }
     }
 

@@ -130,6 +130,8 @@ final class RigModel {
     private(set) var shown: Set<String> = []
     /// Started or shown from this Mac, newest first.
     private(set) var recent: [String]
+    /// Made while the app was open and not booted yet, newest first. Not in `recent`, which says what was used.
+    private var made: [String] = []
     private var recentKey: String { isHere ? "recentDevicesHere" : "recentDevices" }
 
     /// This Mac's own Wi-Fi phones, which no rig is needed for.
@@ -185,9 +187,9 @@ final class RigModel {
 
     var running: [RigDevice] { devices.filter { $0.state != .off } }
 
-    /// Off devices, the ones used lately first.
+    /// Off devices: those just made, then the ones used lately.
     var off: [RigDevice] {
-        let rank = Dictionary(uniqueKeysWithValues: recent.enumerated().map { ($1, $0) })
+        let rank = Dictionary((made + recent).enumerated().map { ($1, $0) }, uniquingKeysWith: min)
         return devices.filter { $0.state == .off }.enumerated()
             .sorted { (rank[$0.element.avd] ?? .max, $0.offset) < (rank[$1.element.avd] ?? .max, $1.offset) }
             .map(\.element)
@@ -280,6 +282,9 @@ final class RigModel {
             let list = try await link.devices(), devices = list.devices
             let now = await activity
             guard !Task.isCancelled else { return }
+            // An addition that has gone and left a device of its name was made.
+            let done = additions.filter { one in one.phase != .failed && !list.additions.contains { $0.id == one.id } }.map(\.name)
+            if !done.isEmpty { made = devices.filter { done.contains($0.name) }.map(\.avd) + made }
             self.devices = devices
             additions = list.additions
             saysPaused = list.paused ?? now?.paused ?? false
@@ -737,6 +742,7 @@ final class RigModel {
     }
 
     private func remember(_ avd: String) {
+        made.removeAll { $0 == avd }
         recent = Array(([avd] + recent.filter { $0 != avd }).prefix(8))
         UserDefaults.standard.set(recent, forKey: recentKey)
     }

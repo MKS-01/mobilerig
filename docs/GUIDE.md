@@ -57,7 +57,7 @@ shows its window and the square stops it. **+** makes a new one. What runs is on
 3. The app opens in a device window. Click, scroll and type in it; Back, rotation, screenshots and its logs are in the window's bar and menu.
 
 - Hiding the window keeps the app running. The square stops it, and so does quitting MobileRig.
-- The last three apps stay listed, under the row that says how many **more** there are. Running one again picks up a new build and keeps its data. To start as new, right-click it and choose
+- The last three apps stay listed. One that is not running can be under the row that says how many **more** there are. Running one again picks up a new build and keeps its data. To start as new, right-click it and choose
   **Erase Its Data and Run…**
 - If an app crashes, its row says so and its logs stay there.
 - The app can use the network, but can't read your home folder or other disks. Use it for apps you built or trust.

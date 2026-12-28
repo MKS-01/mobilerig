@@ -262,12 +262,14 @@ struct PanelLink: View {
     var colour: Color = .secondary
     let title: String
     var detail: String?
+    /// Up and down for a row that folds what is under it.
+    var chevron = "chevron.right"
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             PanelRow(symbol: symbol, colour: colour, title: title, detail: detail) {
-                Chevron()
+                Chevron(symbol: chevron)
             }
             .contentShape(.rect)
         }
