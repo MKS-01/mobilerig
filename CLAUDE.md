@@ -36,12 +36,12 @@ packages but Kotlin's own library in it, no JavaScript.
 server/                     mobilerigd, the rig's server: one Swift package
   Sources/mobilerigd/       the entry point: flags, and `mobilerigd sim <udid>`
   Sources/Server/           one folder per part:
-    Daemon/                 routes, stream, feeds, idle, pause (Daemon.swift and its Daemon+*.swift), HTTP and
+    Daemon/                 routes, stream, tunnels to a Mac's dev server, feeds, idle, pause (Daemon.swift and its Daemon+*.swift), HTTP and
                             WebSocket, TLS pinning, the wire contract (Wire.swift)
     Devices/                the device port (Devices.swift), making and deleting devices (Catalog.swift), and
                             DeviceCommand.swift (`mobilerigd devices`, for the rig's own panel)
     Android/                emulators (their files in Avds.swift, their gRPC, encoded in-process), `adb` (Adb.swift), image downloads (AndroidImages.swift), USB
-                            phones (Phones.swift, through native/mobilerig-android)
+                            phones (Phones.swift, through native/mobilerig-android), `adb reverse` for tunnels (Reverse.swift)
     Simulators/             iOS simulators (simctl, the mirror child and the server's end of it, logs, and checking an uploaded app)
     Video/                  the H.264 encoder and packets
     Builds/                 the build queue, what its logs may say (BuildFiles.swift) and the mobilerig.toml reader
@@ -53,7 +53,7 @@ server/                     mobilerigd, the rig's server: one Swift package
 shared/                     what the server and the app must do the same way, once: reading keys and certificates and the pinned check
                             (Keys.swift), what an Android phone's program is told, reading Android's log and macmon's figures, and Google's terms. Only what both use
 apps/mac/                   the Mac app: Swift package, macOS 26 or later
-  Sources/MobileRigStream/  the pinned link to mobilerigd, stream client, VideoToolbox decode, input mapping
+  Sources/MobileRigStream/  the pinned link to mobilerigd, the tunnel to a dev server here, stream client, VideoToolbox decode, input mapping
   Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
                             screen and input through native/mobilerig-android. A real iPhone:
                             devicectl for the list and installs, mobilerig-iphone for the screen

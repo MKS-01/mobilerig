@@ -99,6 +99,48 @@ struct DaemonTests {
         #expect(rig.rig.session("bravo")?.closed == true)
     }
 
+    @Test func `a tunnel carries a device's connection to the Mac and back whole, and ends with its socket`() throws {
+        let rig = try TestRig(), port = freePort()
+        let tunnel = MacSocket("/v1/tunnel?port=\(port)", port: rig.port)
+        #expect(tunnel.next() == Data(#"{"type":"ready"}"#.utf8))
+        #expect(eventually { rig.rig.ports == [port] })
+        let device = openSocket(port)
+        let link = MacSocket("/v1/tunnel/\(try #require(tunnel.nextID()))", port: rig.port)
+
+        let asked = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 7) }), answered = Data(asked.reversed())
+        Thread.detachNewThread {
+            _ = asked.withUnsafeBytes { write(device, $0.baseAddress, $0.count) }
+            shutdown(device, SHUT_WR)
+        }
+        var heard = Data()
+        var last = link.next()
+        while let piece = last, !piece.isEmpty {
+            heard.append(piece)
+            last = link.next()
+        }
+        #expect(heard == asked && last == Data())
+        // The device has finished; the answer still gets there.
+        for start in stride(from: 0, to: answered.count, by: 65536) { link.send(answered[start..<min(start + 65536, answered.count)]) }
+        link.send(Data())
+        #expect(readAll(device) == answered)
+        close(device)
+
+        // The same Mac again, before the rig noticed that it went: the old socket makes way.
+        let again = MacSocket("/v1/tunnel?port=\(port)", port: rig.port)
+        #expect(again.next() == Data(#"{"type":"ready"}"#.utf8))
+        #expect(tunnel.next() == nil && tunnel.closeCode == 1001)
+        let waiting = openSocket(port)
+        #expect(again.nextID() != nil)
+        again.close()
+        #expect(readAll(waiting).isEmpty)
+        close(waiting)
+        #expect(eventually { rig.audited.sorted() == ["tunnel.close", "tunnel.close", "tunnel.open", "tunnel.open"].map { "\($0) port \(port) true" } })
+        #expect(eventually { rig.rig.ports.isEmpty })
+        let late = openSocket(port)
+        #expect(!isConnected(late))
+        close(late)
+    }
+
     @Test func `a paused rig ends what runs, takes nothing new and says who is connected`() throws {
         var paused = false
         let rig = try TestRig { options, home in

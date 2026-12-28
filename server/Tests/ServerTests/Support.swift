@@ -4,6 +4,7 @@ import Foundation
 import MobileRigShared
 import Network
 import Security
+import Synchronization
 
 @testable import Server
 
@@ -110,6 +111,100 @@ func openSocket(_ port: Int) -> Int32 {
     return fd
 }
 
+/// A Mac's WebSocket, by URLSession as in the app. Each call waits.
+final class MacSocket: NSObject, URLSessionDelegate, @unchecked Sendable {
+    private var session: URLSession!
+    private var task: URLSessionWebSocketTask!
+
+    init(_ path: String, port: Int, as identity: TestIdentity = macIdentity, from name: String = "alpha") {
+        self.identity = identity
+        super.init()
+        let config = URLSessionConfiguration.ephemeral
+        config.tlsMinimumSupportedProtocolVersion = .TLSv13
+        session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        var request = URLRequest(url: URL(string: "wss://127.0.0.1:\(port)\(path)")!)
+        request.setValue(name, forHTTPHeaderField: "x-mobilerig-from")
+        task = session.webSocketTask(with: request)
+        task.resume()
+    }
+
+    private let identity: TestIdentity
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        if let trust = challenge.protectionSpace.serverTrust { return (.useCredential, URLCredential(trust: trust)) }
+        return (.useCredential, URLCredential(identity: Keys.identity(key: identity.key, certificate: identity.certificate)!, certificates: nil, persistence: .none))
+    }
+
+    /// The next message, a text as its bytes. Nil once it is over, or after 5 s.
+    func next() -> Data? {
+        let got = Mutex<Data?>(nil), done = DispatchSemaphore(value: 0)
+        task.receive { result in
+            switch result {
+            case .success(.data(let data)): got.withLock { $0 = data }
+            case .success(.string(let text)): got.withLock { $0 = Data(text.utf8) }
+            default: break
+            }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 5)
+        return got.withLock { $0 }
+    }
+
+    /// The id in the next message, when that is `open`.
+    func nextID() -> String? {
+        guard let data = next(), let said = try? JSONDecoder().decode([String: String].self, from: data), said["type"] == "open" else { return nil }
+        return said["id"]
+    }
+
+    func send(_ data: Data) {
+        let done = DispatchSemaphore(value: 0)
+        task.send(.data(data)) { _ in done.signal() }
+        _ = done.wait(timeout: .now() + 5)
+    }
+
+    var closeCode: Int { task.closeCode.rawValue }
+    var closeReason: String { String(decoding: task.closeReason ?? Data(), as: UTF8.self) }
+    var status: Int? { (task.response as? HTTPURLResponse)?.statusCode }
+
+    func close() {
+        task.cancel(with: .normalClosure, reason: nil)
+        session.finishTasksAndInvalidate()
+    }
+}
+
+/// False when nobody took the connection. Asked instead of writing, which would end the tests with a signal.
+func isConnected(_ fd: Int32) -> Bool {
+    var address = sockaddr_storage(), size = socklen_t(MemoryLayout<sockaddr_storage>.size)
+    return withUnsafeMutablePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(fd, $0, &size) == 0 }
+    }
+}
+
+/// A port nothing listens on just now.
+func freePort() -> Int {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    defer { close(fd) }
+    var address = sockaddr_in(), size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr.s_addr = inet_addr("127.0.0.1")
+    return withUnsafeMutablePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            _ = bind(fd, $0, size)
+            getsockname(fd, $0, &size)
+        }
+        return Int(UInt16(bigEndian: $0.pointee.sin_port))
+    }
+}
+
+/// Reads until the other end finishes, or 5 s pass in silence.
+func readAll(_ fd: Int32) -> Data {
+    var patience = timeval(tv_sec: 5, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
+    var out = Data(), piece = [UInt8](repeating: 0, count: 65536)
+    while case let n = read(fd, &piece, piece.count), n > 0 { out.append(contentsOf: piece[..<n]) }
+    return out
+}
+
 struct Answer {
     var status: Int
     var body: String
@@ -152,6 +247,11 @@ final class FakeSession: @unchecked Sendable, DeviceActions {
     }
     func app(_ action: AppAction, _ package: String) -> ActionResult {
         note("app \(action.rawValue) \(package)")
+        return .done("Done.")
+    }
+
+    func launch(_ package: String, with words: [String]) -> ActionResult {
+        note("launch \(package) \(words)")
         return .done("Done.")
     }
 
@@ -238,6 +338,9 @@ final class FakeRig: DeviceManager, @unchecked Sendable {
         }
         return .done("Deleted.")
     }
+    private var reached: Set<Int> = []
+    var ports: Set<Int> { lock.withLock { reached } }
+    func reach(_ ports: Set<Int>) { lock.withLock { reached = ports } }
     var said: [String] { lock.withLock { calls } }
     func session(_ id: String) -> FakeSession? { lock.withLock { sessions[id] } }
 }

@@ -142,6 +142,81 @@ struct RefusalTests {
         #expect(eventually(2) { other.feed?.avd == "alpha" })
     }
 
+    @Test func `a tunnel opens only a free port that is not the rig's own, and an id works once`() throws {
+        var paused = false
+        let rig = try TestRig { options, _ in
+            options.paused = { paused }
+            options.peerNames = ["alpha", "bravo"]
+        }
+        func refusal(_ port: String, from name: String = "alpha", on daemon: Int? = nil) -> String {
+            let socket = MacSocket("/v1/tunnel?port=\(port)", port: daemon ?? rig.port, from: name)
+            defer { socket.close() }
+            return socket.next() == nil && socket.closeCode == 1008 ? socket.closeReason : "taken"
+        }
+        for port in ["", "80", "08081", "70000", "5037", "5554", "7412", "7413", "8554", "\(rig.port)"] {
+            #expect(refusal(port) == "That port can't be opened.", "\(port)")
+        }
+        let port = freePort(), other = freePort()
+        #expect(MacSocket("/v1/tunnel?port=\(port)", port: rig.port, as: strangerIdentity).next() == nil)
+        #expect(send("GET", "/v1/tunnel?port=\(port)", port: rig.port)?.status == 426)
+
+        let tunnel = MacSocket("/v1/tunnel?port=\(port)", port: rig.port)
+        #expect(tunnel.next() != nil)
+        #expect(refusal("\(port)", from: "bravo") == "Another Mac is using port \(port) on this rig.")
+
+        let device = openSocket(port)
+        defer { close(device) }
+        let id = try #require(tunnel.nextID())
+        func status(_ id: String) -> Int? {
+            let socket = MacSocket("/v1/tunnel/\(id)", port: rig.port)
+            defer { socket.close() }
+            return socket.next() == nil ? socket.status : nil
+        }
+        #expect(status(String(repeating: "0", count: 32)) == 404)
+        let link = MacSocket("/v1/tunnel/\(id)", port: rig.port)
+        link.send(Data("x".utf8))
+        #expect(status(id) == 404)
+
+        // More than it holds at once are closed, not queued.
+        let crowd = (0..<40).map { _ in openSocket(port) }
+        defer { crowd.forEach { close($0) } }
+        #expect((0..<31).allSatisfy { _ in tunnel.nextID() != nil })
+        #expect(readAll(crowd[39]).isEmpty)
+
+        // Another program has the port. And only so many ports, and only so long to pick a connection up.
+        let second = try TestRig()
+        second.daemon.tunnels.pickUpSeconds = 0.2
+        #expect(refusal("\(port)", on: second.port) == "Port \(port) is in use on this rig.")
+        var free: Set<Int> = []
+        while free.count < 9 { free.insert(freePort()) }
+        let last = free.removeFirst()
+        let open = free.map { MacSocket("/v1/tunnel?port=\($0)", port: second.port) }
+        #expect(open.allSatisfy { $0.next() != nil })
+        #expect(refusal("\(last)", on: second.port) == "Too many ports are open on this rig.")
+        let slow = openSocket(free.first!)
+        defer { close(slow) }
+        let expired = try #require(open[0].nextID())
+        #expect(readAll(slow).isEmpty)
+        #expect(MacSocket("/v1/tunnel/\(expired)", port: second.port).next() == nil && second.audited.filter { $0.hasSuffix("false") }.count == 2)
+        open.forEach { $0.close() }
+
+        paused = true
+        #expect(refusal("\(other)").contains("is paused"))
+        #expect(rig.audited.contains("tunnel.open port \(other) (refused: paused) false"))
+        rig.daemon.settle()
+        #expect(tunnel.next() == nil && tunnel.closeReason.contains("is paused"))
+        #expect(eventually { rig.audited.contains("tunnel.close port \(port) true") })
+
+        // On the Mac you work on the dev server holds the port, and is left alone.
+        let local = try TestRig { options, _ in options.isLocal = true }
+        let own = MacSocket("/v1/tunnel?port=\(other)", port: local.port)
+        #expect(own.next() == Data(#"{"type":"ready"}"#.utf8))
+        let nobody = openSocket(other)
+        #expect(!isConnected(nobody))
+        close(nobody)
+        own.close()
+    }
+
     @Test func `a build request or an upload is taken only in its stated shape`() throws {
         do {
             var paused = false

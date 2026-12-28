@@ -46,6 +46,8 @@ public protocol DeviceActions: Sendable {
     func posture(_ to: Posture) -> ActionResult
     func openURL(_ url: String) -> ActionResult
     func app(_ action: AppAction, _ package: String) -> ActionResult
+    /// Opens an app afresh with a recipe's `launch`. With none it is `app(.launch)`.
+    func launch(_ package: String, with words: [String]) -> ActionResult
 }
 
 extension DeviceActions {
@@ -101,9 +103,13 @@ public protocol DeviceManager: Sendable {
     func belongings(_ id: String) -> Belongings?
     /// Stops the device if it runs, then deletes it and its data, if `key` is still its own. Returns when it is gone.
     func delete(_ id: String, key: String) -> ActionResult
+    /// Makes these ports of this Mac's loopback the devices' own, and no others. Asked often: it does only what changed.
+    func reach(_ ports: Set<Int>)
 }
 
 extension DeviceManager {
+    /// A simulator shares this Mac's loopback as it is.
+    public func reach(_: Set<Int>) {}
     public func catalog() -> Catalog { Catalog() }
     public func create(_: NewDevice, _: Making) -> ActionResult { .fail("This rig can't make that device.") }
     public func belongings(_: String) -> Belongings? { nil }
@@ -157,6 +163,12 @@ public struct CombinedDevices: DeviceManager {
     }
     public func belongings(_ id: String) -> Belongings? { owner(id)?.belongings(id) }
     public func delete(_ id: String, key: String) -> ActionResult { owner(id)?.delete(id, key: key) ?? none }
+    public func reach(_ ports: Set<Int>) {
+        let _: [Int] = gather {
+            $0.reach(ports)
+            return []
+        }
+    }
 }
 
 /// An APK or a zipped .app is a zip: refuse anything else before a tool sees it.

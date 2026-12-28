@@ -75,6 +75,16 @@ its memory. Your other programs are under **Other programs**.
 
 The square stops one. It asks first for an emulator or a program it doesn't know, and before it forces one that won't stop.
 
+**Let devices use a dev server** (early, not tried on a device yet): turn on the switch on its row. Your devices then reach it as `localhost`, with the same port: on
+the spare Mac, emulators, simulators and phones on its USB; on this Mac, its emulators. A debug app there loads its JavaScript from your Mac, and shows your
+changes as you save.
+
+- It is off until you turn it on, and stays on for that port until you turn it off, also when the server is not running.
+- While it is on, any program on the spare Mac can reach that one port of yours.
+- Two Macs can't share the same port number with one spare Mac: the second is told so.
+- Some apps have to be told where the server is. For those, add `launch` to [`mobilerig.toml`](#build-on-the-spare-mac), as the sample app does. Then build and press
+  **Install**: choosing your Mac under **Nearby** in a NitroUI app goes over Wi-Fi instead.
+
 ### Storage
 
 Shows what builds and downloads leave on disk, largest first.
@@ -163,7 +173,7 @@ prepare = "bun install"             # optional, runs in the project root first
 debug = "./gradlew :app:assembleDebug"
 artifact = "app/build/outputs/apk/debug/*.apk"
 
-[ios]                               # the same four keys; needs Xcode on the spare Mac
+[ios]                               # the same keys; needs Xcode on the spare Mac
 dir = "ios"
 debug = "xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 build"
 artifact = "build/Build/Products/Debug-iphonesimulator/*.app"
@@ -172,7 +182,9 @@ artifact = "build/Build/Products/Debug-iphonesimulator/*.app"
 Leave out the one your project does not have. With both, **Build** asks which.
 
 The commands can be anything your project builds with. `artifact` is where the APK or `.app` ends up, inside
-`dir`. **Ask AI** hands the work to your own agent: it opens Claude Code in your project's folder with a
+`dir`. An optional `launch` is what a build's **Install** opens the app with, for an app that has to be told where its dev server is: a list of
+the app's own arguments on iOS, and of `am start`'s on Android, such as `launch = ["--es", "server", "http://localhost:8081"]`.
+**Ask AI** hands the work to your own agent: it opens Claude Code in your project's folder with a
 prompt typed in, or copies the prompt for another agent. It runs the project on your phone, writes
 `mobilerig.toml`, or fixes a failed build (early). The app itself runs no AI.
 

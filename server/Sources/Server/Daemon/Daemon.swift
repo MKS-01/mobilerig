@@ -38,6 +38,7 @@ public final class Daemon: @unchecked Sendable {
     /// Devices that would not stop, so each is written down once.
     var stuck: Set<String> = []
     let additions = Additions()
+    let tunnels = Tunnels()
     var lastState: State?
 
     var pausedText: String { "\(o.rig) is paused. Resume it on the rig." }
@@ -81,6 +82,7 @@ public final class Daemon: @unchecked Sendable {
         every(30) { $0.sweep() }
         every(2) { $0.settle() }
         every(2) { $0.followWireless() }
+        every(2) { $0.o.devices?.manager.reach($0.tunnels.ports) }
         if !missing.isEmpty { every(2) { $0.followCable() } }
         noteState()
     }
@@ -99,6 +101,7 @@ public final class Daemon: @unchecked Sendable {
         // Their downloads are processes of their own, which would go on alone.
         additions.cancelAll()
         for timer in timers { timer.cancel() }
+        tunnels.closeAll("mobilerigd is stopping")
         for listener in lock.withLock({ listeners }) { listener.stop() }
         lock.withLock { radio }?.listener.stop()
         for feed in lock.withLock({ Array(feeds.values) }) { close(feed) }

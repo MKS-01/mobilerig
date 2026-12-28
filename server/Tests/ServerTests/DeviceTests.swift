@@ -21,6 +21,11 @@ struct DeviceTests {
         let udid = "00000000-0000-0000-0000-000000000000"
         #expect(simulatorAppArguments(.stop, udid, "dev.my-app.App") == ["terminate", udid, "dev.my-app.App"])
         #expect(simulatorAppArguments(.stop, udid, "--all") == nil)
+        // A recipe's own words for opening its app: each stays one argument, and none reaches the device's shell bare.
+        #expect(Adb.launchArguments("a.b/.Main", ["--es", "u", "x'; reboot"])?.last == #"am start -S -n 'a.b/.Main' '--es' 'u' 'x'\''; reboot'"#)
+        #expect(Adb.launchArguments("No activity found", []) == nil && Adb.launchArguments("a.b/.Main", ["a\nb"]) == nil)
+        #expect(simulatorLaunchArguments(udid, "a.b", ["-u", "x y"]) == ["launch", "--terminate-running-process", udid, "a.b", "-u", "x y"])
+        #expect(simulatorLaunchArguments(udid, "--all", ["-u"]) == nil)
         #expect(simulatorURLArguments(udid, "FILE:///etc/hosts") == nil)
     }
 
@@ -46,6 +51,32 @@ struct DeviceTests {
         #expect(try #require(processStats([stubborn.pid])[stubborn.pid]?.memBytes) > 0)
         #expect(android.stop("alpha").ok)
         #expect(stubborn.wait(15) != nil)
+    }
+
+    @Test func `a port reaches each device that is up once, and only what was set here is taken off`() throws {
+        let home = temporaryFolder(), adb = "\(home)/adb", log = "\(home)/log"
+        // Port 3000 was set by the project's own command.
+        write(
+            """
+            #!/bin/sh
+            shift; echo "$@" >> '\(log)'
+            case "$*" in *--no-rebind\\ tcp:3000*) echo "adb: error: cannot rebind existing socket" >&2; exit 1;; esac
+            """, to: adb, executable: true)
+        func said() -> [String] {
+            defer { try? FileManager.default.removeItem(atPath: log) }
+            return ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init).sorted()
+        }
+        let reverses = Reverses()
+        reverses.settle(adb, [("alpha 1", "emulator-5554")], [8081, 3000])
+        #expect(said() == ["emulator-5554 reverse --no-rebind tcp:3000 tcp:3000", "emulator-5554 reverse --no-rebind tcp:8081 tcp:8081"])
+        reverses.settle(adb, [("alpha 1", "emulator-5554")], [8081, 3000])
+        #expect(said() == [])
+        // Started again, so it has none.
+        reverses.settle(adb, [("alpha 2", "emulator-5554")], [8081, 3000])
+        #expect(said().count == 2)
+        reverses.settle(adb, [("alpha 2", "emulator-5554")], [])
+        #expect(said() == ["emulator-5554 reverse --remove tcp:8081"])
+        #expect(reverses.isEmpty)
     }
 
     @Test func `an Android version comes only under accepted terms and undamaged, and goes with its last device`() throws {

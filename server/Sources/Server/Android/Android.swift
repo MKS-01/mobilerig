@@ -21,6 +21,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private var transient: [String: Device.State] = [:]
     /// Emulators started here that are not up yet, so that they can be stopped before they say they are there.
     private var starting: [String: Child] = [:]
+    private let reverses = Reverses()
 
     private var adb: String { "\(sdk)/platform-tools/adb" }
 
@@ -185,6 +186,13 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private func end(_ child: Child) {
         child.signal(SIGTERM)
         if child.wait(10) == nil { child.signal(SIGKILL) }
+    }
+
+    public func reach(_ ports: Set<Int>) {
+        guard !ports.isEmpty || !reverses.isEmpty else { return }
+        // One that is booting has no adb to ask yet.
+        let up = runningEmulators(home).filter { state(of: $0.avd) == nil }
+        reverses.settle(adb, up.map { ("\($0.avd) \($0.pid)", serial($0)) }, ports)
     }
 
     // MARK: Adding and deleting
@@ -398,4 +406,5 @@ private struct EmulatorActions: DeviceActions {
 
     func openURL(_ url: String) -> ActionResult { Adb.open(adb, serial, url: url) }
     func app(_ action: AppAction, _ package: String) -> ActionResult { Adb.app(adb, serial, action, package, word: "device") }
+    func launch(_ package: String, with words: [String]) -> ActionResult { Adb.launch(adb, serial, package, words, word: "device") }
 }

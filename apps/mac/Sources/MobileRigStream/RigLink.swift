@@ -38,6 +38,8 @@ public struct RigLink: Sendable {
     /// This Mac's name on the rig.
     public let callsign: String
     private let session: URLSession
+    /// Of its own: a page's many connections must not hold up what the panel asks the rig.
+    private let tunnels: URLSession
     private let tls: PinnedTLS
 
     /// Reads what pairing left on this Mac: the identity, the rig's certificate and its address.
@@ -81,13 +83,15 @@ public struct RigLink: Sendable {
         config.timeoutIntervalForRequest = 4
         tls = PinnedTLS(identity: identity, rig: theirs)
         session = URLSession(configuration: config, delegate: tls, delegateQueue: nil)
+        config.httpMaximumConnectionsPerHost = 64
+        tunnels = URLSession(configuration: config, delegate: PinnedTLS(identity: identity, rig: theirs), delegateQueue: nil)
     }
 
     /// The rig says this name itself, over the pinned link. It also goes onto ssh's command line.
     public static func isWirelessName(_ host: String) -> Bool { host.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9\-]{0,62}\.local/) != nil }
 
     /// The same way to the rig, not only the same rig.
-    func isSame(as other: RigLink) -> Bool { host == other.host && session === other.session }
+    public func isSame(as other: RigLink) -> Bool { host == other.host && session === other.session }
 
     func streamSocket() -> URLSessionWebSocketTask {
         // It asks for the log when someone reads it. An older mobilerigd takes no notice and always sends it.
@@ -97,6 +101,12 @@ public struct RigLink: Sendable {
         let socket = session.webSocketTask(with: request)
         socket.maximumMessageSize = VideoFrame.maxBytes
         return socket
+    }
+
+    func tunnelSocket(_ path: String, query: String? = nil) -> URLSessionWebSocketTask {
+        var request = request("wss", path, query: query)
+        request.timeoutInterval = .infinity
+        return tunnels.webSocketTask(with: request)
     }
 
     public func devices() async throws -> RigDeviceList {

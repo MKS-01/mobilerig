@@ -15,6 +15,8 @@ public enum Limits {
     static let logMessageChars = 1000
     static let logLinesPerMessage = 200
     static let urlChars = 2000
+    /// One piece of a tunnelled connection, either direction.
+    static let tunnelMessageBytes = 64 * 1024
     /// Largest build upload, streamed to a file, never held in memory.
     public static let installBytes = 512 * 1024 * 1024
 }
@@ -341,13 +343,17 @@ func json(_ value: some Encodable) -> Data {
     return (try? encoder.encode(value)) ?? Data("{}".utf8)
 }
 
-/// Messages on `/v1/stream`, rig -> Mac.
+/// Messages on `/v1/stream` and `/v1/tunnel`, rig -> Mac.
 enum Outgoing {
     static func pong(_ id: Int) -> String { text(["type": "pong", "id": id]) }
     /// Asks a Mac on Wi-Fi to answer each picture with `seen`.
     static let pace = text(["type": "pace"])
     /// The device's log is off until this Mac asks for it. Only to one that said it can ask.
     static let logsOff = text(["type": "logs", "on": false])
+    /// On `/v1/tunnel?port=`: the port is open.
+    static let ready = text(["type": "ready"])
+    /// On `/v1/tunnel?port=`: a device connected, and the Mac may open `/v1/tunnel/<id>`.
+    static func open(_ id: String) -> String { text(["type": "open", "id": id]) }
     static func device(_ avd: String?) -> String { text(["type": "device", "avd": avd ?? NSNull()]) }
     static func notice(error: Bool, _ words: String) -> String {
         text(["type": "notice", "level": error ? "error" : "info", "text": Place.words(words).cut(to: 500)])

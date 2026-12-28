@@ -87,6 +87,12 @@ func simulatorAppArguments(_ action: AppAction, _ udid: String, _ bundle: String
     return [word, udid, bundle]
 }
 
+/// An app that runs already would only come to the front and never see them, so it is ended first.
+func simulatorLaunchArguments(_ udid: String, _ bundle: String, _ words: [String]) -> [String]? {
+    guard isBundle(bundle), words.allSatisfy(isLaunchWord) else { return nil }
+    return ["launch", "--terminate-running-process", udid, bundle] + words
+}
+
 func simulatorURLArguments(_ udid: String, _ url: String) -> [String]? {
     // file: is left out: a simulator shares the rig's file system.
     Name.isURL(url) && !url.lowercased().hasPrefix("file:") ? ["openurl", udid, url] : nil
@@ -418,6 +424,12 @@ private struct SimulatorActions: DeviceActions {
     func openURL(_ url: String) -> ActionResult {
         guard let arguments = simulatorURLArguments(udid, url) else { return .fail("That URL is not allowed.") }
         return sim(arguments).ok ? .done("Opened \(url)") : .fail("No app on this simulator opens that URL.")
+    }
+
+    func launch(_ bundle: String, with words: [String]) -> ActionResult {
+        guard !words.isEmpty else { return app(.launch, bundle) }
+        guard let arguments = simulatorLaunchArguments(udid, bundle, words) else { return .fail("That bundle id is not allowed.") }
+        return sim(arguments).ok ? .done("Launched \(bundle).") : .fail("iOS refused to launch \(bundle).")
     }
 
     func app(_ action: AppAction, _ bundle: String) -> ActionResult {

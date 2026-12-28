@@ -190,6 +190,7 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
     private let lock = NSLock()
     private var facts: [String: (api: Int?, abi: String?)] = [:]
     private let connected: Shared<[UsbPhone]>
+    private let reverses = Reverses()
 
     public init(sdk: String, jar: String) {
         let adb = "\(sdk)/platform-tools/adb"
@@ -227,6 +228,11 @@ public final class UsbDevices: DeviceManager, @unchecked Sendable {
                     : p.state == "unauthorized"
                         ? "Not authorized: accept USB debugging on the phone" : "Not responding: replug the cable")
         }
+    }
+
+    public func reach(_ ports: Set<Int>) {
+        guard !ports.isEmpty || !reverses.isEmpty else { return }
+        reverses.settle(adb, phones().filter { $0.state == "device" }.map { ($0.serial, $0.serial) }, ports)
     }
 
     public func memory() -> [DeviceMemory] { [] }
@@ -280,4 +286,5 @@ private struct PhoneActions: DeviceActions {
 
     func openURL(_ url: String) -> ActionResult { Adb.open(adb, serial, url: url) }
     func app(_ action: AppAction, _ package: String) -> ActionResult { Adb.app(adb, serial, action, package, word: "phone") }
+    func launch(_ package: String, with words: [String]) -> ActionResult { Adb.launch(adb, serial, package, words, word: "phone") }
 }

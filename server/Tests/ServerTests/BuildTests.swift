@@ -100,7 +100,10 @@ struct BuildTests {
             // A backslash joins a long string's lines, also with spaces left after it.
             let joined = good.replacingOccurrences(of: "\"x\"", with: "\"\"\"x \\  \ny\"\"\"")
             #expect(try! parseRecipe(joined).debug == "x y")
+            let open = "debug = \"x\"\nlaunch = [  # one a line\n  \"--es\", 'a b',\n]"
+            #expect(try! parseRecipe(good.replacingOccurrences(of: "debug = \"x\"", with: open)).launch == ["--es", "a b"])
             for (from, to) in [
+                ("\"x\"", "\"x\"\nlaunch = \"-a\""), ("\"x\"", "\"x\"\nlaunch = [\"a\\nb\"]"), ("\"x\"", "\"x\"\nlaunch = [\"a\""), ("\"x\"", "[\"x\"]"),
                 ("\"a\"", "\"../a\""), ("*.apk", "/etc/x.apk"), ("*.apk", "../../x.apk"), ("debug = \"x\"", "debug = \"x\"\nrelease = \"y\""),
                 ("[android]", "[tunnels]\n[android]"), ("debug = \"x\"", "debug = 3"), ("debug = \"x\"\n", ""), ("[android]", "[ios]\ndir = \"../b\"\ndebug = \"x\"\nartifact = \"*.app\"\n[android]"),
             ] {

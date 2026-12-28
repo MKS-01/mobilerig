@@ -23,6 +23,25 @@ enum Adb {
         }
     }
 
+    /// Opens the app's launcher activity with `am start`'s own arguments, such as `--es name value`.
+    static func launchArguments(_ component: String, _ words: [String]) -> [String]? {
+        guard matches(component, #/[a-zA-Z0-9_.]+\/[a-zA-Z0-9_.$]+/#), words.allSatisfy(isLaunchWord) else { return nil }
+        return ["shell", (["am start -S -n \(quote(component))"] + words.map(quote)).joined(separator: " ")]
+    }
+
+    static func launch(_ adb: String, _ serial: String, _ package: String, _ words: [String], word: String) -> ActionResult {
+        guard !words.isEmpty else { return app(adb, serial, .launch, package, word: word) }
+        guard isPackage(package) else { return .fail("That package name is not allowed.") }
+        let found = run(
+            adb, serial,
+            ["shell", "cmd package resolve-activity --brief --query-flags 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p \(quote(package))"])
+        guard found.ok, let arguments = launchArguments(found.text.trimmingCharacters(in: .whitespaces), words) else {
+            return .fail("\(package) has no screen to open on this \(word).")
+        }
+        let r = run(adb, serial, arguments)
+        return r.ok ? .done("Launched \(package).") : r
+    }
+
     /// Back, Home and Recents go through adb: the emulator's gRPC sends them as keyboard keys, which an
     /// AVD with hw.keyboard=no silently drops. Nil for any other key.
     static func navigationArguments(_ key: String) -> [String]? {

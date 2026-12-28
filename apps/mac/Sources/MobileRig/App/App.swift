@@ -55,6 +55,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     let panel = Panel()
     private let storage = StorageModel()
     private(set) lazy var quick = QuickRunModel(here: here)
+    private lazy var ports = SharedPorts(spare: rig, here: here)
 
     func model(of window: String) -> RigModel { window.hasPrefix(RigModel.hereMark) ? here : rig }
     func device(_ window: String) -> String { window.hasPrefix(RigModel.hereMark) ? String(window.dropFirst(RigModel.hereMark.count)) : window }
@@ -63,10 +64,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if Role.saved != .rig { rig.agent.start(with: rig, and: here) }
         if Role.saved == .mac {
             storage.start()
+            ports.start()
             // Before an agent or the panel asks for the devices.
             Task { await quick.look() }
         }
-        panel.install(PanelView(rig: rig, here: here, thisRig: RigFirstRun(), thisMac: MacSetup()).environment(storage).environment(quick))
+        panel.install(PanelView(rig: rig, here: here, thisRig: RigFirstRun(), thisMac: MacSetup()).environment(storage).environment(quick).environment(ports))
         // Only a view can open a window, so an agent that comes before the panel was ever open opens it first.
         rig.agent.openWindow = { [rig, panel] id in
             rig.agent.openWindow = nil

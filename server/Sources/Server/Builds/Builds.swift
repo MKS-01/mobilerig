@@ -315,6 +315,12 @@ public final class BuildQueue: @unchecked Sendable {
             .sorted()
     }
 
+    /// What the project's own file says its app is opened with, as it is now.
+    func launchWords(of project: String, for platform: Device.Platform) -> [String] {
+        guard let source = try? String(contentsOfFile: "\(o.projects)/\(project)/\(recipeFile)", encoding: .utf8) else { return [] }
+        return (try? parseRecipes(source))?[platform]?.launch ?? []
+    }
+
     /// Nil when its recipe can't be read; the build then says why.
     private func platforms(of project: String) -> [Device.Platform]? {
         guard let source = try? String(contentsOfFile: "\(o.projects)/\(project)/\(recipeFile)", encoding: .utf8),

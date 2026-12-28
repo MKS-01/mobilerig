@@ -85,6 +85,33 @@ final class RigLinkTests {
         }
     }
 
+    @Test func `a device on the rig reaches a dev server on this Mac, until the tunnel ends`() async throws {
+        let (port, onRig, dev) = (47414, 47415, 47416)
+        let server = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../server/.build/debug/mobilerigd").standardizedFileURL.path
+        try start(server, "--bind", "127.0.0.1", "--port", "\(port)", "--home", home.path, "--no-devices")
+        let page = home.appending(path: "bundle.js")
+        try Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 7) }).write(to: page)
+        try start("/usr/bin/python3", "-m", "http.server", "--bind", "127.0.0.1", "--directory", home.path, "\(dev)")
+        let link = try link(as: "alpha", pinning: "rig-alpha", port: port)
+        try await untilUp { _ = try await link.reach() }
+        try await untilUp { try self.run("/usr/bin/nc", "-z", "127.0.0.1", "\(dev)") }
+
+        let tunnel = Task { await RigTunnel(over: link, port: onRig, localPort: dev).run {} }
+        func fetch(to name: String) throws { try run("/usr/bin/curl", "-sf", "-m", "10", "-o", path(name), "http://127.0.0.1:\(onRig)/bundle.js") }
+        try await untilUp { try fetch(to: "got.js") }
+        #expect(try Data(contentsOf: home.appending(path: "got.js")) == Data(contentsOf: page))
+        #expect(await RigTunnel(over: link, port: 5037).run {} == .refused("That port can't be opened."))
+        // Nothing runs on this Mac's port: the device hears so at once.
+        let nobody = Task { await RigTunnel(over: link, port: 47417, localPort: 47418).run {} }
+        try await untilUp { try self.run("/usr/bin/nc", "-z", "127.0.0.1", "47417") }
+        #expect(throws: Failed.self) { try run("/usr/bin/curl", "-sf", "-m", "5", "http://127.0.0.1:47417/") }
+        nobody.cancel()
+        tunnel.cancel()
+        #expect(await tunnel.value == .lost)
+        try await untilUp { if (try? fetch(to: "late.js")) != nil { throw Failed() } }
+    }
+
     @Test func `the right certificate on TLS 1_2 is refused`() async throws {
         let port = 47413
         try start("/usr/bin/openssl", "s_server", "-accept", "\(port)", "-tls1_2", "-www",
