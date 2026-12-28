@@ -94,8 +94,16 @@ Every step: [add a spare Mac](docs/GUIDE.md#add-a-spare-mac) and [build on it](d
 
 ## AI agents
 
-Turn on agent access in Settings, and Claude Code or another agent can see, tap and type on your devices, and record a short demo clip. It can't delete a
-device or run a command, and Settings lists what it did. [Set it up](docs/GUIDE.md#let-an-ai-agent-use-your-devices).
+The app is an MCP server, so Claude Code or another agent can see, tap and type on your devices. Turn on **Let agents use your
+devices** in Settings, press **Copy Command**, run it once in Terminal, then ask for what you want:
+
+```text
+Open the shop on the iPhone 17 simulator, add a phone to the cart, and record it as a short clip.
+```
+
+The device's window shows it happen, and the clip lands in Downloads. The agent can't delete a device or run a command
+through the app, and Settings lists what it did. All it can do, and more to ask:
+[let an AI agent use your devices](docs/GUIDE.md#let-an-ai-agent-use-your-devices).
 
 ## How it works
 

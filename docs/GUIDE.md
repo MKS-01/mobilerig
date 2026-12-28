@@ -272,16 +272,32 @@ Early: screenshots, taps, swipes and clips are tried on a simulator on this Mac 
 
 1. In the app's Settings, turn on **Let agents use your devices**.
 2. Press **Copy Command** and run it once in Terminal. For Claude Code it adds the app as an MCP server.
-3. Ask, for example, "open Settings on my iPhone and switch to dark mode". The device's window shows it.
+3. Start a new session of your agent and ask, for example, "open Settings on my iPhone and switch to dark mode". The device's window shows it.
 
 | Device | The agent can |
 | --- | --- |
 | Your phone | take screenshots, tap, swipe, type, press Home, open and install apps, switch dark mode |
 | Emulators and simulators | screenshots, clips of up to 60 seconds, tap, swipe, type, install, rotate, read logs, start and shut down. Dark mode and opening an app by name are not there yet |
 
-**For a picture or a short demo,** ask for one: "record a 10 second clip of the new cart screen". The agent records while it taps, and the file lands in
-Downloads, as does a screenshot you ask it to save. The device's window says when it records. A clip has no sound, ends if the device is turned, and is not
-possible on your own phone.
+**Things to ask**
+
+| For | Ask |
+| --- | --- |
+| A demo | "Open the shop on the iPhone 17 simulator, add a phone to the cart, and record it as a short clip" |
+| A check of your change | "Install this build on the Pixel 8a, open the cart, and compare it with the design" |
+| A bug | "Do these steps on the simulator until it fails, then read the log and find why" |
+| A how-to page | "Go through sign-up, save a screenshot of each step, and write `docs/sign-up.md` with them" |
+
+The app gives the agent the screen, the taps and the log. Reading your code and writing files is the agent's own work.
+
+**Clips and saved screenshots**
+
+- They land in Downloads, named after the device and the time. The agent is told where, so it can move them into your project.
+- A clip is an `.mp4` without sound. It ends when the agent stops it, or by itself after 30 seconds, or up to 60 if you ask for longer.
+- It also ends, and is kept, when the device is turned or goes off, when you close its window or quit the app, and when you switch agent access off.
+- The window says **Recording** for as long as it does.
+- Open the right screen first, and leave out passwords and personal details.
+- Your own phone can't be recorded. A screenshot of it can be saved.
 
 It cannot add or delete a device, or run a build or a command. Settings lists the last 100 actions until you quit the app. What the agent sees on a screen goes
 to the service that agent runs on.
