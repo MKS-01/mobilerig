@@ -47,7 +47,7 @@ final class Tunnels: @unchecked Sendable {
         guard !isFull else { throw Refusal(text: "Too many ports are open on this rig.") }
         var socket: Int32?
         if listens {
-            guard !Loopback.answers(port), let fd = Loopback.listen(port) else {
+            guard !LocalSocket.answers(port), let fd = LocalSocket.listen(port) else {
                 throw Refusal(text: "Port \(port) is in use on this rig.")
             }
             socket = fd
@@ -60,9 +60,13 @@ final class Tunnels: @unchecked Sendable {
     }
 
     private func arrive(_ fd: Int32, _ tunnel: Tunnel, _ arrived: @Sendable (String) -> Void) {
-        let link = Link(fd, of: tunnel)
+        admit(Link(fd, of: tunnel), arrived)
+    }
+
+    /// Keeps a connection until the Mac picks it up. One too many is closed.
+    func admit(_ link: Link, _ arrived: (String) -> Void) {
         let isIn = lock.withLock {
-            guard links.count < Self.mostLinks, tunnels.contains(where: { $0 === tunnel }) else { return false }
+            guard links.count < Self.mostLinks, link.tunnel.map({ mine in tunnels.contains { $0 === mine } }) != false else { return false }
             links[link.id] = link
             return true
         }
@@ -132,7 +136,7 @@ final class Tunnel: @unchecked Sendable {
         guard let source, let socket else { return }
         source.setEventHandler { [weak self] in
             // Looked at each time: a program that never stops connecting must not hold up the end.
-            while let self, !self.isOver, let fd = Loopback.accept(socket) {
+            while let self, !self.isOver, let fd = LocalSocket.accept(socket) {
                 accepted(fd, self)
             }
         }
@@ -172,15 +176,18 @@ final class Tunnel: @unchecked Sendable {
 /// One connection of a device's, from when it arrives until both ends are done.
 final class Link: @unchecked Sendable {
     let id: String
-    let tunnel: Tunnel
+    /// Nil for a build's read of a repo, which has no port.
+    let tunnel: Tunnel?
+    /// What the near end is told when the Mac says in words that it can't; nil refuses the message.
+    private let failed: (@Sendable (Data) -> Data?)?
     private let fd: Int32
     private let lock = NSLock()
     private var socket: WebSocket?
     private var claimed = false, isEnded = false, isOver = false
     private var deviceDone = false, macDone = false
 
-    init(_ fd: Int32, of tunnel: Tunnel) {
-        (self.fd, self.tunnel) = (fd, tunnel)
+    init(_ fd: Int32, of tunnel: Tunnel? = nil, failed: (@Sendable (Data) -> Data?)? = nil) {
+        (self.fd, self.tunnel, self.failed) = (fd, tunnel, failed)
         // Swift's own generator is the system's secure one.
         id = (0..<4).map { _ in String(format: "%08x", UInt32.random(in: .min ... .max)) }.joined()
     }
@@ -233,11 +240,17 @@ final class Link: @unchecked Sendable {
             isRead.signal()
         }
         socket.read(limit: Limits.tunnelMessageBytes) { [self] data, isText in
-            guard !isText else { return socket.close(code: 1008, reason: "tunnel messages are binary") }
+            var data = data
+            if isText {
+                guard let words = failed?(data) else { return socket.close(code: 1008, reason: "tunnel messages are binary") }
+                _ = LocalSocket.write(words, to: fd)
+                // Its last word.
+                data = Data()
+            }
             if data.isEmpty {
                 shutdown(fd, SHUT_WR)
                 done(\.macDone, socket)
-            } else if !Loopback.write(data, to: fd) {
+            } else if !LocalSocket.write(data, to: fd) {
                 socket.close(code: 1011, reason: "cut off")
             }
         }
@@ -270,8 +283,8 @@ final class Link: @unchecked Sendable {
     }
 }
 
-/// Plain sockets on 127.0.0.1, and nowhere else.
-private enum Loopback {
+/// Plain sockets on 127.0.0.1, or a file of this user's own, and nowhere else.
+enum LocalSocket {
     private static func withAddress<T>(_ port: Int, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) -> T {
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -306,13 +319,13 @@ private enum Loopback {
             if connect(fd) == 0 { return true }
             guard errno == EINPROGRESS else { return false }
             var waiting = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
-            // Loopback answers or refuses at once: one that does neither is there and busy.
+            // LocalSocket answers or refuses at once: one that does neither is there and busy.
             guard poll(&waiting, 1, 1000) > 0 else { return true }
             var error: Int32 = 0, size = socklen_t(MemoryLayout<Int32>.size)
             return getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) == 0 && error == 0
         }
-        return tries(AF_INET) { fd in withAddress(port) { connect(fd, $0, $1) } }
-            || tries(AF_INET6) { fd in withAddress6(port) { connect(fd, $0, $1) } }
+        return tries(AF_INET) { fd in withAddress(port) { Darwin.connect(fd, $0, $1) } }
+            || tries(AF_INET6) { fd in withAddress6(port) { Darwin.connect(fd, $0, $1) } }
     }
 
     static func listen(_ port: Int) -> Int32? {
@@ -327,6 +340,70 @@ private enum Loopback {
             return nil
         }
         return fd
+    }
+
+    private static func withAddress<T>(at path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> T) -> T? {
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8)
+        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return nil }
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+    }
+
+    static func listen(at path: String) -> Int32? {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+        // One left by a mobilerigd that was killed.
+        unlink(path)
+        guard withAddress(at: path, { bind(fd, $0, $1) }) == 0, chmod(path, 0o600) == 0, Darwin.listen(fd, 32) == 0 else {
+            Darwin.close(fd)
+            return nil
+        }
+        return fd
+    }
+
+    static func connect(to path: String) -> Int32? {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
+        guard withAddress(at: path, { Darwin.connect(fd, $0, $1) }) == 0 else {
+            Darwin.close(fd)
+            return nil
+        }
+        set(fd, SOL_SOCKET, SO_NOSIGPIPE, Int32(1))
+        return fd
+    }
+
+    /// Whether this very user is at the other end of a socket that is a file.
+    static func isOurs(_ fd: Int32) -> Bool {
+        var user = uid_t.max, group = gid_t.max
+        return getpeereid(fd, &user, &group) == 0 && user == geteuid()
+    }
+
+    /// The first line, without its end. Nil when it is too long or takes over 5 s.
+    static func readLine(from fd: Int32, limit: Int) -> String? {
+        set(fd, SOL_SOCKET, SO_RCVTIMEO, timeval(tv_sec: 5, tv_usec: 0))
+        // What follows may take as long as it likes.
+        defer { set(fd, SOL_SOCKET, SO_RCVTIMEO, timeval(tv_sec: 0, tv_usec: 0)) }
+        var line = Data(), byte: UInt8 = 0
+        while line.count <= limit, Darwin.read(fd, &byte, 1) == 1 {
+            if byte == 0x0A { return String(data: line, encoding: .utf8) }
+            line.append(byte)
+        }
+        return nil
+    }
+
+    static func copy(from: Int32, to: Int32) {
+        var piece = Data(count: 64 * 1024)
+        while true {
+            let got = piece.withUnsafeMutableBytes { Darwin.read(from, $0.baseAddress, $0.count) }
+            if got < 0 && errno == EINTR { continue }
+            guard got > 0, write(piece.prefix(got), to: to) else { return }
+        }
     }
 
     /// The next one waiting, or nil.
@@ -392,8 +469,8 @@ extension Daemon {
         o.audit?.record("tunnel.close", target, ok: true, by: by)
     }
 
-    /// `/v1/tunnel/<id>`: the Mac picks up one connection.
-    func pickUpTunnel(_ id: String, _ request: Request, on connection: Connection) {
+    /// `/v1/tunnel/<id>` and `/v1/git/<id>`: the Mac picks up one connection.
+    func pickUpTunnel(_ id: String, from tunnels: Tunnels, _ request: Request, on connection: Connection) {
         guard WebSocket.isAsked(for: request) else { return expectSocket(connection) }
         guard let link = tunnels.pickUp(id) else {
             _ = Response.notFound.send(on: connection, keep: false)

@@ -147,11 +147,13 @@ struct PanelSign: View {
 }
 
 /// News or a question, above the list it is about. In place, so nothing covers the panel.
-struct PanelCard<Buttons: View>: View {
+struct PanelCard<Buttons: View, Details: View>: View {
     let text: String
     var symbol = "exclamationmark.triangle"
     var colour: Color = .orange
     @ViewBuilder let buttons: Buttons
+    /// Between the words and the buttons, under the words.
+    @ViewBuilder let details: Details
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -160,11 +162,18 @@ struct PanelCard<Buttons: View>: View {
             } icon: {
                 RowIcon(symbol: symbol, colour: colour)
             }
+            if Details.self != EmptyView.self { VStack(alignment: .leading, spacing: 4) { details }.padding(.leading, 32) }
             if Buttons.self != EmptyView.self { HStack { buttons }.buttonBorderShape(.capsule) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary, in: .rect(cornerRadius: 12))
+    }
+}
+
+extension PanelCard where Details == EmptyView {
+    init(text: String, symbol: String = "exclamationmark.triangle", colour: Color = .orange, @ViewBuilder buttons: () -> Buttons) {
+        self.init(text: text, symbol: symbol, colour: colour, buttons: buttons, details: { EmptyView() })
     }
 }
 

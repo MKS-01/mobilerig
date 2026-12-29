@@ -122,6 +122,11 @@ final class RigModel {
     @ObservationIgnored private var sendFailed = false
     /// What the last send of a project left behind.
     private(set) var leftOut: [String: String] = [:]
+    /// Settings files git ignores, by project, and whether the person lets each go along with a build.
+    private var config = UserDefaults.standard.dictionary(forKey: "projectConfig") as? [String: [String: Bool]] ?? [:]
+    /// Why this Mac's GitHub access is not lent to a project's builds, when they may need it.
+    private var gitHubNotes: [String: String] = [:]
+    @ObservationIgnored private var gitReads: [String: Task<Void, Never>] = [:]
     /// This Mac's name on the rig.
     private(set) var callsign: String?
     /// Devices with a start or stop on its way to the rig.
@@ -490,11 +495,91 @@ final class RigModel {
         guard !now.builds.contains(where: { $0.project == project.name && $0.isGoing }) else {
             throw Shell.Failure("\(project.name) is being built. Wait for it, or stop it.")
         }
+        let found = try await project.config()
+        let chosen = found.asked.filter { config[project.name]?[$0] == true }
+        guard chosen.isEmpty || now.clearsConfig == true else {
+            throw Shell.Failure("\(title) runs an older MobileRig, which would keep \(chosen[0]). Update the app there first.")
+        }
         sendFailed = true
-        let submodules = try await project.send(to: name)
+        let submodules = try await project.send(to: name, config: chosen)
         sendFailed = false
-        leftOut[project.name] = submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", "))."
+        let stayed = found.kept + found.asked.filter { !chosen.contains($0) }
+        let notes = [
+            submodules.isEmpty ? nil : "Submodules are not sent: \(submodules.joined(separator: ", ")).",
+            stayed.isEmpty ? nil : "Kept on this Mac: \(stayed.joined(separator: ", ")).",
+        ].compactMap(\.self)
+        leftOut[project.name] = notes.isEmpty ? nil : notes.joined(separator: " ")
         await loadProjects()
+    }
+
+    /// The project's settings files, and whether each goes along. New ones are ticked, for the person to see first.
+    func configChoices(for project: String) async -> [String: Bool] {
+        guard let folder = folders[project], let found = try? await Project(folder: URL(filePath: folder)).config().asked else { return [:] }
+        return Dictionary(uniqueKeysWithValues: found.map { ($0, config[project]?[$0] ?? true) })
+    }
+
+    func isDecided(_ choices: [String: Bool], for project: String) -> Bool { choices.keys.allSatisfy { config[project]?[$0] != nil } }
+
+    func decide(_ choices: [String: Bool], for project: String) {
+        config[project, default: [:]].merge(choices) { $1 }
+        UserDefaults.standard.set(config, forKey: "projectConfig")
+    }
+
+    /// What the person has to know about a project's last send.
+    func sendNotes(for project: String) -> String? {
+        let notes = [leftOut[project], gitHubNotes[project]].compactMap(\.self)
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
+    }
+
+    /// Lets the project's builds read private GitHub repos through this Mac until they are done. Returns once a build may start.
+    private func lendGitHub(to project: Project) async {
+        gitReads.removeValue(forKey: project.name)?.cancel()
+        gitHubNotes[project.name] = nil
+        guard let owners = try? await project.gitHubOwners(), !owners.isEmpty else { return }
+        guard await GitHubAccess.works() else {
+            gitHubNotes[project.name] = "GitHub does not accept this Mac’s SSH key, so a build can’t read private repos."
+            return
+        }
+        let (ready, isReady) = AsyncStream<Void>.makeStream()
+        gitReads[project.name] = Task { [weak self] in
+            while !Task.isCancelled, let self {
+                var ending = RigTunnel.Ending.lost
+                if let link = try? await self.paired() {
+                    ending = await self.whileReached(by: link) {
+                        await RigGitReads(over: link, project: project.name, owners: owners).run { isReady.yield() }
+                    }
+                }
+                switch ending {
+                case .done: return isReady.finish()
+                case .refused(let words): self.gitHubNotes[project.name] = words
+                case .tooOld: self.gitHubNotes[project.name] = "Update the app on \(self.title) so that a build can read private repos."
+                case .lost: break
+                }
+                // Only a lost link is worth another try, and only while a build may still ask.
+                if ending != .lost { return isReady.finish() }
+                try? await Task.sleep(for: .seconds(2))
+                if let now = try? await self.paired().builds(), !now.builds.contains(where: { $0.project == project.name && $0.isGoing }) { return isReady.finish() }
+            }
+        }
+        let patience = Task {
+            try? await Task.sleep(for: .seconds(10))
+            isReady.finish()
+        }
+        for await _ in ready { break }
+        patience.cancel()
+    }
+
+    /// Works over a link for as long as the rig is reached by it: a pulled cable is not heard on a socket itself for a long time.
+    func whileReached(by link: RigLink, _ work: @escaping @Sendable () async -> RigTunnel.Ending) async -> RigTunnel.Ending {
+        let task = Task { await work() }
+        let watch = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if isAnswering != true || linkNow?.isSame(as: link) != true { return task.cancel() }
+            }
+        }
+        defer { watch.cancel() }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
     /// Nil when they are gone, else why not.
@@ -512,8 +597,9 @@ final class RigModel {
         defer { removing = nil }
         guard let reply = try? await paired().removeProject(project) else { return noAnswer }
         guard reply.ok else { return reply.text }
-        (folders[project], leftOut[project], buildNotes[project]) = (nil, nil, nil)
+        (folders[project], leftOut[project], buildNotes[project], config[project], gitHubNotes[project]) = (nil, nil, nil, nil, nil)
         UserDefaults.standard.set(folders, forKey: "projectFolders")
+        UserDefaults.standard.set(config, forKey: "projectConfig")
         await loadProjects()
         return nil
     }
@@ -525,11 +611,14 @@ final class RigModel {
                 let found = try Project(folder: URL(filePath: folder))
                 guard found.name == project else { throw Shell.Failure("That folder now holds \(found.name). Add \(project)'s folder again.") }
                 try await send(found)
+                await lendGitHub(to: found)
             } catch {
                 return await why(error)
             }
         }
-        guard let reply = try? await paired().build(project, for: platform) else { return noAnswer }
+        let reply = try? await paired().build(project, for: platform)
+        if reply?.ok != true { gitReads.removeValue(forKey: project)?.cancel() }
+        guard let reply else { return noAnswer }
         await loadProjects()
         return reply.ok ? nil : reply.text
     }

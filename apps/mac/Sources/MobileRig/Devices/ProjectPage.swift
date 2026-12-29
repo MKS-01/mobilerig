@@ -11,6 +11,9 @@ struct ProjectPage: View {
     @State private var lines: [String] = []
     @State private var isAskingToClear = false
     @State private var isAskingToRemove = false
+    /// The settings files being asked about, and what to build once they are chosen.
+    @State private var config: [String: Bool]?
+    @State private var waitsForConfig: RigDevice.Platform?
     @Environment(Panel.self) private var panel
     @Environment(\.openWindow) private var openWindow
 
@@ -21,7 +24,12 @@ struct ProjectPage: View {
 
     private func build(for platform: RigDevice.Platform) {
         chosen = nil
-        Task { rig.buildProblem = await rig.build(project, for: platform) }
+        Task {
+            let choices = await rig.configChoices(for: project)
+            guard rig.isDecided(choices, for: project) else { return (config, waitsForConfig) = (choices, platform) }
+            (config, waitsForConfig) = (nil, nil)
+            rig.buildProblem = await rig.build(project, for: platform)
+        }
     }
 
     var body: some View {
@@ -64,6 +72,10 @@ struct ProjectPage: View {
             askAI
             Spacer(minLength: 0)
             MoreMenu(name: project) {
+                Button("Settings Files…", systemImage: "doc.badge.gearshape") {
+                    Task { (config, waitsForConfig) = (await rig.configChoices(for: project), nil) }
+                }
+                .disabled(!rig.hasFolder(project))
                 Button("Clear Builds…", systemImage: "xmark.bin") { (isAskingToClear, isAskingToRemove) = (true, false) }
                     .disabled(!builds.contains { !$0.isGoing })
                 Button("Remove Project…", systemImage: "trash", role: .destructive) { (isAskingToClear, isAskingToRemove) = (false, true) }
@@ -117,8 +129,34 @@ struct ProjectPage: View {
                 Button("Cancel", role: .cancel) { isAskingToRemove = false }
             }
         }
+        if let config { configCard(config) }
         if let note = rig.buildNotes[project] { Text(note).foregroundStyle(.secondary) }
-        if let left = rig.leftOut[project] { Text(left).foregroundStyle(.secondary) }
+        if let left = rig.sendNotes(for: project) { Text(left).foregroundStyle(.secondary) }
+    }
+
+    /// Before the first build that would take them, and from the … menu.
+    @ViewBuilder private func configCard(_ choices: [String: Bool]) -> some View {
+        let names = choices.keys.sorted()
+        PanelCard(
+            text: names.isEmpty
+                ? "No settings files\nGit ignores none here, so a build gets all it needs."
+                : "Send these settings files with each build?\nThey can hold passwords. \(rig.title) deletes them after the build and hides their values in its output.",
+            symbol: "doc.badge.gearshape", colour: .secondary
+        ) {
+            if !names.isEmpty {
+                Button(waitsForConfig == nil ? "Save" : "Build") {
+                    rig.decide(choices, for: project)
+                    let platform = waitsForConfig
+                    (config, waitsForConfig) = (nil, nil)
+                    if let platform { build(for: platform) }
+                }
+            }
+            Button(names.isEmpty ? "OK" : "Cancel", role: .cancel) { (config, waitsForConfig) = (nil, nil) }
+        } details: {
+            ForEach(names, id: \.self) { name in
+                Toggle(name, isOn: Binding { config?[name] ?? false } set: { config?[name] = $0 }).toggleStyle(.checkbox)
+            }
+        }
     }
 
     private var askAI: some View {

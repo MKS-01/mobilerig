@@ -186,15 +186,20 @@ public struct RigSetup: Sendable {
             }
             try await Task.sleep(for: .seconds(2))
         }
-        let wanted = [("bun", "oven-sh/bun/bun"), ("rsync", "rsync"), ("openjdk@17", "openjdk@17"), ("openjdk@21", "openjdk@21"),
-            ("macmon", "macmon")]
         let have = Set(try await Shell.script("brew list --versions").out.split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) })
-        // Only what is missing: brew would upgrade whatever else is named.
-        let missing = wanted.filter { !have.contains($0.0) }
+        let missing = Self.missing(from: have)
         for (index, item) in missing.enumerated() {
             tell(Double(index) / Double(missing.count), item.0)
             try await must("HOMEBREW_NO_AUTO_UPDATE=1 NONINTERACTIVE=1 brew install \(item.1)")
         }
+    }
+
+    /// What brew still has to install, as its name and what to ask for. It would upgrade whatever else is named.
+    static func missing(from have: Set<String>) -> [(String, String)] {
+        // Corepack brings Node with npm, and the Yarn or pnpm each project asks for. It can't be beside brew's own of those two.
+        let node = have.isDisjoint(with: ["yarn", "pnpm"]) ? ["corepack"] : ["node", "yarn", "pnpm"]
+        return ([("bun", "oven-sh/bun/bun")] + (["rsync", "openjdk@17", "openjdk@21", "macmon"] + node + ["cocoapods"]).map { ($0, $0) })
+            .filter { !have.contains($0.0) }
     }
 
     private func android(_ tell: @escaping Tell) async throws {

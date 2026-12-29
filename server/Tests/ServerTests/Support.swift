@@ -150,15 +150,17 @@ final class MacSocket: NSObject, URLSessionDelegate, @unchecked Sendable {
         return got.withLock { $0 }
     }
 
-    /// The id in the next message, when that is `open`.
-    func nextID() -> String? {
-        guard let data = next(), let said = try? JSONDecoder().decode([String: String].self, from: data), said["type"] == "open" else { return nil }
+    /// The id in the next message, when that is `open`, or another one that has an id.
+    func nextID(_ type: String = "open") -> String? {
+        guard let data = next(), let said = try? JSONDecoder().decode([String: String].self, from: data), said["type"] == type else { return nil }
         return said["id"]
     }
 
-    func send(_ data: Data) {
+    func send(_ data: Data) { send(.data(data)) }
+    func send(text: String) { send(.string(text)) }
+    private func send(_ message: URLSessionWebSocketTask.Message) {
         let done = DispatchSemaphore(value: 0)
-        task.send(.data(data)) { _ in done.signal() }
+        task.send(message) { _ in done.signal() }
         _ = done.wait(timeout: .now() + 5)
     }
 

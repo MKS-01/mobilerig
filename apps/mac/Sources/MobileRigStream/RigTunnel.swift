@@ -12,11 +12,13 @@ public struct RigTunnel: Sendable {
         case tooOld
         /// The link went, or the rig ended it.
         case lost
+        /// The rig needs it no more. Only for a build's reads.
+        case done
     }
 
     /// The rig ends a socket that is silent for 2 minutes, and hot reload can be.
     private static let pingEvery = Duration.seconds(30)
-    private static let pieceBytes = 64 * 1024
+    static let pieceBytes = 64 * 1024
 
     let link: RigLink
     let port: Int
@@ -29,12 +31,25 @@ public struct RigTunnel: Sendable {
     /// Until the rig ends it or the task is canceled. `opened` is called when the port is there on the rig.
     @concurrent
     public func run(opened: @Sendable () async -> Void) async -> Ending {
-        struct Message: Decodable {
-            let type: String
-            let id: String?
+        await Self.follow(link.tunnelSocket("/v1/tunnel", query: "port=\(port)"), opened: opened) { message in
+            if message.type == "open", let id = message.connection { await carry(id) }
         }
-        let socket = link.tunnelSocket("/v1/tunnel", query: "port=\(port)")
-        return await withTaskCancellationHandler {
+    }
+
+    /// What the rig says on the socket that stays open.
+    struct Message: Decodable {
+        let type: String
+        let id: String?
+        let repo: String?
+        /// It goes into a path.
+        var connection: String? { id.flatMap { $0.wholeMatch(of: /[0-9a-f]{32}/) != nil ? $0 : nil } }
+    }
+
+    /// Reads that socket to its end. Each message but `ready` gets a task of its own.
+    static func follow(
+        _ socket: URLSessionWebSocketTask, opened: @Sendable () async -> Void, _ handle: @escaping @Sendable (Message) async -> Void
+    ) async -> Ending {
+        await withTaskCancellationHandler {
             socket.resume()
             return await withDiscardingTaskGroup(returning: Ending.self) { group in
                 group.addTask { await Self.ping(socket) }
@@ -44,15 +59,12 @@ public struct RigTunnel: Sendable {
                         guard case .string(let text) = try await socket.receive(),
                             let message = try? JSONDecoder().decode(Message.self, from: Data(text.utf8))
                         else { continue }
-                        if message.type == "ready" { await opened() }
-                        // It goes into a path.
-                        if message.type == "open", let id = message.id, id.wholeMatch(of: /[0-9a-f]{32}/) != nil {
-                            group.addTask { await carry(id) }
-                        }
+                        if message.type == "ready" { await opened() } else { group.addTask { await handle(message) } }
                     }
                 } catch {
                     socket.cancel(with: .goingAway, reason: nil)
                     if (socket.response as? HTTPURLResponse)?.statusCode == 404 { return .tooOld }
+                    if socket.closeCode == .normalClosure { return .done }
                     let reason = socket.closeReason.flatMap { String(data: $0.prefix(125), encoding: .utf8) } ?? ""
                     return socket.closeCode == .policyViolation && !reason.isEmpty ? .refused(reason) : .lost
                 }
@@ -62,7 +74,7 @@ public struct RigTunnel: Sendable {
         }
     }
 
-    private static func ping(_ socket: URLSessionWebSocketTask) async {
+    static func ping(_ socket: URLSessionWebSocketTask) async {
         while (try? await Task.sleep(for: pingEvery)) != nil {
             socket.sendPing { if $0 != nil { socket.cancel() } }
         }

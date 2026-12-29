@@ -13,9 +13,10 @@ private func has(_ text: inout String, _ bytes: StaticString) -> Bool {
     text.withUTF8 { $0.count > 0 && memmem($0.baseAddress!, $0.count, bytes.utf8Start, bytes.utf8CodeUnitCount) != nil }
 }
 
-/// Logs name no user, host, home folder or network address.
-func redact(_ line: String, home: String, rig: String, host: String = thisHost) -> String {
+/// Logs name no user, host, home folder or network address, and none of `secrets`.
+func redact(_ line: String, home: String, rig: String, host: String = thisHost, secrets: [String] = []) -> String {
     var out = line
+    for secret in secrets where out.contains(secret) { out = out.replacingOccurrences(of: secret, with: "<hidden>") }
     if has(&out, "\u{1b}[") { out = out.replacing(#/\x{1b}\[[0-9;?]*[A-Za-z]/#, with: "") }  // terminal colour codes
     if !home.isEmpty {
         out = out.replacingOccurrences(of: "/private\(home)", with: "~").replacingOccurrences(of: home, with: "~")
@@ -30,6 +31,88 @@ func redact(_ line: String, home: String, rig: String, host: String = thisHost) 
     let short = String(host.split(separator: ".").first ?? "")
     for name in [host, short] where name.count > 3 { out = out.replacingOccurrences(of: name, with: rig) }
     return out.cut(to: 1000)
+}
+
+/// The settings files a Mac sent with a project, which git ignores and which can hold passwords. They are there for its
+/// builds and no longer. The app lists them beside the project, in `<project>.config`, before it sends them.
+struct ConfigFiles {
+    private static let most = 100
+    private let root: String
+    private let list: String
+    /// The names stay when the files go, so that a later build can say what is missing.
+    private let gone: String
+
+    init(of project: String, in projects: String) {
+        root = "\(projects)/\(project)"
+        list = "\(root).config"
+        gone = "\(root).config.gone"
+    }
+
+    private static func paths(in file: String) -> [String] {
+        ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: "\0").map(String.init)
+            .filter { !$0.hasPrefix("/") && !$0.split(separator: "/").contains("..") }.prefix(most).map(\.self)
+    }
+
+    /// Those an earlier build had and this one does not.
+    var missing: [String] { Self.paths(in: gone).filter { !FileManager.default.fileExists(atPath: "\(root)/\($0)") } }
+
+    /// When the app listed them, or nil when there are none.
+    var since: Date? { (try? FileManager.default.attributesOfItem(atPath: list))?[.modificationDate] as? Date }
+
+    /// Their values, for the log to leave out.
+    func secrets() -> [String] {
+        let all = Self.paths(in: list).flatMap { path in
+            (try? String(contentsOfFile: "\(root)/\(path)", encoding: .utf8)).map { Self.values(in: $0) } ?? []
+        }
+        // The longest first: one can hold another.
+        return Array(Set(all)).sorted { ($0.count, $0) > ($1.count, $1) }
+    }
+
+    /// What follows `=` on a line, and long strings in quotes or tags with both letters and digits. Short ones are
+    /// left: hiding every `true` would say more than it hides.
+    static func values(in text: String) -> [String] {
+        var found: [String] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            if let set = line.wholeMatch(of: #/\s*(?:export\s+)?[\w.:\/@\-]+\s*=\s*(.*?)\s*/#) {
+                var value = String(set.1)
+                if let quoted = value.wholeMatch(of: #/(["'])(.*?)\1\s*(?:\#.*)?/#) {
+                    value = String(quoted.2)
+                } else if let comment = value.firstRange(of: #/\s\#/#) {
+                    value = String(value[..<comment.lowerBound])
+                }
+                if value.count >= 8 { found.append(value) }
+            } else {
+                for part in line.matches(of: #/[A-Za-z0-9_\-+\/=.:@]{16,}/#).map({ String($0.0) }) where part.contains(where: \.isNumber) && part.contains(where: \.isLetter) {
+                    found.append(part)
+                }
+            }
+        }
+        return found
+    }
+
+    /// Never through a link: what is behind one was not sent.
+    func remove() {
+        for path in Self.paths(in: list) {
+            var folder = root, isLinked = false
+            for part in path.split(separator: "/").dropLast() {
+                folder += "/\(part)"
+                var info = stat()
+                if lstat(folder, &info) != 0 || info.st_mode & S_IFMT != S_IFDIR { isLinked = true }
+            }
+            if !isLinked { unlink("\(root)/\(path)") }
+        }
+        rename(list, gone)
+    }
+
+    func forget() {
+        unlink(list)
+        unlink(gone)
+    }
+
+    /// The projects that have any.
+    static func projects(in folder: String) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".config") }.map { String($0.dropLast(7)) }.filter(Name.isProject)
+    }
 }
 
 /// Every file, or with `folders` every folder, under `root` matching `pattern`: `*`, `?`, `[…]`, `{a,b}` and `**`, as a shell has them.

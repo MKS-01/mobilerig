@@ -235,14 +235,28 @@ prompt typed in, or copies the prompt for another agent. It runs the project on 
 opens Claude Code there with the prompt typed in, or copies the prompt for another agent. The panel shows the file once it is written. Read the
 commands, then press **Add project**.
 
+Use whatever your project does: npm, Yarn, pnpm, Bun and CocoaPods are on the spare Mac, with Node and JDK 17 and 21. Yarn and pnpm run in the version
+that `packageManager` in `package.json` names. `prepare = "yarn install --immutable"` is all a Yarn project needs. A spare Mac set up before 1.1.0 gets them with **Check again** in
+Settings there.
+
 **3. Press Build** on the project's page. The app sends your latest changes, builds them on the spare Mac and shows the
 output; **Open output** gives it a window of its own. Press **Install** on a passed build to put it on a running device, or an Android one on your own
-phone. Files git ignores stay on your Mac, and so do signing keys; Android's throwaway
-`debug.keystore` does go.
+phone. Android's throwaway `debug.keystore` goes along; signing keys never do.
+
+**Settings files.** Before the first build the app lists the settings files git ignores, such as `.env`, `.npmrc` or `google-services.json`. Untick any that should
+stay. The rest go with each build, are deleted from the spare Mac after it, and their values are hidden in its output. What a build makes from them stays there with
+the project. Production `.env` files are never sent. To choose again, press **…** › **Settings Files…**.
+
+**Private GitHub repos** need nothing on the spare Mac. A build reads them through the Mac that started it, with that Mac's SSH key, so
+`ssh -T git@github.com` has to greet you there. The key stays on it, and a build can only read, and only from owners your project's files name.
+- Give the dependency an SSH address, such as `git+ssh://git@github.com/org/sdk.git`. Short forms such as `github:org/sdk` can be downloaded another way, which has no key.
+- Keep that Mac connected until the dependencies are there.
+- Every dependency a build runs can read those repos too while it runs.
+- Files kept in Git LFS are not fetched. For another host than GitHub, `prepare` has to set `GIT_SSH_COMMAND` itself.
 
 The **…** button on a project's page clears its finished builds, or removes the project from the spare Mac. Your folder stays.
 
-The first build is slow, since Gradle downloads what the project needs. You can unplug the cable while it builds: it goes on, and the
+The first build is slow, since Gradle downloads what the project needs. You can unplug the cable while it builds, once any private repos are there: it goes on, and the
 result shows once you are back.
 
 ## Let devices use a dev server
@@ -348,4 +362,3 @@ It is tried on one Mac by itself, with a spare Mac, and with real phones over Wi
 - an agent on an emulator, on the spare Mac or on your own phone
 - on the spare Mac: refusing a device that won't fit in memory, shutting down idle ones, and removing the setup
 - pairing again after **Reset…** with an older `HostName` for the spare Mac in `~/.ssh/config`
-- a build that fetches private repos

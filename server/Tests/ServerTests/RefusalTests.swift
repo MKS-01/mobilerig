@@ -217,6 +217,81 @@ struct RefusalTests {
         own.close()
     }
 
+    @Test func `a build reads GitHub only through the Mac that started it, only the owners offered, and never pushes`() throws {
+        for (words, isRead) in [
+            (["-o", "SendEnv=GIT_PROTOCOL", "git@github.com", "git-upload-pack '/bravo/sdk.git'"], true),
+            (["git@github.com", "git-receive-pack 'bravo/sdk.git'"], false), (["git@example.com", "git-upload-pack 'bravo/sdk.git'"], false),
+            (["git@github.com", "git-upload-pack 'bravo/sdk'; ls"], false), (["-p", "22", "git@github.com"], false),
+        ] { #expect((try? gitRequest(words))?.words == (isRead ? "bravo/sdk" : nil), "\(words)") }
+
+        // Short: a socket's path has 104 bytes at most.
+        let path = "/tmp/mobilerig-\(UInt32.random(in: .min ... .max)).sock"
+        var paused = false
+        let rig = try TestRig { options, home in
+            options.paused = { paused }
+            options.peerNames = ["alpha", "bravo"]
+            write("[project]\nname = \"notes\"\n[android]\ndebug = \"until [ -f go ]; do sleep 0.05; done; exit 1\"\nartifact = \"*.apk\"\n", to: "\(home)/projects/notes/mobilerig.toml")
+            var build = BuildOptions(projects: "\(home)/projects", store: "\(home)/builds", home: home, env: ["PATH": "/bin"], rig: "rig-alpha")
+            build.git = GitReads(path: path, helper: "x", audit: options.audit)
+            options.builds = BuildQueue(build)
+        }
+        let builds = try #require(rig.daemon.o.builds), go = "\(rig.home)/projects/notes/go"
+        /// What git would be told.
+        func ask(_ words: String) throws -> (Int32) {
+            let fd = try #require(LocalSocket.connect(to: path))
+            _ = LocalSocket.write(Data("\(words)\n".utf8), to: fd)
+            return fd
+        }
+        func answer(_ fd: Int32) -> String {
+            defer { close(fd) }
+            return String(decoding: readAll(fd), as: UTF8.self)
+        }
+        for query in ["project=../x&owners=bravo", "project=notes&owners=", "project=notes&owners=a%20b", "project=notes"] {
+            let socket = MacSocket("/v1/git?\(query)", port: rig.port)
+            #expect(socket.next() == nil && socket.closeCode == 1008, "\(query)")
+        }
+        #expect(MacSocket("/v1/git?project=notes&owners=bravo", port: rig.port, as: strangerIdentity).next() == nil)
+        #expect(LocalSocket.connect(to: path) == nil)
+
+        // Another Mac's build gets nothing of this one's.
+        let offer = MacSocket("/v1/git?project=notes&owners=bravo", port: rig.port)
+        #expect(offer.next() == Data(#"{"type":"ready"}"#.utf8))
+        _ = builds.start("notes", by: "bravo")
+        #expect(eventually { LocalSocket.connect(to: path).map { close($0) } != nil })
+        #expect(answer(try ask("bravo/sdk")).contains("ERR bravo/sdk can't be read: the Mac that started this build does not offer"))
+        write("", to: go)
+        #expect(eventually { !builds.activity.building })
+        try FileManager.default.removeItem(atPath: go)
+
+        _ = builds.start("notes", by: "alpha")
+        #expect(eventually { LocalSocket.connect(to: path).map { close($0) } != nil })
+        #expect(answer(try ask("charlie/sdk")).contains("ERR charlie/sdk can't be read: the project's files name no repo of charlie."))
+        #expect(answer(try ask("bravo/../x")).contains("ERR "))
+        let read = try ask("Bravo/sdk")
+        let link = MacSocket("/v1/git/\(try #require(offer.nextID("read")))", port: rig.port)
+        link.send(Data("refs".utf8))
+        link.send(Data())
+        #expect(answer(read) == "refs")
+        let missing = try ask("bravo/gone")
+        let failed = MacSocket("/v1/git/\(try #require(offer.nextID("read")))", port: rig.port)
+        failed.send(text: #"{"type":"failed","why":"repo"}"#)
+        #expect(answer(missing).contains("ERR bravo/gone can't be read by the GitHub account"))
+        let odd = try ask("bravo/odd")
+        let rude = MacSocket("/v1/git/\(try #require(offer.nextID("read")))", port: rig.port)
+        rude.send(text: #"{"type":"failed","why":"words of its own"}"#)
+        #expect(rude.next() == nil && rude.closeCode == 1008 && answer(odd).isEmpty)
+        write("", to: go)
+        // The build's error names the repo, and the offer ends with the build.
+        #expect(eventually { builds.list().builds.first?.error?.hasPrefix("The build exited with 1. bravo/gone can't be read") == true })
+        #expect(offer.next() == nil && offer.closeCode == 1000)
+        #expect(eventually { LocalSocket.connect(to: path) == nil })
+        #expect(rig.audited.contains("git.read notes: sdk true") && rig.audited.contains("git.read notes: sdk false"))
+
+        paused = true
+        let late = MacSocket("/v1/git?project=notes&owners=bravo", port: rig.port)
+        #expect(late.next() == nil && late.closeReason.contains("is paused"))
+    }
+
     @Test func `a build request or an upload is taken only in its stated shape`() throws {
         do {
             var paused = false

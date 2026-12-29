@@ -205,6 +205,32 @@ final class SetupTests {
         for key in ["release.pfx", "upload.pk8", "release.bks", "key.properties", "upload.jks"] { #expect(!Project.mayLeaveThisMac(key)) }
     }
 
+    @Test func `settings files are asked about, a release's stay here, and only owners the project names are read from`() async throws {
+        let folder = home.appending(path: "shop")
+        for (path, text) in [
+            ("mobilerig.toml", "[project]\nname = \"shop\"\n"), (".gitignore", ".env*\nnode_modules/\ngoogle-services.json\n*.log\n*.jks\n"),
+            (".env", "A=1"), (".env.production", "A=1"), (".env.example", "A="), ("app/google-services.json", "{}"), ("app/up.jks", "s"),
+            ("node_modules/x/.env", "A=1"), (".tool/settings.json", "{}"), ("debug.log", "x"),
+            ("package.json", #"{"a":"git+ssh://git@github.com/bravo-org/sdk.git","b":"https://github.com/public-org/x","c":"https://github.com/Mine/y"}"#),
+            (".gitmodules", "url = git@github.com:charlie/z.git\n"),
+        ] {
+            let file = folder.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+        for line in [["init", "-q"], ["remote", "add", "origin", "git@github.com:mine/shop.git"], ["add", "-f", ".env.example"]] {
+            #expect(try await Shell.run("/usr/bin/git", line, in: folder.path).ok)
+        }
+        let project = try Project(folder: folder), config = try await project.config()
+        #expect(config.asked == [".env", "app/google-services.json"] && config.kept == [".env.production"])
+        let sent = try await project.files().sent
+        #expect(sent.contains(".env.example") && !sent.contains(".env") && !sent.contains("app/google-services.json"))
+        #expect(try await project.gitHubOwners() == ["Mine", "bravo-org", "charlie"])
+        // brew's own Yarn is left alone: Corepack can't be beside it.
+        #expect(RigSetup.missing(from: ["bun", "rsync", "openjdk@17", "openjdk@21", "macmon"]).map(\.0) == ["corepack", "cocoapods"])
+        #expect(RigSetup.missing(from: ["bun", "rsync", "openjdk@17", "openjdk@21", "macmon", "yarn", "cocoapods"]).map(\.0) == ["node", "pnpm"])
+    }
+
     @Test func `a reset removes only the named Mac and its keys, and fails when it cannot`() async throws {
         let rigHome = home.appending(path: "rig home"), peers = rigHome.appending(path: "peers")
         try FileManager.default.createDirectory(at: peers, withIntermediateDirectories: true)

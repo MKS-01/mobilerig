@@ -279,6 +279,8 @@ public struct RigBuilds: Decodable, Sendable, Equatable {
     public let projects: [String]
     public let platforms: [String: [RigDevice.Platform]]?
     public let builds: [Build]
+    /// It deletes the settings files sent with a project after its builds. An older mobilerigd does not, and does not say.
+    public let clearsConfig: Bool?
 }
 
 /// `GET /v1/builds/<id>/log`: the lines from one on, and where the next ones start.

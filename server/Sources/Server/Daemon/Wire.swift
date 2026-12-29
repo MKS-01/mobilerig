@@ -307,6 +307,8 @@ public struct BuildList: Encodable, Sendable {
     /// What each project's recipe builds for. One whose recipe can't be read is not in it.
     public var platforms: [String: [Device.Platform]]
     public var builds: [Build]
+    /// The settings files a Mac sends with a project are deleted after its builds. One from before that keeps them.
+    let clearsConfig = true
 }
 
 public struct BuildReply: Encodable, Sendable {
@@ -343,17 +345,19 @@ func json(_ value: some Encodable) -> Data {
     return (try? encoder.encode(value)) ?? Data("{}".utf8)
 }
 
-/// Messages on `/v1/stream` and `/v1/tunnel`, rig -> Mac.
+/// Messages on `/v1/stream`, `/v1/tunnel` and `/v1/git`, rig -> Mac.
 enum Outgoing {
     static func pong(_ id: Int) -> String { text(["type": "pong", "id": id]) }
     /// Asks a Mac on Wi-Fi to answer each picture with `seen`.
     static let pace = text(["type": "pace"])
     /// The device's log is off until this Mac asks for it. Only to one that said it can ask.
     static let logsOff = text(["type": "logs", "on": false])
-    /// On `/v1/tunnel?port=`: the port is open.
+    /// On `/v1/tunnel?port=`: the port is open. On `/v1/git?project=`: builds may ask.
     static let ready = text(["type": "ready"])
     /// On `/v1/tunnel?port=`: a device connected, and the Mac may open `/v1/tunnel/<id>`.
     static func open(_ id: String) -> String { text(["type": "open", "id": id]) }
+    /// On `/v1/git?project=`: a build asks for a GitHub repo, and the Mac may open `/v1/git/<id>`.
+    static func read(_ id: String, _ repo: String) -> String { text(["type": "read", "id": id, "repo": repo]) }
     static func device(_ avd: String?) -> String { text(["type": "device", "avd": avd ?? NSNull()]) }
     static func notice(error: Bool, _ words: String) -> String {
         text(["type": "notice", "level": error ? "error" : "info", "text": Place.words(words).cut(to: 500)])

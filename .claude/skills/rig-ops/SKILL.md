@@ -28,7 +28,7 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 - Once, as root, `apps/mac/Rig/system.sh`: the `_mobilerig` user, `/etc/sudoers.d/mobilerig` (the owner may run
   things as `_mobilerig`, nothing as root), no sleep on power, the cable's address, the launchd service,
   the command line tools and Homebrew.
-- Then, run by the app on the rig: Bun (for builds that use it), JDK 17 and 21, Homebrew rsync, macmon,
+- Then, run by the app on the rig: Bun, Corepack (with it Node, npm, Yarn and pnpm) and CocoaPods for builds, JDK 17 and 21, Homebrew rsync, macmon,
   the Android tools, emulator and system image, a first AVD, and the server. More devices are made in the app (`docs/GUIDE.md`).
 - Service `io.github.mks-01.mobilerig.mobilerigd` under launchd, as `_mobilerig`. The server is
   `mobilerigd`, in `/Library/Application Support/MobileRig/server`, with `mobilerig-android.jar` beside it, which it
@@ -65,6 +65,9 @@ Never script around a macOS privacy prompt (TCC); tell the user which switch to 
 - Setup writes `/var/mobilerig/.gradle/gradle.properties`: where JDK 17 and 21 are, and a 10-minute idle
   limit for Gradle's daemon.
 - Records, logs and APKs are in `/var/mobilerig/.mobilerig/builds`; sources in `/var/mobilerig/projects`.
+- `projects/<name>.files` lists what the app last sent, `<name>.config` the settings files among them (`.env` and the like). `mobilerigd` deletes those after the builds
+  and keeps their names in `<name>.config.gone`.
+- `~/.mobilerig/git.sock` is there while a build runs: its git asks there for private repos, which the Mac that started it reads (`Builds/GitReads.swift`).
 - A first build downloads Gradle, dependencies and the NDK, so it is far slower than the next.
 - Gradle's NDK download can stall for good (seen once, at 400 MB): check that
   `du -sk /var/mobilerig/android-sdk` still grows. If not, cancel, and copy the parts from the Mac's SDK

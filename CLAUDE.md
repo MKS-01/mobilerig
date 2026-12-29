@@ -6,7 +6,7 @@ simulator and build machine, driven live from a native app on the main Mac
 canvas (the README's pictures and the boards the user kept) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **1.0.1.** The GitHub repo is `MKS-01/mobilerig`, private for now.
+Status: **1.1.0.** The GitHub repo is `MKS-01/mobilerig`, private for now.
 The Mac app sets up both Macs and is the only client: the command-line tool and the browser viewer were removed
 on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps.
 
@@ -44,7 +44,8 @@ server/                     mobilerigd, the rig's server: one Swift package
                             phones (Phones.swift, through native/mobilerig-android), `adb reverse` for tunnels (Reverse.swift)
     Simulators/             iOS simulators (simctl, the mirror child and the server's end of it, logs, and checking an uploaded app)
     Video/                  the H.264 encoder, an emulator's pictures in its format (Convert.swift) and packets
-    Builds/                 the build queue, what its logs may say (BuildFiles.swift) and the mobilerig.toml reader
+    Builds/                 the build queue, what its logs may say and the settings files lent to a build (BuildFiles.swift), private repos through a Mac
+                            (GitReads.swift) and the mobilerig.toml reader
     Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log, and
                             helpers for slow or late work (Waiting.swift)
   Sources/SimBridge/        Objective-C over the private simulator APIs
@@ -97,9 +98,7 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 - **Framework-blind.** (The app's Ports and Storage pages name tools such as Metro and Gradle, and only name them.) The rig runs devices and shell recipes from `mobilerig.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI and React Native are
   only the sample apps.
-- **A recipe checks private repos only when it needs them.** Whoever writes or changes a project's `mobilerig.toml` reads the
-  project first: only if its install fetches private repos over SSH does `prepare` start with the access check
-  (`mobilerig-setup`, "Builds that fetch private repos"; `AIPrompt.writeRecipe` says the same). Otherwise nothing is added.
+- **A recipe holds no credentials and no access checks.** Private repos and settings files are the app's to bring (below), for any package manager.
 - **Ports and adapters.** The device contract is `server/Sources/Server/Devices/Devices.swift`. Private Apple
   APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `server/Sources/SimBridge`
   and `native/mobilerig-iphone`, never elsewhere in the server or in the app.
@@ -129,6 +128,10 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
     under the rules above, and only while pairing is open.
   - Builds and emulators run as the `_mobilerig` standard user, never as the owner or root. The one exception (the user, 2026-12-25): on
     the Mac you work on, its own emulators and simulators run as you, as from Xcode and Android Studio. Nothing is built there.
+  - A build reads private GitHub repos only through the Mac that started it: that Mac runs `git-upload-pack` with its own key, for owners the project's files name, checked on
+    both Macs. No key, token or agent is lent to the rig, and there is no message for a push. The rig's end is a Unix socket (0600, the caller's user checked), there only while a build runs.
+  - Settings files git ignores (`.env` and the like) go to the rig only once the person has ticked them, only to one that deletes them after the build, and their values are
+    hidden in logs. Signing keys and production `.env` files never go.
   - An app in droidsim runs as you, on the Mac you work on, and only inside the sandbox in `QuickRun.rules`: it reads its own `.apk` and data, writes
     its data and temporary files, and reaches no keychain, clipboard, terminal, `adb`, settings or other programs, their environment included. What it sends of its screen is checked in `DroidPictures`. Never on the rig, and never without the sandbox.
   - For a real iPhone, `mobilerig-iphone` takes the picture by UDP on your Mac's end of Apple's CoreDevice tunnel:
@@ -144,7 +147,7 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
   - Every message is schema-validated with size limits; unknown types are rejected.
   - Signing keys live only in `_mobilerig`'s keychain, are redacted from logs, and are never
     synced or committed.
-  - Every privileged action (build, install, making or deleting a device, removing a project, opening a tunnel, pair, unpair, secrets) is written to the
+  - Every privileged action (build, install, making or deleting a device, removing a project, opening a tunnel, reading a private repo, pair, unpair, secrets) is written to the
     rig's audit log. A Wi-Fi phone or a real iPhone never touches
     the rig, so pairing one and installing on it are not.
   - Memory is the device limit, enforced in `mobilerigd` (warn past comfortable, refuse at the

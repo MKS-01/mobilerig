@@ -31,7 +31,15 @@ extension Daemon {
             if request.path.count == 2 {
                 openTunnel(request, by: by, on: connection)
             } else {
-                pickUpTunnel(request.path[2], request, on: connection)
+                pickUpTunnel(request.path[2], from: tunnels, request, on: connection)
+            }
+            return false
+        }
+        if request.path.starts(with: ["v1", "git"]), request.path.count <= 3 {
+            if request.path.count == 2 {
+                offerGit(request, by: by, on: connection)
+            } else {
+                pickUpTunnel(request.path[2], from: o.builds?.git?.links ?? tunnels, request, on: connection)
             }
             return false
         }

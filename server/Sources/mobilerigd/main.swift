@@ -1,5 +1,6 @@
 // mobilerigd, the rig's server, under launchd as _mobilerig: `mobilerigd --bind 10.0.0.1 [--port 7412]`.
 // The app also runs it on the Mac you work on, for that Mac's own devices: `mobilerigd --local --home <folder> --port 0`.
+// A build's git runs `mobilerigd git-read` in place of ssh, to read a private repo through the Mac that started it.
 // Each simulator has a child of its own: `mobilerigd sim <udid> [--box 1600] [--developer-dir <Xcode>/Contents/Developer]`.
 import Darwin
 import Foundation
@@ -34,6 +35,9 @@ private func options(_ arguments: [String], _ known: Set<String>) -> [String: [S
 
 private let xcode = "/Applications/Xcode.app/Contents/Developer"
 private var arguments = Array(CommandLine.arguments.dropFirst())
+
+// git runs this in place of ssh, in a build.
+if arguments.first == "git-read" { readThroughMac(Array(arguments.dropFirst())) }
 
 if arguments.first == "sim" {
     guard arguments.count >= 2 else { fail("sim needs a simulator's UDID") }
@@ -155,9 +159,12 @@ private var buildOptions = BuildOptions(
         "ANDROID_SDK_ROOT": buildSDK,
         "LANG": "en_US.UTF-8",
         "TERM": "dumb",
+        // Nobody is there to say yes to the Yarn or pnpm a project pins.
+        "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0",
     ],
     rig: rig, audit: audit)
 buildOptions.appId = aapt2AppId(sdk: buildSDK)
+if !isLocal { buildOptions.git = GitReads(path: "\(home)/git.sock", helper: "'\(ownPath())' git-read", audit: audit) }
 // Only with Xcode there: git and others refuse to run when this names no folder.
 if FileManager.default.fileExists(atPath: value("developer-dir", xcode)) { buildOptions.env["DEVELOPER_DIR"] = value("developer-dir", xcode) }
 // Only as the build user: run by hand as yourself, this would end your own Gradle daemons.

@@ -84,6 +84,42 @@ struct BuildTests {
         #expect(builds.start("bravo").id == 2)
     }
 
+    @Test func `settings files are there for the project's builds only, and their values stay out of the log`() throws {
+        let home = temporaryFolder()
+        let builds = queue(home, """
+            [project]
+            name = "NAME"
+            [android]
+            debug = "cat .env link/keep; sleep 0.3; test -f .env && printf PK > app.apk"
+            artifact = "*.apk"
+            """)
+        let alpha = "\(home)/projects/alpha"
+        write("keep", to: "\(home)/outside/keep")
+        try FileManager.default.createSymbolicLink(atPath: "\(alpha)/link", withDestinationPath: "\(home)/outside")
+        func send() {
+            write(".env\0link/keep\0../bravo/mobilerig.toml\0", to: "\(alpha).config")
+            write("export TOKEN='abc def 123' # mine\nMODE=dev\n", to: "\(alpha)/.env")
+        }
+        send()
+        _ = builds.start("alpha", for: .android)
+        #expect(eventually(20) { status(builds, 1) == .passed })
+        let lines = builds.log(1, from: 0)?.lines ?? []
+        #expect(lines.contains("export TOKEN='<hidden>' # mine") && lines.contains("MODE=dev"))
+        #expect(eventually { !FileManager.default.fileExists(atPath: "\(alpha)/.env") })
+        #expect(["\(home)/outside/keep", "\(home)/projects/bravo/mobilerig.toml"].allSatisfy(FileManager.default.fileExists(atPath:)))
+        // The rig's own copy, built without them, says what it lacks.
+        _ = builds.start("alpha")
+        #expect(eventually(20) { status(builds, 2) == .failed })
+        #expect(builds.list().builds.first?.error == "The build exited with 1. Not sent for this build: .env.")
+        // Sent, and then no build came.
+        send()
+        builds.clearUnusedConfig()
+        #expect(FileManager.default.fileExists(atPath: "\(alpha)/.env"))
+        builds.clearUnusedConfig(now: Date() + 3600)
+        #expect(!FileManager.default.fileExists(atPath: "\(alpha)/.env"))
+        #expect(ConfigFiles.values(in: "//registry.example.com/:_authToken=npm_1234\n{ \"key\": \"AIzaSyA1234567890\", \"on\": true }") == ["npm_1234", "AIzaSyA1234567890"])
+    }
+
     @Test func `only a half-installed SDK package is cleared`() throws {
         let sdk = temporaryFolder()
         write("note", to: "\(sdk)/ndk/29/.installer/.installData")
