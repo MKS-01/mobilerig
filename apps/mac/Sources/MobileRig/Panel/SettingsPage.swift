@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsPage: View {
     @Bindable var rig: RigModel
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var leave: Notices.Leave?
     @Environment(Panel.self) private var panel
 
     var body: some View {
@@ -30,6 +31,7 @@ struct SettingsPage: View {
             }
             Divider()
             PanelRow(symbol: "power", title: "Open at login") { Toggle("Open at login", isOn: $opensAtLogin).toggleStyle(.switch).labelsHidden() }
+            notifications
             Divider()
             if isRigBehind {
                 PanelRow(
@@ -53,9 +55,36 @@ struct SettingsPage: View {
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }
         }
+        // Asked again while the page shows: it is changed in System Settings.
+        .task {
+            while !Task.isCancelled {
+                leave = await Notices.leave()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
         .onChange(of: opensAtLogin) { _, opens in
             guard opens != (SMAppService.mainApp.status == .enabled) else { return }
             do { try opens ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() } catch { opensAtLogin.toggle() }
+        }
+    }
+
+    @ViewBuilder private var notifications: some View {
+        let isShort = leave == .off || leave == .quiet
+        let words =
+            switch leave {
+            case .off: "Off: you won’t hear that a build is done"
+            case .quiet: "No banners: only in Notification Center"
+            case .on: "When a build or a new device is done"
+            case .unasked, nil: "For a finished build or a new device"
+            }
+        PanelRow(
+            symbol: isShort ? "bell.slash" : "bell", colour: isShort ? .orange : .blue, title: "Notifications", detail: words
+        ) {
+            if leave == .unasked {
+                Button("Allow…") { Notices.askLeave() }
+            } else if leave != nil {
+                Button("Open Settings…") { Notices.openSettings() }
+            }
         }
     }
 

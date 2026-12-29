@@ -1,3 +1,4 @@
+import AppKit
 import MobileRigSetup
 import UserNotifications
 
@@ -6,6 +7,24 @@ import UserNotifications
 final class Notices: NSObject, UNUserNotificationCenterDelegate {
     /// What a button does. Its words may name a device, so they come with each notice.
     enum Action: String { case install, open, output, again, boot }
+
+    /// What macOS does with them: not asked about yet, not shown, only listed in Notification Center, or shown as they come.
+    enum Leave { case unasked, off, quiet, on }
+
+    static func leave() async -> Leave {
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined: return .unasked
+        case .denied: return .off
+        default: return settings.alertSetting == .enabled && settings.alertStyle != .none ? .on : .quiet
+        }
+    }
+
+    /// Where the person changes it: only they can.
+    static func openSettings() {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)")!)
+    }
 
     /// What a notice is about, kept in it for when it is clicked.
     struct Subject {

@@ -261,7 +261,8 @@ The first build is slow, since Gradle downloads what the project needs. You can 
 result shows once you are back.
 
 macOS notifies you when a build you started passes or fails, and when a new device is ready or could not be made. Point at the notification for the next step: **Install**,
-**Show Output**, **Build Again** or **Boot**. A build you stop yourself says nothing. Turn them off in System Settings › Notifications.
+**Show Output**, **Build Again** or **Boot**. A build you stop yourself says nothing. The gear’s **Notifications** row says when macOS
+shows none, and opens System Settings › Notifications, where you also turn them off.
 
 ## Let devices use a dev server
 
