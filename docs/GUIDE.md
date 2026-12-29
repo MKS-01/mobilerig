@@ -347,3 +347,5 @@ It is tried on one Mac by itself, with a spare Mac, and with real phones over Wi
 - building a project other than the sample apps
 - an agent on an emulator, on the spare Mac or on your own phone
 - on the spare Mac: refusing a device that won't fit in memory, shutting down idle ones, and removing the setup
+- pairing again after **Reset…** with an older `HostName` for the spare Mac in `~/.ssh/config`
+- a build that fetches private repos
