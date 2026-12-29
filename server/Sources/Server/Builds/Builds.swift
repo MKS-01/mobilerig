@@ -232,8 +232,8 @@ public final class BuildQueue: @unchecked Sendable {
             return "\(what) exited with \(code)." + (why.map { " \($0)" } ?? "")
         }
 
-        func step(_ command: String, at: String) -> Int32 {
-            write(id, "$ \(command)")
+        func step(_ command: String, at: String, shown: String? = nil) -> Int32 {
+            write(id, shown ?? "$ \(command)")
             o.git?.forgetWhy()
             let quiet = Quiet(every: o.quiet)
             return o.run(
@@ -255,6 +255,11 @@ public final class BuildQueue: @unchecked Sendable {
         if let prepare = recipe.prepare {
             let code = step(prepare, at: root)
             if code != 0 { return ended("prepare", code) }
+        }
+        // After prepare, which may be what makes the Android folder. When it fails, `gradlew` still tries itself.
+        if let gradle = GradleWrapper(in: cwd, home: o.home), step(gradle.command, at: cwd, shown: "Fetching \(gradle.url)") != 0 {
+            if cancel.reason != nil { return ended("The build", 1) }
+            write(id, "Gradle could not be fetched. The build tries it itself.")
         }
         let code = step(recipe.debug, at: cwd)
         if code != 0 { return ended("The build", code) }

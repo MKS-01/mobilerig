@@ -68,6 +68,7 @@ Never script around a macOS privacy prompt (TCC); tell the user which switch to 
 - `projects/<name>.files` lists what the app last sent, `<name>.config` the settings files among them (`.env` and the like). `mobilerigd` deletes those after the builds
   and keeps their names in `<name>.config.gone`.
 - `~/.mobilerig/git.sock` is there while a build runs: its git asks there for private repos, which the Mac that started it reads (`Builds/GitReads.swift`).
+- `mobilerigd` fetches the Gradle a project pins with curl before the build (`Builds/GradleWrapper.swift`): `gradlew` tries one address of the download host, and fails when it is dead.
 - A first build downloads Gradle, dependencies and the NDK, so it is far slower than the next.
 - Gradle's NDK download can stall for good (seen once, at 400 MB): check that
   `du -sk /var/mobilerig/android-sdk` still grows. If not, cancel, and copy the parts from the Mac's SDK
