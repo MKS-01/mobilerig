@@ -11,7 +11,6 @@ public struct RigLink: Sendable {
         case badName(String)
         case notPaired(String)
         case badIdentity
-        case noAddress(String)
         case otherVersion(String)
 
         public var errorDescription: String? {
@@ -19,7 +18,6 @@ public struct RigLink: Sendable {
             case .badName(let rig): "“\(rig)” is not a rig name."
             case .notPaired(let rig): "This Mac is not paired with \(rig) yet."
             case .badIdentity: "This Mac's identity in ~/.mobilerig can't be read. Pair it again."
-            case .noAddress(let rig): "\(rig) needs a HostName in ~/.ssh/config that is an IPv4 address or a name. Pairing writes one."
             case .otherVersion(let rig): "\(rig) runs another version of MobileRig. Update the app on both Macs, then press Check again in Settings on the rig."
             }
         }
@@ -27,6 +25,9 @@ public struct RigLink: Sendable {
 
     /// The wire contract's version, as server/Sources/Server/Daemon/Wire.swift has it.
     static let protocolVersion = 1
+    /// The rig's end of the cable, the one address its mobilerigd listens on there. It is never read from
+    /// ~/.ssh/config: an older entry there would send the app where nothing answers.
+    public static let cableAddress = "10.0.0.1"
     /// mobilerigd's port on the rig.
     private static let port = 7412
     /// The rig sends at most 500 lines of 1000 characters at once.
@@ -42,7 +43,7 @@ public struct RigLink: Sendable {
     private let tunnels: URLSession
     private let tls: PinnedTLS
 
-    /// Reads what pairing left on this Mac: the identity, the rig's certificate and its address.
+    /// Reads what pairing left on this Mac: the identity and the rig's certificate.
     @concurrent
     /// `host`: the rig's name on Wi-Fi, in place of its address on the cable.
     public static func paired(with rig: String, wireless host: String? = nil) async throws -> RigLink {
@@ -57,7 +58,7 @@ public struct RigLink: Sendable {
             throw Problem.badIdentity
         }
         return try RigLink(
-            rig: rig, host: host ?? address(of: rig), port: port,
+            rig: rig, host: host ?? cableAddress, port: port,
             callsign: read("callsign")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
             key: key, certificate: certificate, pinned: pinned
         )
@@ -277,28 +278,6 @@ public struct RigLink: Sendable {
             request.setValue(name, forHTTPHeaderField: "x-mobilerig-computer")
         }
         return request
-    }
-
-    // MARK: Reading what pairing wrote
-
-    /// HostName in ~/.ssh/config decides which link is used (Thunderbolt or the network), so ssh is asked.
-    package static func address(of rig: String) throws -> String {
-        let ssh = Process()
-        ssh.executableURL = URL(filePath: "/usr/bin/ssh")
-        ssh.arguments = ["-G", "-o", "RequestTTY=no", rig]
-        let output = Pipe()
-        ssh.standardOutput = output
-        ssh.standardError = FileHandle.nullDevice
-        ssh.standardInput = FileHandle.nullDevice
-        try ssh.run()
-        let text = String(decoding: try output.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
-        ssh.waitUntilExit()
-        guard let host = text.firstMatch(of: /(?m)^hostname (\S+)$/).map({ String($0.1) }),
-            host.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9.\-]*/) != nil,
-            // Without an entry ssh gives the name back: fine for rig.local, not for a bare alias.
-            host != rig || host.contains(".")
-        else { throw Problem.noAddress(rig) }
-        return host
     }
 }
 

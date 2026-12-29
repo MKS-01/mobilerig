@@ -117,7 +117,7 @@ public enum Reset {
         let result = try await Shell.ssh(rig, "{ \(unpaired); } && { \(drop); }")
         guard result.ok else { throw Shell.Failure("\(rig) did not finish. \(Shell.lastLine(result.err))") }
         // Asked for real, on a connection of its own.
-        let login = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ControlPath=none", rig, "true"]
+        let login = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ControlPath=none"] + Shell.way + [rig, "true"]
         return try await !Shell.run("/usr/bin/ssh", login).ok
     }
 

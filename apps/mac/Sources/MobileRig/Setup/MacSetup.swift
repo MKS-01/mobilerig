@@ -109,7 +109,7 @@ final class MacSetup {
             let cable = await Bridge.state()
             if !cable.isConnected {
                 page = .noCable
-            } else if cable.address == nil {
+            } else if !cable.isMacSide {
                 page = .noAddress
             } else {
                 page = .looking
@@ -133,7 +133,7 @@ final class MacSetup {
         isWorking = true
         defer { isWorking = false }
         do {
-            try trust.save(session.rig, at: Bridge.rigAddress, key: key, as: name)
+            try trust.save(session.rig, key: key, as: name)
             try await RigSetup.confirm(on: session.rig.name)
             UserDefaults.standard.set(rigName, forKey: Self.unfinished)
             page = .finishing
@@ -178,6 +178,7 @@ final class MacSetup {
     private func finish() async -> Bool {
         var isPinned = false
         while !Task.isCancelled {
+            var why: String?
             do {
                 let now = try await RigSetup.progress(on: rigName)
                 // Given up while asking: nothing is written back.
@@ -187,12 +188,21 @@ final class MacSetup {
                     try await trust.pin(rigName)
                     isPinned = true
                 }
-                problem = nil
             } catch let full as RigTrust.Full {
                 page = .turnedAway(full.localizedDescription)
                 return false
-            } catch { if !Task.isCancelled { problem = error.localizedDescription } }
-            if isPinned, let link = try? await RigLink.paired(with: rigName), (try? await link.devices()) != nil { return true }
+            } catch { why = error.localizedDescription }
+            if isPinned {
+                do {
+                    let link = try await RigLink.paired(with: rigName)
+                    if (try? await link.devices()) != nil { return true }
+                    // The rig's own final check has seen its server listen, so waiting alone will not do.
+                    if why == nil, steps.isDone {
+                        why = "\(RigModel.shownName(of: rigName))’s server isn’t answering on the cable. Its log on the rig is /var/mobilerig/mobilerigd.log."
+                    }
+                } catch { why = why ?? error.localizedDescription }
+            }
+            if !Task.isCancelled { problem = why }
             try? await Task.sleep(for: .seconds(2))
         }
         return false

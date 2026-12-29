@@ -1,9 +1,10 @@
 import Foundation
 import MobileRigShell
+import MobileRigStream
 
 /// The Thunderbolt cable between the two Macs, which macOS shows as a network of its own.
 public enum Bridge {
-    public static let rigAddress = "10.0.0.1"
+    public static let rigAddress = RigLink.cableAddress
     public static let macAddress = "10.0.0.2"
 
     public struct State: Sendable, Equatable {
@@ -11,6 +12,9 @@ public enum Bridge {
         public var isConnected = false
         /// This Mac's fixed address on it, if it has one.
         public var address: String?
+        /// Whether that address can pair with a rig. A Mac that was the spare one still holds the rig's, and
+        /// would be calling itself.
+        public var isMacSide: Bool { address.map { $0.hasPrefix("10.0.0.") && $0 != Bridge.rigAddress } ?? false }
         public init(isConnected: Bool = false, address: String? = nil) { (self.isConnected, self.address) = (isConnected, address) }
     }
 

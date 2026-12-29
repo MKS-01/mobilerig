@@ -14,10 +14,11 @@ extension Shell {
 
     private static let wireless = Mutex<String?>(nil)
 
-    /// The rig's name on Wi-Fi while the cable is out, or nil. ssh checks the same host key either way.
+    /// The rig's name on Wi-Fi while the cable is out, or nil for the cable. ssh checks the same host key either way.
     public static func reachRig(at host: String?) { wireless.withLock { $0 = host } }
 
-    static var way: [String] { wireless.withLock { $0 }.map { ["-o", "HostName=\($0)"] } ?? [] }
+    /// Said on the command line, which wins over anything ~/.ssh/config says.
+    static var way: [String] { ["-o", "HostName=\(wireless.withLock { $0 } ?? Bridge.rigAddress)"] }
 
     /// Runs a script as root after macOS has asked for the password in its own window: the app never sees it.
     /// The script travels as an argument and never as a file, which could be swapped in between.

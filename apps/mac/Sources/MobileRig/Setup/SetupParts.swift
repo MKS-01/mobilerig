@@ -52,6 +52,8 @@ extension [SetupStep] {
     private var whole: Int { isEmpty ? RigSetup.steps.count : count }
     /// "Step 3 of 6"
     var place: String { "Step \(Swift.min(finished + 1, whole)) of \(whole)" }
+    /// Every step on the rig has finished.
+    var isDone: Bool { !isEmpty && finished == count }
     /// 0 to 1, with how far the step at work is.
     var done: Double { (Double(finished) + (first { $0.state == .going }?.part ?? 0)) / Double(whole) }
 }
