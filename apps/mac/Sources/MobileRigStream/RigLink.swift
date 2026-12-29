@@ -177,7 +177,7 @@ public struct RigLink: Sendable {
         try await post("/v1/builds/\(id)/install/\(avd)", timeout: 240)
     }
 
-    /// A passed build's APK, written to `file`.
+    /// A passed build's app, written to `file`: an APK, or a zipped simulator `.app`.
     public func download(build id: Int, to file: URL) async throws {
         var request = request("https", "/v1/builds/\(id)/artifact")
         request.timeoutInterval = 240

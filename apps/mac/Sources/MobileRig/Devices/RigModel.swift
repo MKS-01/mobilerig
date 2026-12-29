@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import MobileRigSetup
@@ -689,6 +690,26 @@ final class RigModel {
         defer { installingBuild = nil }
         if device(avd)?.kind == .wifi { return await installOnPhone(build, on: avd) }
         return (try? await paired().install(build: build.id, on: avd))?.text ?? noAnswer
+    }
+
+    private(set) var savingBuild: Int?
+
+    /// Brings a passed build's app to Downloads and shows it in Finder. Nothing there is written over.
+    func saveToDownloads(_ build: RigBuilds.Build) async -> String {
+        guard savingBuild == nil else { return "One download at a time" }
+        savingBuild = build.id
+        defer { savingBuild = nil }
+        let (base, type) = ("\(build.project.replacing("/", with: "-")) build \(build.id)", build.target == .ios ? "zip" : "apk")
+        var (file, copy) = (URL.downloadsDirectory.appending(path: "\(base).\(type)"), 1)
+        while FileManager.default.fileExists(atPath: file.path) {
+            copy += 1
+            file = URL.downloadsDirectory.appending(path: "\(base) \(copy).\(type)")
+        }
+        do { try await paired().download(build: build.id, to: file) } catch {
+            return "The build did not get here from \(title)."
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+        return "Saved to Downloads as \(file.lastPathComponent)"
     }
 
     /// The rig can't reach a phone on this Mac's Wi-Fi: its build is brought here first.

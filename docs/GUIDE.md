@@ -244,6 +244,8 @@ Settings there.
 output; **Open output** gives it a window of its own. Press **Install** on a passed build to put it on a running device, or an Android one on your own
 phone. Android's throwaway `debug.keystore` goes along; signing keys never do.
 
+**Download** saves a passed build to your Downloads folder and shows it in Finder: the `.apk`, or for iOS the simulator `.app`, zipped.
+
 **Settings files.** Before the first build the app lists the settings files git ignores, such as `.env`, `.npmrc` or `google-services.json`. Untick any that should
 stay. The rest go with each build, are deleted from the spare Mac after it, and their values are hidden in its output. What a build makes from them stays there with
 the project. Production `.env` files are never sent. To choose again, press **…** › **Settings Files…**.

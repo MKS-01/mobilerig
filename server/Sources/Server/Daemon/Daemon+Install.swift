@@ -76,11 +76,12 @@ extension Daemon {
         return session.actions.launch(appId, with: words).ok
     }
 
-    /// A passed build's APK, for a Mac to put on a phone of its own.
+    /// A passed build's app, for a Mac to keep or to put on a phone of its own: an APK, or a zipped simulator `.app`.
     func sendBuild(_ id: Int, _ by: String?) -> Response {
         guard let builds = o.builds else { return noBuilds }
-        guard let found = builds.artifact(id), found.build.platform != .ios else { return reply(.fail("Build #\(id) has no APK."), status: 404) }
+        guard let found = builds.artifact(id) else { return reply(.fail("Build #\(id) has no app."), status: 404) }
         o.audit?.record("build.download", "\(found.build.project) #\(found.build.id)", ok: true, by: by)
-        return Response(status: 200, type: "application/vnd.android.package-archive", file: found.path)
+        return Response(status: 200, 
+            type: found.build.platform == .ios ? "application/zip" : "application/vnd.android.package-archive", file: found.path)
     }
 }
