@@ -114,7 +114,9 @@ public struct BuildOptions: Sendable {
     public var tidy: @Sendable () -> [String] = { [] }
     /// How long a build may print nothing before the log says it is still running.
     public var quiet: TimeInterval = 60
+    /// How long a build may take in all, and how much more it gets once `prepare` is done: a first one downloads gigabytes.
     public var timeout: TimeInterval = 60 * 60
+    public var buildExtra: TimeInterval = 45 * 60
 
     public init(projects: String, store: String, home: String, env: [String: String], rig: String, audit: AuditLog? = nil) {
         (self.projects, self.store, self.home, self.env, self.rig, self.audit) = (projects, store, home, env, rig, audit)
@@ -221,7 +223,7 @@ public final class BuildQueue: @unchecked Sendable {
         let ios = b.platform == .ios
         let recipe = try parseRecipe(source, for: ios ? .ios : .android)
         let cwd = "\(root)/\(recipe.dir)"
-        let limit = Date() + o.timeout
+        var limit = Date() + o.timeout
         let config = ConfigFiles(of: b.project, in: o.projects), missing = config.missing.joined(separator: ", ")
         lock.withLock { secrets = config.secrets() }
         let env = o.env.merging(o.git?.begin(b.project, by: b.by) ?? [:]) { $1 }
@@ -256,6 +258,7 @@ public final class BuildQueue: @unchecked Sendable {
             let code = step(prepare, at: root)
             if code != 0 { return ended("prepare", code) }
         }
+        limit += o.buildExtra
         // After prepare, which may be what makes the Android folder. When it fails, `gradlew` still tries itself.
         if let gradle = GradleWrapper(in: cwd, home: o.home), step(gradle.command, at: cwd, shown: "Fetching \(gradle.url)") != 0 {
             if cancel.reason != nil { return ended("The build", 1) }

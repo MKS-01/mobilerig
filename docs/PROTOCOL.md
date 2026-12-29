@@ -272,7 +272,7 @@ cancel answers `409`; the log or install of an unknown build `404`.
 A build is `{ id, project, platform?, status, queuedAt, startedAt?, finishedAt?, error?, artifact?, by? }`,
 with `status` one of `queued`, `running`, `passed`, `failed`, `canceled`, times in milliseconds
 on the rig's clock, and `artifact` `{ name, bytes, appId? }` once passed (an iOS app is a zipped `.app`). No `platform` means Android. One build runs at a
-time, for at most 60 minutes. The last 20 finished ones are kept; one under way when `mobilerigd`
+time, for at most 60 minutes, and 45 more once `prepare` is done. The last 20 finished ones are kept; one under way when `mobilerigd`
 restarts is `failed`. Log lines have the build user's home, other home folders, the rig's
 hostname and private network addresses replaced.
 
