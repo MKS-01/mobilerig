@@ -15,6 +15,11 @@ struct SharedTests {
         #expect(Keys.privateKey(pem: pem(der.dropLast())) == nil)
     }
 
+    @Test func `a repo is an owner and a name, and nothing a shell or a path could read otherwise`() {
+        #expect(GitRepo("/bravo-org/sdk.one.git")?.words == "bravo-org/sdk.one" && GitRepo("bravo/sdk")?.isOwned(byOneOf: ["Bravo"]) == true)
+        for bad in ["sdk", "a/b/c", "../sdk", "a/..", "a/.git", "a/b'; ls", "a/b c", "-a/b", "a/b\n", ""] { #expect(GitRepo(bad) == nil, "\(bad)") }
+    }
+
     @Test func `a phone is told what to do in the bytes its program reads`() {
         #expect([UInt8](PhoneMessage.touch(.move, finger: 1, x: 0.5, y: 2)) == [1, 1, 1, 128, 0, 255, 255])
         #expect([UInt8](PhoneMessage.key(down: true, 187)) == [2, 1, 0, 187])

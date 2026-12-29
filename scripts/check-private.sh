@@ -10,7 +10,7 @@ cd "$(git rev-parse --show-toplevel)"
 LOCAL_PATTERNS=".mobilerig/private-patterns"
 GENERIC='[A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}|/(Users|home)/[a-z][a-z0-9._-]+/|BEGIN [A-Z ]*PRIVATE KEY|(ssh-ed25519|ssh-rsa|ecdsa-sha2-[a-z0-9]+) AAAA'
 # Placeholder and service addresses that are fine to publish.
-ALLOWED='@users\.noreply\.github\.com|@example\.(com|org)|noreply@anthropic\.com|/Users/<|/home/<'
+ALLOWED='(^|[^A-Za-z0-9._%+-])git@github\.com|@users\.noreply\.github\.com|@example\.(com|org)|noreply@anthropic\.com|/Users/<|/home/<'
 
 FILES=()
 while IFS= read -r -d '' f; do FILES+=("$f"); done < <(git ls-files -z -co --exclude-standard)

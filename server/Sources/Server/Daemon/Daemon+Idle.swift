@@ -33,6 +33,7 @@ extension Daemon {
 
     /// Shuts down what has been left alone too long, to give the rig its memory back.
     func sweep() {
+        o.builds?.clearUnusedConfig()
         let limit = Double(o.idleMinutes()) * 60
         // Switched off and on again, every device starts afresh.
         if limit <= 0 { return lock.withLock { lastUsed = [:] } }
@@ -128,6 +129,7 @@ extension Daemon {
         }
         additions.cancelAll()
         tunnels.closeAll(pausedText)
+        o.builds?.git?.closeAll(pausedText)
         guard let manager = o.devices?.manager else { return }
         // A real phone is never shut down.
         for device in manager.list() where device.kind != .usb && device.state != .off && device.state != .stopping {

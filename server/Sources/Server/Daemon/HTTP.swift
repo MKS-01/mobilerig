@@ -6,7 +6,7 @@ import Network
 
 final class Listener: @unchecked Sendable {
     /// More than two Macs ever open, and room for the tunnels beside them: those never take a device window's place.
-    private static let most = 64 + Tunnels.most + Tunnels.mostLinks
+    private static let most = 64 + Tunnels.most + 2 * Tunnels.mostLinks
     /// Not through the handshake yet. Anyone can open these, so the oldest makes way.
     private static let mostArriving = 32 + Tunnels.mostLinks
 

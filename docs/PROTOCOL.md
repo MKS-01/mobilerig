@@ -144,7 +144,7 @@ Two files in `~/.mobilerig` on the rig pass between `mobilerigd` and that app, w
 | `POST /v1/builds` request body | 65,536 |
 | Binary video frame (header + one access unit) | 2,097,152 |
 | Build upload, `POST /v1/devices/:avd/install` only | 536,870,912 |
-| One piece of a [tunnelled](#websocket-v1tunnel) connection | 65,536 |
+| One piece of a [tunnelled](#websocket-v1tunnel) connection or a [repo](#websocket-v1git) | 65,536 |
 
 A message over a limit is refused before it is parsed.
 
@@ -153,7 +153,7 @@ A message over a limit is refused before it is parsed.
 ### `GET /v1/hello`
 
 ```json
-{ "protocol": 1, "daemon": "mobilerigd", "version": "1.0.1+abc1234", "rig": "rig-alpha" }
+{ "protocol": 1, "daemon": "mobilerigd", "version": "1.1.0+abc1234", "rig": "rig-alpha" }
 ```
 
 `rig` is a callsign (`^[a-z][a-z0-9-]{0,31}$`), never the hostname. Unknown keys are
@@ -420,6 +420,33 @@ names a port or an address to it.
   port. Its emulators get `adb reverse` in the same way.
 - **What it lets in:** while a port is open, any program on the rig, a build included, can talk to that dev server.
 
+## WebSocket `/v1/git`
+
+Lets a build read private GitHub repos through the Mac that started it. That Mac's SSH key never leaves it, and the rig has no way to ask for a
+push. Only on a rig, which builds.
+
+1. Before it asks for a build, the Mac opens `/v1/git?project=my-app&owners=org-one,org-two`: the GitHub owners that the project's files name, 1 to 20.
+   `mobilerigd` sends `{ "type": "ready" }`. The Mac sends no messages on it, only WebSocket pings.
+2. In a build, git runs `mobilerigd git-read` in place of ssh (`GIT_SSH_COMMAND`), which asks at a Unix socket (`~/.mobilerig/git.sock`, mode 0600, its
+   caller's user checked). The socket is there only while a build runs. An `https://github.com/` address of an offered owner is read the same way.
+3. `mobilerigd` sends `{ "type": "read", "id": "<32 lowercase hex>", "repo": "org-one/sdk" }`, without `.git`.
+4. Within 10 s the Mac opens `/v1/git/<id>`, checks the owner again, runs `git-upload-pack` for that repo on `git@github.com` with its own ssh, and copies, in
+   the pieces and with the endings of [`/v1/tunnel/<id>`](#websocket-v1tunnel). When it can't, it sends `{ "type": "failed", "why": "repo" }` (no such repo, or
+   not for this account) or `"github"` (GitHub did not take its key). git prints the reason, and a build that fails has it in `error`.
+
+- **Whose build:** only one of that project that the same Mac started. Another Mac's build is refused, and so is every other owner, host and git command.
+- **Closed by the rig:** `1000` when no build of that project by that Mac is left; `1001` when the rig is paused or the Mac offers again; `1008` for a bad
+  request, a pause or any message. An older `mobilerigd` answers `404`.
+- **At most** 32 reads at once.
+- **Audited** as `git.offer`, `git.close` and `git.read` with the project and the repo's name, never its owner.
+
+## Settings files
+
+Not a route: the app sends them with the source, over SSH, when the person has ticked them. It lists them first, each path ended by a zero byte, in
+`projects/<project>.config`. `mobilerigd` deletes the listed files once no build of the project is waiting or running, after 15 minutes when no build
+came, and when it starts. Their values are `<hidden>` in build logs. `clearsConfig` in `GET /v1/builds` says that it does so; the app sends none to a rig
+that does not say it.
+
 ## A real phone's own hop
 
 Not part of the contract above: both ends ship together in one app, so it has no version to keep. It is here
@@ -456,7 +483,7 @@ What a refusal looks like, so a client knows what it is looking at.
 | Rig | `404` | No device by that name, or this rig has no device manager |
 | Rig | `409` | The action cannot run: the device is not running, the rig is full, or `confirm` is needed |
 | Rig | `415` | An install that is not an APK |
-| Rig | `426` | `/v1/stream` or `/v1/tunnel` without a WebSocket upgrade |
+| Rig | `426` | `/v1/stream`, `/v1/tunnel` or `/v1/git` without a WebSocket upgrade |
 | Stream | close `1008` | A malformed or unknown message, a message in the wrong direction, or too large |
 | TLS | handshake fails | The peer is not pinned, or the rig is reached at an address its certificate does not name |
 

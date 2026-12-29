@@ -55,14 +55,52 @@ public struct Project: Sendable {
         return (name, tables)
     }
 
-    /// Signing keys never leave this Mac. Android's debug keystore is not a secret, and
-    /// local.properties names this Mac's SDK, which the rig does not have.
-    static func mayLeaveThisMac(_ path: String) -> Bool {
-        let name = String(path.split(separator: "/").last ?? Substring(path))
-        if name == "debug.keystore" { return true }
-        let secret = /.*\.(jks|keystore|bks|p12|pfx|p8|pk8|pem|key|mobileprovision)|\.env(\..*)?|(keystore|key|signing)\.properties/
-        return name.wholeMatch(of: secret.ignoresCase().dotMatchesNewlines()) == nil && name != "local.properties"
+    private static func name(of path: String) -> String { String(path.split(separator: "/").last ?? Substring(path)) }
+
+    /// Signing keys never leave this Mac, and neither do a release's settings. Android's debug keystore is not a secret,
+    /// and local.properties names this Mac's SDK, which the rig does not have.
+    static func staysHere(_ path: String) -> Bool {
+        let name = name(of: path)
+        if name == "debug.keystore" { return false }
+        let secret = /.*\.(jks|keystore|bks|p12|pfx|p8|pk8|pem|key|mobileprovision)|(keystore|key|signing)\.properties|\.env\..*(prod|release|keys|vault).*/
+        return name.wholeMatch(of: secret.ignoresCase().dotMatchesNewlines()) != nil || name == "local.properties"
     }
+
+    /// An .env goes only once the person has said so, also one that git has. An example of one holds nothing.
+    private static func isEnvironment(_ path: String) -> Bool {
+        name(of: path).wholeMatch(of: /.*\.env(\..*)?/.ignoresCase().dotMatchesNewlines()) != nil
+            && name(of: path).wholeMatch(of: /.*\.(example|sample|template)/.ignoresCase().dotMatchesNewlines()) == nil
+    }
+
+    static func mayLeaveThisMac(_ path: String) -> Bool { !staysHere(path) && !isEnvironment(path) }
+
+    /// Named like settings, whatever tool reads them. A hidden folder is a tool's own.
+    static func isConfig(_ path: String) -> Bool {
+        guard !path.split(separator: "/").dropLast().contains(where: { $0.hasPrefix(".") }) else { return false }
+        return isEnvironment(path)
+            || name(of: path).wholeMatch(of: /\.[a-z]+rc(\.(json|ya?ml))?|.+\.(json|plist|properties|xcconfig|ya?ml|toml|ini|cfg|conf)/.ignoresCase()) != nil
+    }
+
+    /// Settings that are not simply sent: what git ignores, and every .env. `asked` may go with a build if the person says
+    /// so, and `kept` never does.
+    public func config() async throws -> (asked: [String], kept: [String]) {
+        // Whole ignored folders, such as installed dependencies, are named and not looked into.
+        let ignored = try await git(["--others", "--ignored", "--directory"]).filter { !$0.hasSuffix("/") }
+        let known = try await git(["--cached", "--others"]).filter(Self.isEnvironment)
+        var asked: [String] = [], kept: [String] = []
+        for path in Set(ignored + known).sorted() where Self.isConfig(path) {
+            guard let item = try? FileManager.default.attributesOfItem(atPath: folder.appending(path: path).path),
+                let type = item[.type] as? FileAttributeType, [.typeRegular, .typeSymbolicLink].contains(type)
+            else { continue }
+            // The rig could not follow a link, and anything this long is no settings file.
+            let fits = type == .typeRegular && (item[.size] as? Int ?? .max) <= 64 * 1024
+            if fits, !Self.staysHere(path) { asked.append(path) } else { kept.append(path) }
+        }
+        return (Array(asked.prefix(Self.mostConfig)), kept)
+    }
+
+    /// The rig reads no more of the list.
+    private static let mostConfig = 100
 
     /// Tracked and untracked files git does not ignore, minus what must not be copied.
     func files() async throws -> (sent: [String], submodules: [String]) {
@@ -115,18 +153,27 @@ public struct Project: Sendable {
 
     /// Sends the source to the rig, into the build user's folder.
     /// - Returns: the submodules, which are not sent.
+    /// `config`: the settings files the person chose. The rig deletes those after the project's builds.
     @discardableResult
-    public func send(to rig: String) async throws -> [String] {
+    public func send(to rig: String, config: [String] = []) async throws -> [String] {
         let found = try await files()
-        let list = found.sent.map { "\($0)\0" }.joined()
+        let config = config.filter { Self.isConfig($0) && !Self.staysHere($0) }
+        let list = (found.sent + config).map { "\($0)\0" }.joined()
         guard !list.isEmpty else { throw Shell.Failure("\(name) has no files to send.") }
         let there = "\(Self.rigRoot)/\(name)"
         // The build user can't read the owner's home, where an SSH command starts.
         let asMobileRig = "cd /tmp && \(RigTrust.asMobileRig)"
         let pruned = try await Shell.ssh(
-            rig, "\(asMobileRig) mkdir -p \(Shell.quoted(there)) && \(RigTrust.asMobileRig) sh -c \(Shell.quoted(Self.prune)) sh \(Shell.quoted(there)) \(Shell.quoted("\(there).files"))",
+            rig, "\(asMobileRig) mkdir -p \(Shell.quoted(there)) && \(RigTrust.asMobileRig) sh -c \(Shell.quoted(Self.prune)) sh \(Shell.quoted(there)) \(Shell.quoted("\(there).files")) && \(RigTrust.asMobileRig) rm -f \(Shell.quoted("\(there).config")) \(Shell.quoted("\(there).config.gone"))",
             input: list)
         guard pruned.ok else { throw Shell.Failure("\(rig) did not take \(name). \(Shell.lastLine(pruned.err))") }
+        if !config.isEmpty {
+            // Before the files themselves: the rig deletes what is listed, also when the copy is cut short.
+            let listed = try await Shell.ssh(
+                rig, "\(asMobileRig) sh -c \(Shell.quoted("umask 077; cat > \"$1\"")) sh \(Shell.quoted("\(there).config"))",
+                input: config.map { "\($0)\0" }.joined())
+            guard listed.ok else { throw Shell.Failure("\(rig) did not take \(name). \(Shell.lastLine(listed.err))") }
+        }
         let copied = try await Shell.run("/usr/bin/rsync", [
             "-a",
             // A folder that became a file or a link is replaced, whatever the rig left in it.

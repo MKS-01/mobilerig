@@ -12,6 +12,8 @@ private let page = 500
 private let drainSeconds = 1.0
 /// How long the group gets to end by itself before it is killed.
 private let graceSeconds = 3.0
+/// How long settings files wait for a build that never came. Copying a large project comes first.
+private let configSeconds = 15.0 * 60
 /// What a project's folder is renamed to on its way out. No project's name starts with a dot.
 private let removing = ".removing-"
 
@@ -102,6 +104,8 @@ public struct BuildOptions: Sendable {
     public var rig: String
     public var audit: AuditLog?
     public var run: RunStep = runStep
+    /// Reads private GitHub repos through the Mac that started a build.
+    public var git: GitReads?
     /// Reads an APK's application id, so an install can open the app.
     public var appId: @Sendable (String) -> String? = { _ in nil }
     /// Ends what a stopped build left outside its process group, such as Gradle's daemon.
@@ -119,11 +123,14 @@ public struct BuildOptions: Sendable {
 
 public final class BuildQueue: @unchecked Sendable {
     private let o: BuildOptions
+    var git: GitReads? { o.git }
     /// Guards everything below. Held only for bookkeeping, never while a command runs.
     private let lock = NSRecursiveLock()
     private var builds: [Int: Build] = [:]
     private var logs: [Int: [String]] = [:]
     private var running: (id: Int, cancel: Cancel)?
+    /// Values from the running build's settings files, kept out of its log.
+    private var secrets: [String] = []
     private var closed = false
     private var last = 0
 
@@ -143,6 +150,8 @@ public final class BuildQueue: @unchecked Sendable {
             }
             builds[b.id] = b
         }
+        // No build is left to use them.
+        for project in ConfigFiles.projects(in: o.projects) { ConfigFiles(of: project, in: o.projects).remove() }
         // A removal that mobilerigd did not live to finish.
         for name in (try? FileManager.default.contentsOfDirectory(atPath: o.projects)) ?? [] where name.hasPrefix(removing) {
             _ = Self.delete("\(o.projects)/\(name)")
@@ -193,7 +202,7 @@ public final class BuildQueue: @unchecked Sendable {
         let text =
             count == maxLines
             ? "… log cut: too long to keep"
-            : redact(line, home: o.home, rig: o.rig).replacingOccurrences(of: "\n", with: " ")
+            : redact(line, home: o.home, rig: o.rig, secrets: id == running?.id ? secrets : []).replacingOccurrences(of: "\n", with: " ")
         logs[id]!.append(text)
         // Kept in memory while it is read, when the disk won't take it.
         let fd = open("\(folder(id))/log.txt", O_WRONLY | O_APPEND | O_CREAT, 0o600)
@@ -213,13 +222,23 @@ public final class BuildQueue: @unchecked Sendable {
         let recipe = try parseRecipe(source, for: ios ? .ios : .android)
         let cwd = "\(root)/\(recipe.dir)"
         let limit = Date() + o.timeout
+        let config = ConfigFiles(of: b.project, in: o.projects), missing = config.missing.joined(separator: ", ")
+        lock.withLock { secrets = config.secrets() }
+        let env = o.env.merging(o.git?.begin(b.project, by: b.by) ?? [:]) { $1 }
+        defer { o.git?.end() }
+        /// With what most likely explains it.
+        func ended(_ what: String, _ code: Int32) -> String {
+            let why = o.git?.why ?? (missing.isEmpty ? nil : "Not sent for this build: \(missing).")
+            return "\(what) exited with \(code)." + (why.map { " \($0)" } ?? "")
+        }
 
         func step(_ command: String, at: String) -> Int32 {
             write(id, "$ \(command)")
+            o.git?.forgetWhy()
             let quiet = Quiet(every: o.quiet)
             return o.run(
                 Step(
-                    command: command, cwd: at, env: o.env, cancel: cancel,
+                    command: command, cwd: at, env: env, cancel: cancel,
                     line: { [self] line in
                         quiet.heard()
                         write(id, line)
@@ -232,12 +251,13 @@ public final class BuildQueue: @unchecked Sendable {
         }
 
         for package in o.tidy() { write(id, "Cleared \(package), which a stopped build left half installed.") }
+        if !missing.isEmpty { write(id, "Not sent for this build, though an earlier one had them: \(missing). Build from the project's folder on your Mac.") }
         if let prepare = recipe.prepare {
             let code = step(prepare, at: root)
-            if code != 0 { return "prepare exited with \(code)." }
+            if code != 0 { return ended("prepare", code) }
         }
         let code = step(recipe.debug, at: cwd)
-        if code != 0 { return "The build exited with \(code)." }
+        if code != 0 { return ended("The build", code) }
 
         func modified(_ path: String) -> Date {
             (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date ?? .distantPast
@@ -304,9 +324,27 @@ public final class BuildQueue: @unchecked Sendable {
         // Before the next build: a daemon stuck in a download would hold it up too.
         if reason != nil { o.stopLeftovers() }
         o.audit?.record("build.end", "\(b.project) #\(b.id) \(b.status.rawValue)", ok: b.status == .passed, by: b.by)
-        running = nil
+        (running, secrets) = (nil, [])
+        release(b)
         prune()
         next()
+    }
+
+    /// Takes back what a project's builds were lent, once none is left to use it. With the lock held.
+    private func release(_ b: Build) {
+        let left = builds.values.filter { $0.project == b.project && !$0.isDone }
+        if left.isEmpty { ConfigFiles(of: b.project, in: o.projects).remove() }
+        if !left.contains(where: { $0.by == b.by }) { o.git?.finished(b.project, by: b.by) }
+    }
+
+    /// Settings files whose build was never asked for: the Mac went first.
+    func clearUnusedConfig(now: Date = Date()) {
+        lock.withLock {
+            for project in ConfigFiles.projects(in: o.projects) where !builds.values.contains(where: { $0.project == project && !$0.isDone }) {
+                let config = ConfigFiles(of: project, in: o.projects)
+                if let since = config.since, now.timeIntervalSince(since) > configSeconds { config.remove() }
+            }
+        }
     }
 
     private var projects: [String] {
@@ -390,6 +428,7 @@ public final class BuildQueue: @unchecked Sendable {
                 (b.status, b.finishedAt, b.error) = (.canceled, Self.now(), "Canceled.")
                 builds[id] = b
                 save(b)
+                release(b)
                 prune()
             }
             return canceling
@@ -432,6 +471,7 @@ public final class BuildQueue: @unchecked Sendable {
             guard rename(folder, gone) == 0 else { return "\(project) could not be removed." }
             // The list of what was sent goes with it.
             unlink("\(folder).files")
+            ConfigFiles(of: project, in: o.projects).forget()
             forget(builds.values.filter { $0.project == project })
             // Said before the delete, which an update of the rig can cut short.
             o.audit?.record("project.remove", project, ok: true, by: by)

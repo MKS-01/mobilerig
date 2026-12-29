@@ -79,7 +79,7 @@ public struct RigLink: Sendable {
         config.timeoutIntervalForRequest = 4
         tls = PinnedTLS(identity: identity, rig: theirs)
         session = URLSession(configuration: config, delegate: tls, delegateQueue: nil)
-        config.httpMaximumConnectionsPerHost = 64
+        config.httpMaximumConnectionsPerHost = 96
         tunnels = URLSession(configuration: config, delegate: PinnedTLS(identity: identity, rig: theirs), delegateQueue: nil)
     }
 

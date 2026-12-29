@@ -112,6 +112,56 @@ final class RigLinkTests {
         try await untilUp { if (try? fetch(to: "late.js")) != nil { throw Failed() } }
     }
 
+    @Test func `a build on the rig clones a repo through this Mac, and only one that was offered`() async throws {
+        let port = 47419
+        func git(_ words: String...) throws {
+            let process = try launch("/usr/bin/git", ["-C", home.path, "-c", "user.name=alpha", "-c", "user.email=alpha@example.com"] + words)
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw Failed() }
+        }
+        try git("init", "-q", "sdk")
+        // More than one message can hold.
+        try Data((0..<300_000).map { _ in UInt8.random(in: 0...255) }).write(to: home.appending(path: "sdk/file"))
+        try git("-C", "sdk", "add", "file")
+        try git("-C", "sdk", "commit", "-qm", "one")
+        let project = home.appending(path: "projects/notes")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try Data("""
+            [project]
+            name = "notes"
+            [android]
+            prepare = "git clone -q https://github.com/bravo/sdk.git && cmp sdk/file \(path("sdk/file")) && ! git clone -q git@github.com:charlie/sdk.git other"
+            debug = "git clone -q git@github.com:bravo/gone.git || cp sdk/file app.apk; git -C sdk push -q origin HEAD:x && exit 1; ls app.apk"
+            artifact = "*.apk"
+            """.utf8).write(to: project.appending(path: "mobilerig.toml"))
+        // Short, for the socket's sake, and the build user's home.
+        let short = URL(filePath: "/tmp/mobilerig-\(UInt32.random(in: .min ... .max))")
+        try FileManager.default.createSymbolicLink(at: short, withDestinationURL: home)
+        defer { try? FileManager.default.removeItem(at: short) }
+        let server = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../server/.build/debug/mobilerigd").standardizedFileURL.path
+        try start("/usr/bin/env", "HOME=\(short.path)", server, "--bind", "127.0.0.1", "--port", "\(port)", "--home", short.path, "--no-devices")
+        let link = try link(as: "alpha", pinning: "rig-alpha", port: port)
+        try await untilUp { _ = try await link.reach() }
+
+        let (ready, isReady) = AsyncStream<Void>.makeStream()
+        let repos = home.path
+        let reads = Task {
+            await RigGitReads(over: link, project: "notes", owners: ["bravo"]) { ["/usr/bin/git", "upload-pack", "\(repos)/\($0.name)"] }.run { isReady.yield() }
+        }
+        for await _ in ready { break }
+        #expect(try await link.build("notes", for: .android).ok)
+        var build: RigBuilds.Build?
+        try await untilUp {
+            build = try await link.builds().builds.first
+            if build?.isGoing != false { throw Failed() }
+        }
+        let lines = try await link.log(ofBuild: 1, from: 0).lines.joined(separator: "\n")
+        #expect(build?.status == .passed, "\(lines)")
+        #expect(lines.contains("the project's files name no repo of charlie") && lines.contains("bravo/gone can't be read") && lines.contains("never push"))
+        #expect(await reads.value == .done)
+    }
+
     @Test func `the right certificate on TLS 1_2 is refused`() async throws {
         let port = 47413
         try start("/usr/bin/openssl", "s_server", "-accept", "\(port)", "-tls1_2", "-www",

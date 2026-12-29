@@ -103,6 +103,7 @@ public final class Daemon: @unchecked Sendable {
         additions.cancelAll()
         for timer in timers { timer.cancel() }
         tunnels.closeAll("mobilerigd is stopping")
+        o.builds?.git?.closeAll("mobilerigd is stopping")
         for listener in lock.withLock({ listeners }) { listener.stop() }
         lock.withLock { radio }?.listener.stop()
         for feed in lock.withLock({ Array(feeds.values) }) { close(feed) }
