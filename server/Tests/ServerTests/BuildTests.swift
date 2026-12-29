@@ -137,6 +137,10 @@ struct BuildTests {
         }
         write("", to: "\(zip).ok")
         #expect(wrapper(pinned) == nil)
+        // What it downloads later is counted only while it grows.
+        write("part", to: "\(home)/.gradle/.tmp/gradle_download1bin")
+        #expect(GradleWrapper.downloading(home: home) == 4)
+        #expect(GradleWrapper.downloading(home: home, now: Date() + 120) == 0)
     }
 
     @Test func `only a half-installed SDK package is cleared`() throws {

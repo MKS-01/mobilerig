@@ -36,6 +36,17 @@ struct GradleWrapper {
             + "mv '\(part)' '\(zip)' || { rm -f '\(part)'; exit 1; }"
     }
 
+    /// What Gradle is downloading, which it prints nothing about: the size so far of the files it wrote to in the last minute.
+    /// Older ones are what a stopped build left.
+    static func downloading(home: String, now: Date = Date()) -> Int {
+        let folder = "\(home)/.gradle/.tmp"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
+            .filter { $0.hasPrefix("gradle_download") }
+            .compactMap { try? FileManager.default.attributesOfItem(atPath: "\(folder)/\($0)") }
+            .filter { ($0[.modificationDate] as? Date).map { now.timeIntervalSince($0) < 60 } ?? false }
+            .reduce(0) { $0 + ($1[.size] as? Int ?? 0) }
+    }
+
     /// The wrapper's own name for an address: its MD5 as a number in base 36.
     static func folder(for url: String) -> String {
         var bytes = Array(Insecure.MD5.hash(data: Data(url.utf8))), digits = ""

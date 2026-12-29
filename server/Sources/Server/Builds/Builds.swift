@@ -248,7 +248,11 @@ public final class BuildQueue: @unchecked Sendable {
                     // A big download prints nothing for minutes: say so, or it looks stuck.
                     tick: { [self] in
                         if Date() > limit { cancel.cancel(.tooLong) }
-                        if let minutes = quiet.due() { write(id, "… no output for \(minutes) min, still running") }
+                        if let minutes = quiet.due() {
+                            let size = GradleWrapper.downloading(home: o.home)
+                            let loading = size < 1_000_000 ? "" : ", \(size / 1_000_000) MB downloaded of what is loading"
+                            write(id, "… no output for \(minutes) min, still running\(loading)")
+                        }
                     }))
         }
 
