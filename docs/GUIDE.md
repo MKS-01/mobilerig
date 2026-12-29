@@ -222,7 +222,8 @@ debug = "xcodebuild -project App.xcodeproj -scheme App -configuration Debug -des
 artifact = "build/Build/Products/Debug-iphonesimulator/*.app"
 ```
 
-Leave out the one your project does not have. With both, **Build** asks which.
+Leave out the one your project does not have. With both, **Build** asks which. [`samples/mobilerig.toml`](../samples/mobilerig.toml) is a full one to copy, with every key
+and the install command for each package manager.
 
 The commands can be anything your project builds with. `artifact` is where the APK or `.app` ends up, inside
 `dir`. An optional `launch` is what a build's **Install** opens the app with, for an app that has to be told where its dev server is: a list of

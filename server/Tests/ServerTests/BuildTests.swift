@@ -155,6 +155,9 @@ struct BuildTests {
         do {
             let good = "[project]\nname = \"a\"\n[android]\ndebug = \"x\"\nartifact = \"*.apk\"\n"
             #expect(try! parseRecipe(good).dir == ".")
+            // The sample people copy.
+            let sample = URL(filePath: #filePath).appending(path: "../../../../samples/mobilerig.toml").standardized
+            #expect(try! parseRecipes(String(contentsOf: sample, encoding: .utf8)).count == 2)
             // A backslash joins a long string's lines, also with spaces left after it.
             let joined = good.replacingOccurrences(of: "\"x\"", with: "\"\"\"x \\  \ny\"\"\"")
             #expect(try! parseRecipe(joined).debug == "x y")

@@ -80,6 +80,7 @@ native/mobilerig-android/   what adb starts on a real Android phone, for its scr
                             Android's hidden calls live only in Hidden.kt
 design/app-icon/            the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/       NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
+samples/mobilerig.toml      every key of a recipe, commented, to copy: must stay what Recipe.swift accepts (a test reads it)
 samples/rn-shop/            Cartload, a heavy React Native shop for load, scrolling and stream checks (its README says how). Swift packages, no
                             CocoaPods, and Bun answers for Node, since a rig has neither
 scripts/                    check-private.sh, latency.swift, uninstall-rig.sh (takes the rig setup off again,
