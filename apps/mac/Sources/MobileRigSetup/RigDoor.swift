@@ -14,7 +14,7 @@ public struct RigDoor: Sendable {
     /// Remote Login, which a Mac uses to finish pairing and to send source for builds.
     public static func isRemoteLoginOn() async -> Bool {
         guard FileManager.default.fileExists(atPath: hostKey) else { return false }
-        return (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", "127.0.0.1", "22"]).ok) ?? false
+        return (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Endpoints.Address.loopback, "\(Endpoints.Port.ssh)"]).ok) ?? false
     }
 
     /// Opens pairing on the Thunderbolt cable.

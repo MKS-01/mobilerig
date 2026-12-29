@@ -4,7 +4,6 @@ import Foundation
 /// Pairing by a typed code: the messages, limits and sums. docs/PROTOCOL.md says why they come in this order.
 public enum Pairing {
     /// The pairing listener's own port, never mobilerigd's.
-    public static let port: UInt16 = 7413
     static let version = 1
     /// An RSA-4096 public key is the biggest part of a message.
     static let maxBytes = 4096

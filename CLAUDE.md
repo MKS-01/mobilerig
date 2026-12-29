@@ -51,7 +51,8 @@ server/                     mobilerigd, the rig's server: one Swift package
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
 shared/                     what the server and the app must do the same way, once: reading keys and certificates and the pinned check
-                            (Keys.swift), what an Android phone's program is told, reading Android's log and macmon's figures, and Google's terms. Only what both use
+                            (Keys.swift), what an Android phone's program is told, reading Android's log and macmon's figures, Google's
+                            terms, and every fixed address and port (Endpoints.swift). Only what both use
 apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/MobileRigStream/  the pinned link to mobilerigd, the tunnel to a dev server here, stream client, VideoToolbox decode, input mapping, short clips (`ClipRecorder.swift`)
   Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,

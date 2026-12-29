@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigShell
 import Testing
 
@@ -46,7 +47,7 @@ final class SetupTests {
             #expect(trust.rig(preferred: nil) == "rig-zulu" && trust.rig(preferred: "rig-alpha") == "rig-zulu")
         }
         // A Mac that was the spare one still holds the rig's address, and takes its own before it pairs.
-        #expect(Bridge.State(address: "10.0.0.2").isMacSide && !Bridge.State(address: Bridge.rigAddress).isMacSide)
+        #expect(Bridge.State(address: "10.0.0.2").isMacSide && !Bridge.State(address: Endpoints.Address.rig).isMacSide)
         do {
             #expect(try RigTrust.place("mac-bravo", isTaken: false, held: ["mac-bravo", "mac-delta"], on: "rig-alpha") == "mac-bravo")
             let other = try RigTrust.place("mac-bravo", isTaken: true, held: ["mac-bravo"], on: "rig-alpha")
@@ -101,6 +102,12 @@ final class SetupTests {
             // Uninstalling takes off the same folder and service.
             let uninstall = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../../../scripts/uninstall-rig.sh").standardizedFileURL, encoding: .utf8)
             #expect(uninstall.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && uninstall.contains("SERVICE=\(RigSetup.service)\n"))
+            #expect(uninstall.contains("ADDRESS=\(Endpoints.Address.rig)\n"))
+            let repo = URL(filePath: #filePath).appending(path: "../../../../..").standardizedFileURL
+            let latency = try String(contentsOf: repo.appending(path: "scripts/latency.swift"), encoding: .utf8)
+            #expect(latency.contains("\\(host):\(Endpoints.Port.server)\\(path)") && latency.contains("\\(host):\(Endpoints.Port.server)/v1/stream"))
+            let update = try String(contentsOf: repo.appending(path: ".claude/skills/mobilerig-app-update/scripts/update.sh"), encoding: .utf8)
+            #expect(update.contains(#"'\."# + "\(Endpoints.Port.server) "))
 
             // The folder has a space in its name, and a file that can't be copied stops the rest.
             let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")

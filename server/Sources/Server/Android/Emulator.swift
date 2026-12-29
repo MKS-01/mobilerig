@@ -3,6 +3,7 @@
 import CCurl
 import CoreVideo
 import Foundation
+import MobileRigShared
 
 // MARK: Protobuf
 
@@ -118,7 +119,7 @@ final class EmulatorRPC: @unchecked Sendable {
     private let handle = mobilerig_grpc_open()
 
     init(port: Int, token: String) {
-        base = "http://127.0.0.1:\(port)/android.emulation.control.EmulatorController/"
+        base = "http://\(Endpoints.Address.loopback):\(port)/android.emulation.control.EmulatorController/"
         authorization = "authorization: Bearer \(token)"
     }
 

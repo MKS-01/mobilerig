@@ -14,7 +14,7 @@ let package = Package(
         .target(
             name: "Server", dependencies: ["SimBridge", "CCurl", .product(name: "MobileRigShared", package: "shared")],
             swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "mobilerigd", dependencies: ["Server"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "mobilerigd", dependencies: ["Server", .product(name: "MobileRigShared", package: "shared")], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(
             name: "ServerTests", dependencies: ["Server", .product(name: "MobileRigShared", package: "shared")],
             swiftSettings: [.swiftLanguageMode(.v5)]),

@@ -3,6 +3,7 @@
 
 import Darwin
 import Foundation
+import MobileRigShared
 
 /// Every port a Mac has open here. Its lock is its own: no device's picture waits on it.
 final class Tunnels: @unchecked Sendable {
@@ -25,10 +26,9 @@ final class Tunnels: @unchecked Sendable {
 
     /// Nil for a port that is not a dev server's to have: the system's, or one the rig itself uses.
     static func port(_ text: String?, except own: [Int] = []) -> Int? {
-        guard let text, matches(text, #/[1-9][0-9]{3,4}/#), let port = Int(text), (1024...65535).contains(port) else { return nil }
+        guard let text, matches(text, #/[1-9][0-9]{3,4}/#), let port = Int(text), Endpoints.Port.devServer.contains(port) else { return nil }
         // adb, the emulators' consoles, adb ports and gRPC (Avds.swift), mobilerigd and pairing.
-        let taken = [5037...5037, 5554...5683, 7412...7413, 8554...8682]
-        return taken.contains { $0.contains(port) } || own.contains(port) ? nil : port
+        return Endpoints.Port.reserved.contains { $0.contains(port) } || own.contains(port) ? nil : port
     }
 
     /// `listens` is false on the Mac you work on: its devices are beside the dev server, which holds the port itself.

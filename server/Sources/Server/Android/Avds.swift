@@ -2,6 +2,7 @@
 // say about themselves.
 import Darwin
 import Foundation
+import MobileRigShared
 
 /// The emulator's posture numbers (Posture.PostureValue in emulator_controller.proto).
 func postureValue(_ posture: Posture) -> Int {
@@ -112,7 +113,7 @@ struct EmulatorPorts: Equatable {
 /// Headless, drawn by the Mac's GPU: in software a touch takes twice as long to show. gRPC needs the
 /// per-boot token, and every port stays on loopback.
 func emulatorArguments(_ avd: String, _ ports: EmulatorPorts) -> [String]? {
-    guard isAvdName(avd), ports.console % 2 == 0, (5554...5682).contains(ports.console) else { return nil }
+    guard isAvdName(avd), ports.console % 2 == 0, Endpoints.Port.emulators.contains(ports.console) else { return nil }
     return [
         "-avd", avd, "-no-window", "-no-audio", "-no-boot-anim", "-gpu", "host",
         "-port", String(ports.console), "-grpc", String(ports.grpc), "-grpc-use-token",
@@ -121,8 +122,8 @@ func emulatorArguments(_ avd: String, _ ports: EmulatorPorts) -> [String]? {
 
 /// The first free console port pair, given the ones in use.
 func freePorts(_ used: [Int]) -> EmulatorPorts? {
-    stride(from: 5554, through: 5682, by: 2).first { !used.contains($0) }
-        .map { EmulatorPorts(console: $0, grpc: 8554 + ($0 - 5554)) }
+    stride(from: Endpoints.Port.emulators.lowerBound, to: Endpoints.Port.emulators.upperBound, by: 2).first { !used.contains($0) }
+        .map { EmulatorPorts(console: $0, grpc: Endpoints.Port.emulatorGRPC.lowerBound + ($0 - Endpoints.Port.emulators.lowerBound)) }
 }
 
 // MARK: Making one

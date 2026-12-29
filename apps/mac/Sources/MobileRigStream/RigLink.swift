@@ -25,11 +25,6 @@ public struct RigLink: Sendable {
 
     /// The wire contract's version, as server/Sources/Server/Daemon/Wire.swift has it.
     static let protocolVersion = 1
-    /// The rig's end of the cable, the one address its mobilerigd listens on there. It is never read from
-    /// ~/.ssh/config: an older entry there would send the app where nothing answers.
-    public static let cableAddress = "10.0.0.1"
-    /// mobilerigd's port on the rig.
-    private static let port = 7412
     /// The rig sends at most 500 lines of 1000 characters at once.
     private static let maxLogBytes = 1024 * 1024
 
@@ -58,7 +53,7 @@ public struct RigLink: Sendable {
             throw Problem.badIdentity
         }
         return try RigLink(
-            rig: rig, host: host ?? cableAddress, port: port,
+            rig: rig, host: host ?? Endpoints.Address.rig, port: Endpoints.Port.server,
             callsign: read("callsign")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
             key: key, certificate: certificate, pinned: pinned
         )

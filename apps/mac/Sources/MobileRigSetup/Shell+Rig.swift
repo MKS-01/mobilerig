@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigShell
 import Synchronization
 
@@ -18,7 +19,7 @@ extension Shell {
     public static func reachRig(at host: String?) { wireless.withLock { $0 = host } }
 
     /// Said on the command line, which wins over anything ~/.ssh/config says.
-    static var way: [String] { ["-o", "HostName=\(wireless.withLock { $0 } ?? Bridge.rigAddress)"] }
+    static var way: [String] { ["-o", "HostName=\(wireless.withLock { $0 } ?? Endpoints.Address.rig)"] }
 
     /// Runs a script as root after macOS has asked for the password in its own window: the app never sees it.
     /// The script travels as an argument and never as a file, which could be swapped in between.

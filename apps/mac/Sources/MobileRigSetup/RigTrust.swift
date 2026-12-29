@@ -113,7 +113,7 @@ public struct RigTrust: Sendable {
     static func trustBlock(_ rig: PairRig, keyFile: String?) -> String {
         """
         Host \(rig.name)
-          HostName \(Bridge.rigAddress)
+          HostName \(Endpoints.Address.rig)
           User \(rig.account)
           HostKeyAlias mobilerig-\(rig.name)
           UserKnownHostsFile ~/.mobilerig/rigs/\(rig.name).known_hosts
@@ -174,7 +174,7 @@ public struct RigTrust: Sendable {
         // Never fewer addresses than before: another Mac may reach the rig by one of them.
         let named = try await asMobileRig("cat \(Self.rigHome)/identity.san 2>/dev/null || true")
         var addresses = named.split(separator: ",").compactMap { $0.hasPrefix("IP:") ? String($0.dropFirst(3)) : nil }.filter(Self.isIPv4)
-        if !addresses.contains(Bridge.rigAddress) { addresses.append(Bridge.rigAddress) }
+        if !addresses.contains(Endpoints.Address.rig) { addresses.append(Endpoints.Address.rig) }
 
         let made = try await Shell.run("/bin/sh", ["-c", Self.identityScript(folder.path, name: name)])
         guard made.ok, let own = read(folder.appending(path: "identity.crt")) else { throw Shell.Failure("This Mac could not make its certificate.") }

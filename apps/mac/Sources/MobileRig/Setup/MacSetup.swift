@@ -1,4 +1,5 @@
 import MobileRigSetup
+import MobileRigShared
 import MobileRigShell
 import MobileRigStream
 import Observation
@@ -113,7 +114,7 @@ final class MacSetup {
                 page = .noAddress
             } else {
                 page = .looking
-                do { return try await MacPairing.start(at: Bridge.rigAddress, as: mac) } catch MacPairing.Problem.notOpen {}
+                do { return try await MacPairing.start(at: Endpoints.Address.rig, as: mac) } catch MacPairing.Problem.notOpen {}
             }
             try await Task.sleep(for: .seconds(1))
         }
@@ -124,7 +125,7 @@ final class MacSetup {
         isWorking = true
         defer { isWorking = false }
         problem = nil
-        do { try await Bridge.setAddress(Bridge.macAddress) } catch is CancellationError {} catch { problem = error.localizedDescription }
+        do { try await Bridge.setAddress(Endpoints.Address.mac) } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 
     /// The person saw "Paired" on the rig's own screen.

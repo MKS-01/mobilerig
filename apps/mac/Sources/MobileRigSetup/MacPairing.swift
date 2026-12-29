@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 
 /// The Mac's side of pairing: one exchange, which gives the code to show. Nothing it hears is trusted
 /// until the person has typed the code on the rig and confirmed on this Mac.
@@ -25,7 +26,7 @@ public final class MacPairing: Sendable {
     public let code: String
     private let line: Line
 
-    public static func start(at host: String, port: UInt16 = Pairing.port, as mac: PairMac) async throws -> MacPairing {
+    public static func start(at host: String, port: UInt16 = UInt16(Endpoints.Port.pairing), as mac: PairMac) async throws -> MacPairing {
         let line = Line(host: host, port: port)
         do {
             try await line.send(.hello(mac))

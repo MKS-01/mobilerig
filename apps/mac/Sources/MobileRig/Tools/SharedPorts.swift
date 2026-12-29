@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigStream
 import Observation
 
@@ -21,7 +22,7 @@ final class SharedPorts {
 
     /// The rig refuses the rest, being the system's or its own (Tunnels.port in the server).
     static func canShare(_ port: Int) -> Bool {
-        (1024...65535).contains(port) && ![5037...5037, 5554...5683, 7412...7413, 8554...8682].contains { $0.contains(port) }
+        Endpoints.Port.devServer.contains(port) && !Endpoints.Port.reserved.contains { $0.contains(port) }
     }
 
     func start() { for port in ports { keep(port) } }

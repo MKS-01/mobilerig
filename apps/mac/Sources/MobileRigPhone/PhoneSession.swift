@@ -85,7 +85,7 @@ struct LocalSocket: Sendable {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true // a touch must not wait for a second one
         let connection = NWConnection(
-            host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: nil, tcp: tcp))
+            host: NWEndpoint.Host(Endpoints.Address.loopback), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: nil, tcp: tcp))
         let isDone = Mutex(false)
         try await withCheckedThrowingContinuation { (opened: CheckedContinuation<Void, Error>) in
             connection.stateUpdateHandler = { state in
