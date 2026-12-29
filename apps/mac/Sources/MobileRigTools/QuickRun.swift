@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import MobileRigShared
 import MobileRigShell
 import MobileRigStream
 import Synchronization
@@ -98,7 +99,7 @@ public enum QuickRun {
         (deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc")
           (global-name "com.apple.pasteboard.1") (global-name "com.apple.sysmond"))
         (deny appleevent-send) (deny lsopen) (deny job-creation)
-        (deny network-outbound (remote unix-socket) (remote tcp "localhost:5037"))
+        (deny network-outbound (remote unix-socket) (remote tcp "localhost:\(Endpoints.Port.adb)"))
         (allow network-outbound (literal "/private/var/run/mDNSResponder") (literal (param "SCREEN"))
           (subpath (string-append (param "HOME") "/.apksim/run/" (param "INSTANCE"))))
         """

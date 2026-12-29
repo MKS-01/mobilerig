@@ -86,7 +86,7 @@ public struct RigTrust: Sendable {
     // MARK: Once the person has confirmed
 
     /// Saves what the code proved. Nothing is written before this.
-    public func save(_ rig: PairRig, at address: String, key: Key, as name: String) throws {
+    public func save(_ rig: PairRig, key: Key, as name: String) throws {
         let rigs = folder.appending(path: "rigs")
         try makeFolder(folder)
         try makeFolder(rigs)
@@ -104,14 +104,16 @@ public struct RigTrust: Sendable {
         let config = ssh.appending(path: "config")
         // A config that is there but can't be read must not be written over.
         let now = FileManager.default.fileExists(atPath: config.path) ? try String(contentsOf: config, encoding: .utf8) : ""
-        try write(Self.config(now, with: rig.name, at: address), to: config)
+        try write(Self.config(now), to: config)
         try write(name + "\n", to: folder.appending(path: "callsign"))
     }
 
-    /// The app's own SSH settings for a rig: its account, and only the host key that the code covered.
+    /// The app's own SSH settings for a rig: its account, its address on the cable, and only the host key that
+    /// the code covered.
     static func trustBlock(_ rig: PairRig, keyFile: String?) -> String {
         """
         Host \(rig.name)
+          HostName \(Endpoints.Address.rig)
           User \(rig.account)
           HostKeyAlias mobilerig-\(rig.name)
           UserKnownHostsFile ~/.mobilerig/rigs/\(rig.name).known_hosts
@@ -120,18 +122,18 @@ public struct RigTrust: Sendable {
         """ + (keyFile.map { "  IdentityFile \($0)\n" } ?? "")
     }
 
-    /// The person's own config with one line on top, so what pairing proved wins over any older entry, and
-    /// the rig's address at the end if it has no entry yet.
-    static func config(_ config: String, with rig: String, at address: String) -> String {
+    /// The person's own config with one line on top, above every entry of theirs, so that what pairing wrote
+    /// wins over an older one. Nothing of theirs is changed.
+    static func config(_ config: String) -> String {
         let include = "Include ~/.mobilerig/rigs/*.ssh"
         let lines = config.split(separator: "\n", omittingEmptySubsequences: false)
-        let hasEntry = lines.contains { line in
-            let words = line.split(whereSeparator: \.isWhitespace)
-            return words.first?.lowercased() == "host" && words.dropFirst().contains { $0 == rig }
+        let top = lines.prefix { line in
+            let word = line.split(whereSeparator: \.isWhitespace).first?.lowercased()
+            return word != "host" && word != "match"
         }
-        let entry = hasEntry ? "" : "\nHost \(rig)\n  HostName \(address)\n"
-        let gap = !entry.isEmpty && !config.isEmpty && !config.hasSuffix("\n") ? "\n" : ""
-        return (lines.contains { $0 == include } ? "" : "\(include)\n\n") + config + gap + entry
+        if top.contains(where: { $0 == include }) { return config }
+        // Further down it counts only for the entry it sits in.
+        return "\(include)\n\n" + lines.filter { $0 != include }.joined(separator: "\n")
     }
 
     // MARK: Certificates
@@ -145,7 +147,7 @@ public struct RigTrust: Sendable {
     public struct Full: LocalizedError, Equatable {
         let rig: String
         let macs: Int
-        public var errorDescription: String? { "\(rig) already serves \(macs) Macs, the most it is set to." }
+        public var errorDescription: String? { "\(rig) already serves \(macs) Macs, the most it is set to. Press Reset… on one you no longer use, with its cable in, or on \(rig) to remove them all. Then pair again." }
     }
 
     /// The name to be let in under, given the names the rig holds certificates by. Another Mac's certificate
@@ -169,11 +171,10 @@ public struct RigTrust: Sendable {
         func asMobileRig(_ script: String, input: String? = nil) async throws -> String {
             try await onRig("cd /tmp && \(Self.asMobileRig) sh -c \(Shell.quoted(script))", input: input)
         }
-        let address = try RigLink.address(of: rig)
         // Never fewer addresses than before: another Mac may reach the rig by one of them.
         let named = try await asMobileRig("cat \(Self.rigHome)/identity.san 2>/dev/null || true")
         var addresses = named.split(separator: ",").compactMap { $0.hasPrefix("IP:") ? String($0.dropFirst(3)) : nil }.filter(Self.isIPv4)
-        if Self.isIPv4(address), !addresses.contains(address) { addresses.append(address) }
+        if !addresses.contains(Endpoints.Address.rig) { addresses.append(Endpoints.Address.rig) }
 
         let made = try await Shell.run("/bin/sh", ["-c", Self.identityScript(folder.path, name: name)])
         guard made.ok, let own = read(folder.appending(path: "identity.crt")) else { throw Shell.Failure("This Mac could not make its certificate.") }

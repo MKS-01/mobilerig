@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigShell
 import MobileRigStream
 
@@ -33,7 +34,7 @@ public actor LocalServer {
         }
         let folder = URL.homeDirectory.appending(path: ".mobilerig/local"), mine = folder.appending(path: "app")
         for (at, name) in [(folder, Self.name), (mine, Self.caller)] {
-            let made = try await Shell.run("/bin/sh", ["-c", RigTrust.identityScript(at.path, name: name, addresses: ["127.0.0.1"])])
+            let made = try await Shell.run("/bin/sh", ["-c", RigTrust.identityScript(at.path, name: name, addresses: [Endpoints.Address.loopback])])
             guard made.ok else { throw Shell.Failure("The keys for this Mac's devices could not be made. \(Shell.lastLine(made.err))") }
         }
         func read(_ file: URL) throws -> String { try String(contentsOf: file, encoding: .utf8) }
@@ -52,7 +53,7 @@ public actor LocalServer {
             throw Shell.Failure("The server for this Mac's devices did not start.")
         }
         let link = try RigLink(
-            rig: Self.name, host: "127.0.0.1", port: port, callsign: Self.caller,
+            rig: Self.name, host: Endpoints.Address.loopback, port: port, callsign: Self.caller,
             key: read(mine.appending(path: "identity.key")), certificate: certificate, pinned: read(folder.appending(path: "identity.crt")))
         (self.process, self.life, self.link) = (process, life, link)
         return link

@@ -2,6 +2,7 @@
 // SDK's adb, whose server listens on the rig's loopback only.
 import Darwin
 import Foundation
+import MobileRigShared
 
 public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     private let home: String
@@ -50,7 +51,7 @@ public final class AndroidDevices: DeviceManager, @unchecked Sendable {
     }
 
     private func running(_ avd: String) -> RunningEmulator? { runningEmulators(home).first { $0.avd == avd } }
-    private func serial(_ e: RunningEmulator) -> String { "emulator-\(e.consolePort ?? 5554)" }
+    private func serial(_ e: RunningEmulator) -> String { "emulator-\(e.consolePort ?? Endpoints.Port.emulators.lowerBound)" }
     private func known(_ avd: String) -> Bool { isAvdName(avd) && listAvds(home).contains { $0.avd == avd } }
     private func state(of avd: String) -> Device.State? { lock.withLock { transient[avd] } }
 

@@ -6,7 +6,7 @@ simulator and build machine, driven live from a native app on the main Mac
 canvas (the README's pictures and the boards the user kept) is at
 https://claude.ai/artifact/ENzBErGoVTQU27N5y44DiN#page-mac-mobile-lab.
 
-Status: **1.0.0.** The GitHub repo is `MKS-01/mobilerig`, private for now.
+Status: **1.0.1.** The GitHub repo is `MKS-01/mobilerig`, private for now.
 The Mac app sets up both Macs and is the only client: the command-line tool and the browser viewer were removed
 on 2026-12-23. `README.md` is the pitch and the short setup, `docs/GUIDE.md` the full steps.
 
@@ -51,7 +51,8 @@ server/                     mobilerigd, the rig's server: one Swift package
   Sources/CCurl/            the one gRPC call, over macOS's libcurl
   Tests/ServerTests/        refusals in RefusalTests.swift
 shared/                     what the server and the app must do the same way, once: reading keys and certificates and the pinned check
-                            (Keys.swift), what an Android phone's program is told, reading Android's log and macmon's figures, and Google's terms. Only what both use
+                            (Keys.swift), what an Android phone's program is told, reading Android's log and macmon's figures, Google's
+                            terms, and every fixed address and port (Endpoints.swift). Only what both use
 apps/mac/                   the Mac app: Swift package, macOS 26 or later
   Sources/MobileRigStream/  the pinned link to mobilerigd, the tunnel to a dev server here, stream client, VideoToolbox decode, input mapping, short clips (`ClipRecorder.swift`)
   Sources/MobileRigPhone/   phones this Mac reaches itself. Android over Wi-Fi with this Mac's adb: QR pairing,
@@ -96,6 +97,9 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 - **Framework-blind.** (The app's Ports and Storage pages name tools such as Metro and Gradle, and only name them.) The rig runs devices and shell recipes from `mobilerig.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI and React Native are
   only the sample apps.
+- **A recipe checks private repos only when it needs them.** Whoever writes or changes a project's `mobilerig.toml` reads the
+  project first: only if its install fetches private repos over SSH does `prepare` start with the access check
+  (`mobilerig-setup`, "Builds that fetch private repos"; `AIPrompt.writeRecipe` says the same). Otherwise nothing is added.
 - **Ports and adapters.** The device contract is `server/Sources/Server/Devices/Devices.swift`. Private Apple
   APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `server/Sources/SimBridge`
   and `native/mobilerig-iphone`, never elsewhere in the server or in the app.

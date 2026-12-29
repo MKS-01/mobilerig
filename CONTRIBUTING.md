@@ -5,7 +5,7 @@ Issues and pull requests are welcome. Report a security problem through
 
 ## Set up
 
-You need an Apple silicon Mac and Xcode 26 or later (27 for the real iPhone's screen). A second Mac is
+You need an Apple silicon Mac and Xcode 27 or later. A second Mac is
 only needed to try changes on real devices ([Get started](README.md#get-started)).
 
 ```bash

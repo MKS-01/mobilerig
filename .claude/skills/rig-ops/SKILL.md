@@ -11,8 +11,8 @@ This session runs on the **Mac**. A command run here did not run on the rig.
 
 - Link: Thunderbolt Bridge (`bridge0`), static IPv4 with no router: rig `10.0.0.1/24`,
   Mac `10.0.0.2/24`. Reach it as `ssh rig-alpha` (the app writes the alias in
-  `~/.mobilerig/rigs/rig-alpha.ssh`, included at the top of `~/.ssh/config`; a `HostName` the user set
-  stays theirs). Plain `ssh` from the Mac runs on the rig with a minimal PATH: prefix
+  `~/.mobilerig/rigs/rig-alpha.ssh`, included at the top of `~/.ssh/config`, with its cable address: it
+  wins over an older `HostName` of the user's, and the app says the address itself). Plain `ssh` from the Mac runs on the rig with a minimal PATH: prefix
   `/opt/homebrew/bin`.
 - If `10.0.0.1` stops answering, check the rig's bridge address first
   (`ifconfig bridge0`): macOS can drop back to a `169.254.x.x` link-local address,

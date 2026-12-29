@@ -27,15 +27,15 @@ let package = Package(
         // The way in for an AI agent: its protocol, its checks and its socket. No phones in here.
         .target(name: "MobileRigAgent"),
         // Who holds which port, what builds leave on disk, and droidsim with its screen. No windows in here.
-        .target(name: "MobileRigTools", dependencies: ["MobileRigShell", "MobileRigStream"]),
+        .target(name: "MobileRigTools", dependencies: ["MobileRigShell", "MobileRigStream", shared]),
         .executableTarget(
             name: "MobileRig",
-            dependencies: ["MobileRigAgent", "MobileRigPhone", "MobileRigSetup", "MobileRigShell", "MobileRigStream", "MobileRigTools"],
+            dependencies: ["MobileRigAgent", "MobileRigPhone", "MobileRigSetup", "MobileRigShell", "MobileRigStream", "MobileRigTools", shared],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "MobileRigAgentTests", dependencies: ["MobileRigAgent"]),
         .testTarget(name: "MobileRigStreamTests", dependencies: ["MobileRigStream"]),
-        .testTarget(name: "MobileRigSetupTests", dependencies: ["MobileRigSetup", "MobileRigShell"]),
+        .testTarget(name: "MobileRigSetupTests", dependencies: ["MobileRigSetup", "MobileRigShell", shared]),
         .testTarget(name: "MobileRigPhoneTests", dependencies: ["MobileRigPhone", shared]),
         .testTarget(name: "MobileRigToolsTests", dependencies: ["MobileRigShell", "MobileRigTools"]),
     ]

@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigShell
 
 /// Turns this Mac into a rig: what needs a person first, then steps that run by themselves. Each step
@@ -16,7 +17,6 @@ public struct RigSetup: Sendable {
     private static let toolsStatus = "\(support)/tools.status"
     /// The installer as the process list shows it.
     static let toolsCommand = "/bin/bash \(support)/tools.sh"
-    static let port: UInt16 = 7412
 
     /// Where the app keeps system.sh and mobilerigd.
     let parts: URL
@@ -74,7 +74,7 @@ public struct RigSetup: Sendable {
     public func prepareSystem() async throws {
         let script = systemScript
         guard !script.isEmpty else { throw Shell.Failure("This copy of the app has no setup script. Build it again with make app.") }
-        try await Shell.asRoot(script, arguments: [NSUserName(), Bridge.rigAddress, rig],
+        try await Shell.asRoot(script, arguments: [NSUserName(), Endpoints.Address.rig, rig],
             because: "MobileRig wants to prepare this Mac to run devices and builds.")
     }
 
@@ -268,7 +268,7 @@ public struct RigSetup: Sendable {
     /// The server starts once a Mac's certificate is there, which that Mac brings when it hears this far.
     private func check(_ tell: @escaping Tell) async throws {
         for _ in 0..<150 {
-            if await holds("nc -z -G 2 \(Bridge.rigAddress) \(Self.port)") { return }
+            if await holds("nc -z -G 2 \(Endpoints.Address.rig) \(Endpoints.Port.server)") { return }
             tell(nil, "waiting for your Mac")
             try await Task.sleep(for: .seconds(2))
         }
@@ -279,10 +279,10 @@ public struct RigSetup: Sendable {
         // With the cable out macOS takes the address away and the server goes on, so its process is looked for.
         // An address lost with the cable in is trouble, which Check again mends.
         let bridge = await Bridge.state()
-        guard bridge.isConnected || bridge.address == Bridge.rigAddress else {
+        guard bridge.isConnected || bridge.address == Endpoints.Address.rig else {
             return (try? await Shell.run("/usr/bin/pgrep", ["-P", "1", "-u", "_mobilerig", "-x", "mobilerigd"]).ok) ?? false
         }
-        return (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Bridge.rigAddress, "\(port)"]).ok) ?? false
+        return (try? await Shell.run("/usr/bin/nc", ["-z", "-G", "2", Endpoints.Address.rig, "\(Endpoints.Port.server)"]).ok) ?? false
     }
 
     // MARK: What the paired Mac sees

@@ -1,16 +1,17 @@
 import Foundation
+import MobileRigShared
 import MobileRigShell
 
 /// The Thunderbolt cable between the two Macs, which macOS shows as a network of its own.
 public enum Bridge {
-    public static let rigAddress = "10.0.0.1"
-    public static let macAddress = "10.0.0.2"
-
     public struct State: Sendable, Equatable {
         /// A cable with a Mac at the other end.
         public var isConnected = false
         /// This Mac's fixed address on it, if it has one.
         public var address: String?
+        /// Whether that address can pair with a rig. A Mac that was the spare one still holds the rig's, and
+        /// would be calling itself.
+        public var isMacSide: Bool { address.map { $0.hasPrefix(Endpoints.Address.cablePrefix) && $0 != Endpoints.Address.rig } ?? false }
         public init(isConnected: Bool = false, address: String? = nil) { (self.isConnected, self.address) = (isConnected, address) }
     }
 
@@ -22,7 +23,7 @@ public enum Bridge {
 
     static func read(_ text: String) -> State {
         // An address macOS gave itself (169.254) reaches nobody.
-        let address = text.matches(of: /inet (\d{1,3}(\.\d{1,3}){3})\s/).map { String($0.1) }.first { !$0.hasPrefix("169.254.") }
+        let address = text.matches(of: /inet (\d{1,3}(\.\d{1,3}){3})\s/).map { String($0.1) }.first { !$0.hasPrefix(Endpoints.Address.selfAssignedPrefix) }
         return State(isConnected: text.contains("status: active"), address: address)
     }
 

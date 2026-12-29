@@ -307,6 +307,8 @@ to the service that agent runs on.
 | **Can’t see the rig** | Check the Thunderbolt cable, and that the app is open on the spare Mac |
 | The 6 digits ran out of time | On the spare Mac, press **Open pairing again** |
 | **One step did not work** | On the spare Mac, read the reason and press **Try again**. What is done stays done |
+| **server isn’t answering** during setup | On the spare Mac, read `/var/mobilerig/mobilerigd.log` |
+| The spare Mac **has no room** | It serves two Macs. Press **Reset…** on one you no longer use, with the cable in, or on the spare Mac to remove both, then pair again |
 | **The cable is unplugged** | Connect it. The page comes back by itself, and a running build goes on |
 | **The spare Mac is away** | Check that it is awake and, after a restart with FileVault on, unlocked |
 | **Update needed**, or that it runs another server | [Update the app](#update-the-app) on both Macs |
@@ -345,3 +347,5 @@ It is tried on one Mac by itself, with a spare Mac, and with real phones over Wi
 - building a project other than the sample apps
 - an agent on an emulator, on the spare Mac or on your own phone
 - on the spare Mac: refusing a device that won't fit in memory, shutting down idle ones, and removing the setup
+- pairing again after **Reset…** with an older `HostName` for the spare Mac in `~/.ssh/config`
+- a build that fetches private repos

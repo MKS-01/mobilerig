@@ -153,7 +153,7 @@ A message over a limit is refused before it is parsed.
 ### `GET /v1/hello`
 
 ```json
-{ "protocol": 1, "daemon": "mobilerigd", "version": "1.0.0+abc1234", "rig": "rig-alpha" }
+{ "protocol": 1, "daemon": "mobilerigd", "version": "1.0.1+abc1234", "rig": "rig-alpha" }
 ```
 
 `rig` is a callsign (`^[a-z][a-z0-9-]{0,31}$`), never the hostname. Unknown keys are

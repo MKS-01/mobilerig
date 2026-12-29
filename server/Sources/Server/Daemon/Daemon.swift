@@ -2,6 +2,7 @@
 // Lock order: daemon, then feed. A frame takes only its feed's lock, and nothing slow runs under either.
 import Darwin
 import Foundation
+import MobileRigShared
 
 /// The most addresses one mobilerigd listens on.
 let maxListeners = 4
@@ -52,8 +53,8 @@ public final class Daemon: @unchecked Sendable {
         guard (1...maxListeners).contains(binds.count) else {
             throw BindError(why: "between 1 and \(maxListeners) bind addresses, got \(binds.count)")
         }
-        guard !o.isLocal || binds.allSatisfy({ $0 == "127.0.0.1" }) else {
-            throw BindError(why: "a local server listens on 127.0.0.1 only")
+        guard !o.isLocal || binds.allSatisfy({ $0 == Endpoints.Address.loopback }) else {
+            throw BindError(why: "a local server listens on \(Endpoints.Address.loopback) only")
         }
         for bind in binds {
             do { try checkBind(bind) } catch let error as BindError where error.isMissing && o.waitsForCable { missing.append(bind) }

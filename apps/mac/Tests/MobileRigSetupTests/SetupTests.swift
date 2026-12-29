@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import MobileRigShell
 import Testing
 
@@ -18,10 +19,14 @@ final class SetupTests {
             let mine = "Host *\n  ForwardAgent no"
             try mine.write(to: file(".ssh/config"), atomically: true, encoding: .utf8)
             let key = RigTrust.Key(line: "ssh-ed25519 \(String(repeating: "A", count: 68))", file: "~/.mobilerig/ssh_ed25519", secret: "secret")
-            try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
+            try trust.save(rig, key: key, as: "mac-bravo")
             let once = try read(".ssh/config")
-            #expect(once == "Include ~/.mobilerig/rigs/*.ssh\n\n\(mine)\n\nHost rig-alpha\n  HostName 10.0.0.1\n")
+            #expect(once == "Include ~/.mobilerig/rigs/*.ssh\n\n\(mine)")
+            // Below an entry of the person's own the line would lose to it, so it goes back on top.
+            let older = "Host rig-alpha\n  HostName elsewhere"
+            #expect(RigTrust.config("\(older)\nInclude ~/.mobilerig/rigs/*.ssh") == "Include ~/.mobilerig/rigs/*.ssh\n\n\(older)")
             let block = try read(".mobilerig/rigs/rig-alpha.ssh")
+            #expect(block.contains("HostName 10.0.0.1") && Shell.way == ["-o", "HostName=10.0.0.1"])
             #expect(block.contains("HostKeyAlias mobilerig-rig-alpha") && block.contains("StrictHostKeyChecking yes"))
             #expect(block.contains("UserKnownHostsFile ~/.mobilerig/rigs/rig-alpha.known_hosts"))
             #expect(try read(".mobilerig/rigs/rig-alpha.known_hosts") == "mobilerig-rig-alpha \(rig.hostKey)\n")
@@ -30,10 +35,10 @@ final class SetupTests {
 
             // The same rig again changes nothing, and keeps its certificate.
             try "pinned".write(to: file(".mobilerig/rigs/rig-alpha.crt"), atomically: true, encoding: .utf8)
-            try trust.save(rig, at: "10.0.0.1", key: key, as: "mac-bravo")
+            try trust.save(rig, key: key, as: "mac-bravo")
             #expect(try read(".ssh/config") == once && trust.isPinned("rig-alpha"))
             let other = PairRig(name: "rig-alpha", account: "alpha", hostKey: "ssh-ed25519 \(String(repeating: "C", count: 68))")!
-            try trust.save(other, at: "10.0.0.1", key: key, as: "mac-bravo")
+            try trust.save(other, key: key, as: "mac-bravo")
             #expect(!trust.isPinned("rig-alpha"))
 
             // A pinned rig is found whatever its name is.
@@ -41,6 +46,8 @@ final class SetupTests {
             try "pinned".write(to: file(".mobilerig/rigs/rig-zulu.crt"), atomically: true, encoding: .utf8)
             #expect(trust.rig(preferred: nil) == "rig-zulu" && trust.rig(preferred: "rig-alpha") == "rig-zulu")
         }
+        // A Mac that was the spare one still holds the rig's address, and takes its own before it pairs.
+        #expect(Bridge.State(address: "10.0.0.2").isMacSide && !Bridge.State(address: Endpoints.Address.rig).isMacSide)
         do {
             #expect(try RigTrust.place("mac-bravo", isTaken: false, held: ["mac-bravo", "mac-delta"], on: "rig-alpha") == "mac-bravo")
             let other = try RigTrust.place("mac-bravo", isTaken: true, held: ["mac-bravo"], on: "rig-alpha")
@@ -95,6 +102,12 @@ final class SetupTests {
             // Uninstalling takes off the same folder and service.
             let uninstall = try String(contentsOf: URL(filePath: #filePath).appending(path: "../../../../../scripts/uninstall-rig.sh").standardizedFileURL, encoding: .utf8)
             #expect(uninstall.contains("SUPPORT=\"\(RigSetup.shared.dropLast("/server".count))\"") && uninstall.contains("SERVICE=\(RigSetup.service)\n"))
+            #expect(uninstall.contains("ADDRESS=\(Endpoints.Address.rig)\n"))
+            let repo = URL(filePath: #filePath).appending(path: "../../../../..").standardizedFileURL
+            let latency = try String(contentsOf: repo.appending(path: "scripts/latency.swift"), encoding: .utf8)
+            #expect(latency.contains("\\(host):\(Endpoints.Port.server)\\(path)") && latency.contains("\\(host):\(Endpoints.Port.server)/v1/stream"))
+            let update = try String(contentsOf: repo.appending(path: ".claude/skills/mobilerig-app-update/scripts/update.sh"), encoding: .utf8)
+            #expect(update.contains(#"'\."# + "\(Endpoints.Port.server) "))
 
             // The folder has a space in its name, and a file that can't be copied stops the rest.
             let from = home.appending(path: "the app"), to = home.appending(path: "Application Support")
@@ -161,7 +174,7 @@ final class SetupTests {
         let link = try #require(AIPrompt.claudeCode("a+b & c", in: folder))
         #expect(link.absoluteString.hasSuffix("&q=a%2Bb%20%26%20c"))
         let fix = AIPrompt.fixBuild(1, error: nil, output: Array(repeating: String(repeating: "x", count: 300), count: 100) + ["why"])
-        #expect(fix.count <= AIPrompt.limit && fix.hasSuffix("why"))
+        #expect(fix.count <= AIPrompt.limit && fix.hasSuffix("why") && AIPrompt.writeRecipe.count <= AIPrompt.limit)
 
         for path in ["src/old.kt", "node_modules/kept.js", "src/a.kt"] {
             let file = there.appending(path: path)

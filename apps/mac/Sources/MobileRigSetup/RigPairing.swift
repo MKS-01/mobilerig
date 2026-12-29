@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import Network
 import Security
 
@@ -58,7 +59,7 @@ public actor RigPairing {
     }
 
     /// Listens on these addresses only: a wildcard is refused.
-    public func open(on addresses: [String], port: UInt16 = Pairing.port, for window: Duration = Pairing.window) async throws {
+    public func open(on addresses: [String], port: UInt16 = UInt16(Endpoints.Port.pairing), for window: Duration = Pairing.window) async throws {
         let addresses = addresses.compactMap { IPv4Address($0) }.filter { $0 != .any }
         guard !addresses.isEmpty, listeners.isEmpty, !isOver else { throw NWError.posix(.EADDRNOTAVAIL) }
         do {

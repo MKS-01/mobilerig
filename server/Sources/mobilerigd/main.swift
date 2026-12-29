@@ -3,6 +3,7 @@
 // Each simulator has a child of its own: `mobilerigd sim <udid> [--box 1600] [--developer-dir <Xcode>/Contents/Developer]`.
 import Darwin
 import Foundation
+import MobileRigShared
 import Server
 
 /// The emulator renders 1080x2400; fitting it in a 1600 box keeps the shape (720x1600, or 1600x720
@@ -61,14 +62,14 @@ private func value(_ name: String, _ fallback: String) -> String { given[name]?.
 private let userHome = ProcessInfo.processInfo.environment["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
 /// This Mac's own devices, for the app that started it: loopback only, no builds, and it ends with the app.
 private let isLocal = given["local"] != nil
-private let binds = isLocal ? ["127.0.0.1"] : given["bind"] ?? []
+private let binds = isLocal ? [Endpoints.Address.loopback] : given["bind"] ?? []
 if isLocal, given["bind"] != nil || given["home"] == nil { fail("--local takes --home and no --bind") }
 Place.isThisMac = isLocal
 if binds.isEmpty, deviceWords == nil { fail("--bind <bridge address> is required (never a wildcard)") }
 private let idle = value("idle-minutes", "30")
 // "30m" must not quietly mean never.
 if idle.wholeMatch(of: #/[0-9]{1,4}/#) == nil { fail("--idle-minutes takes whole minutes, or 0 for never") }
-guard let port = Int(value("port", "7412")), (0...65535).contains(port) else { fail("--port takes a port number") }
+guard let port = Int(value("port", String(Endpoints.Port.server))), (0...65535).contains(port) else { fail("--port takes a port number") }
 
 private let home = value("home", "\(userHome)/.mobilerig")
 private let rig = value("rig", "rig-alpha")

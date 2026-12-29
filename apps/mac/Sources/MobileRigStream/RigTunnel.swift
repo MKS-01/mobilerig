@@ -1,4 +1,5 @@
 import Foundation
+import MobileRigShared
 import Network
 
 /// A port of this Mac's that the rig's devices reach as their own localhost (docs/PROTOCOL.md, `/v1/tunnel`).
@@ -123,7 +124,7 @@ public struct RigTunnel: Sendable {
 
     /// Loopback only, by either address: a dev server on `localhost` may have just one of them.
     private static func connect(to port: Int) async -> NWConnection? {
-        for host in ["127.0.0.1", "::1"] {
+        for host in [Endpoints.Address.loopback, Endpoints.Address.loopback6] {
             let tcp = NWProtocolTCP.Options()
             tcp.noDelay = true
             tcp.connectionTimeout = 5
