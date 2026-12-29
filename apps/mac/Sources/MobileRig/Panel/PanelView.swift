@@ -64,6 +64,11 @@ struct PanelView: View {
         }
         // Handed over here: only a view can open a window.
         .onAppear { rig.agent.openWindow = { openWindow(id: "device", value: $0) } }
+        .onChange(of: panel.output, initial: true) {
+            guard let id = panel.output else { return }
+            panel.output = nil
+            openWindow.inFront("output", id)
+        }
     }
 
     private func askAgain() { (panel.picked, panel.asksAgain, panel.hasSpare) = (nil, true, true) }

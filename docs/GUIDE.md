@@ -260,6 +260,9 @@ The **…** button on a project's page clears its finished builds, or removes th
 The first build is slow, since Gradle downloads what the project needs. You can unplug the cable while it builds, once any private repos are there: it goes on, and the
 result shows once you are back.
 
+macOS notifies you when a build you started passes or fails, and when a new device is ready or could not be made. Point at the notification for the next step: **Install**,
+**Show Output**, **Build Again** or **Boot**. A build you stop yourself says nothing. Turn them off in System Settings › Notifications.
+
 ## Let devices use a dev server
 
 A debug app can load its JavaScript from the dev server on your Mac, such as Metro, and show your changes as you save.

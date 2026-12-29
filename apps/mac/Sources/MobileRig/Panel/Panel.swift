@@ -28,6 +28,8 @@ final class Panel: NSObject {
     }
 
     var page = Page.home
+    /// A build whose output is to be opened: only a view can open a window.
+    var output: Int?
     /// What was picked on the first page, until setup saves it. Here, as closing the panel must not forget it.
     var picked: Role?
     /// The person said there is a spare Mac, so the next question is which of the two this is.

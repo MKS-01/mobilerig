@@ -53,6 +53,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     /// This Mac's own simulators and emulators.
     private(set) lazy var here = RigModel(besides: rig)
     let panel = Panel()
+    private lazy var notices = Notices(panel: panel) { [weak self] isHere in isHere ? self!.here : self!.rig }
     private let thisMac = MacSetup()
     private let storage = StorageModel()
     private(set) lazy var quick = QuickRunModel(here: here)
@@ -60,6 +61,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func model(of window: String) -> RigModel { window.hasPrefix(RigModel.hereMark) ? here : rig }
     func device(_ window: String) -> String { window.hasPrefix(RigModel.hereMark) ? String(window.dropFirst(RigModel.hereMark.count)) : window }
+
+    func applicationWillFinishLaunching(_ notification: Notification) { _ = notices }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if Role.saved != .rig { rig.agent.start(with: rig, and: here) }

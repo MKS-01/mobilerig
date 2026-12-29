@@ -267,6 +267,8 @@ public struct RigBuilds: Decodable, Sendable, Equatable {
         let startedAt, finishedAt: Double?
         public let error: String?
         public let artifact: Artifact?
+        /// The Mac that started it.
+        public let by: String?
 
         public var target: RigDevice.Platform { platform ?? .android }
         public var isGoing: Bool { status == .queued || status == .running }
