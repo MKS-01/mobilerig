@@ -1,6 +1,6 @@
 ---
 name: mobilerig-setup
-description: Set up MobileRig for someone, on one Mac, with a phone, or from two unpaired Macs to a device in its own window. Use when asked to set up or install it, to pair a phone, the two Macs or a rig, or when the rig stops accepting this Mac. Says which steps to run yourself and which only the person can do.
+description: Set up MobileRig for someone, on one Mac, with a phone, or from two unpaired Macs to a device in its own window. Use when asked to set up or install it, to pair a phone, the two Macs or a rig, when the rig stops accepting this Mac, or when writing a project's mobilerig.toml. Says which steps to run yourself and which only the person can do.
 ---
 
 # Set up MobileRig
@@ -34,7 +34,7 @@ A missing `Host rig-alpha` or a refused key means this Mac is not paired.
 ## 2. What they need
 
 Two Apple silicon Macs on macOS 26 or later, a Thunderbolt 4 (or newer) cable, and on this Mac
-Xcode 26 or later. iOS simulators also need Xcode on the rig. The rig
+Xcode 27 or later. iOS simulators also need Xcode on the rig. The rig
 needs nothing installed first: the app installs Homebrew and the rest.
 
 ## 3. Build the app (you)
@@ -76,6 +76,46 @@ it works only once they tell you it does.
 
 For more devices, see "Add and delete devices" in `docs/GUIDE.md`; for builds, "Build on the spare Mac";
 for Metro and the like, "Let devices use a dev server".
+
+## Builds that fetch private repos
+
+Do this whenever you write or change a project's `mobilerig.toml`. A build on the rig runs as `_mobilerig`, which has none of
+the person's SSH keys, not even those of their own login on the rig.
+
+**Read the project first.** Look for `git@` and `ssh://` addresses in `package.json` and its lockfile, `Package.swift`,
+`Package.resolved`, `Podfile`, `.gitmodules` and any fetch or install script. **With no private repo among them, add nothing.** If
+you can't tell whether one is private, ask.
+
+Otherwise start `prepare` with this check, in each of `[android]` and `[ios]` that fetches them, so a build stops at once and
+names the repo it can't read:
+
+```toml
+prepare = '''
+for repo in git@example.com:your-org/sdk-one.git git@example.com:your-org/sdk-two.git; do
+  GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10" \
+    git ls-remote "$repo" HEAD >/dev/null || { echo "The rig's build user can't read $repo"; exit 1; }
+done
+bun install
+'''
+```
+
+Their own repo addresses replace the examples, and their install command goes where `bun install` is. Its repo addresses stay in that project, never in this one.
+
+**If the check fails on the rig**, `_mobilerig` needs a key of its own, once. First tell them that any build or dependency on
+the rig can read and copy it, so a GitHub account that can only read those repos is safer than theirs.
+
+**Person,** in Terminal on the rig:
+
+```bash
+cd /tmp
+sudo -H -u _mobilerig mkdir -p -m 700 /var/mobilerig/.ssh
+sudo -H -u _mobilerig ssh-keygen -t ed25519 -N "" -C mobilerig-builds -f /var/mobilerig/.ssh/id_ed25519
+sudo -H -u _mobilerig cat /var/mobilerig/.ssh/id_ed25519.pub
+```
+
+They add that line on GitHub under **Settings › SSH and GPG keys**, and press **Configure SSO** if the organisation has it. Then
+`sudo -H -u _mobilerig ssh -T -l git github.com` should greet them. The first time it asks to trust GitHub, whose Ed25519
+fingerprint is `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`. Uninstalling the rig removes the key from it, not from GitHub.
 
 ## When something fails
 

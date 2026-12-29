@@ -39,7 +39,7 @@ devices you already have in one list in the menu bar. If you have a spare Mac, i
 
 ## Get started
 
-Needs an Apple silicon Mac on macOS 26 or later, and Xcode 26 or later to build the app. Emulators need Android Studio.
+Needs an Apple silicon Mac on macOS 26 or later, and Xcode 27 or later to build the app. Emulators need Android Studio.
 
 ```bash
 git clone https://github.com/MKS-01/mobilerig && cd mobilerig

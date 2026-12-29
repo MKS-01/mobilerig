@@ -96,6 +96,9 @@ The repo is meant to be public: `CONTRIBUTING.md` must stay true to the rules be
 - **Framework-blind.** (The app's Ports and Storage pages name tools such as Metro and Gradle, and only name them.) The rig runs devices and shell recipes from `mobilerig.toml`. No code
   path may branch on React Native, NitroUI, Flutter or any other framework. NitroUI and React Native are
   only the sample apps.
+- **A recipe checks private repos only when it needs them.** Whoever writes or changes a project's `mobilerig.toml` reads the
+  project first: only if its install fetches private repos over SSH does `prepare` start with the access check
+  (`mobilerig-setup`, "Builds that fetch private repos"; `AIPrompt.writeRecipe` says the same). Otherwise nothing is added.
 - **Ports and adapters.** The device contract is `server/Sources/Server/Devices/Devices.swift`. Private Apple
   APIs (CoreSimulator, SimulatorKit, IndigoHID, CoreDevice) live **only** in `server/Sources/SimBridge`
   and `native/mobilerig-iphone`, never elsewhere in the server or in the app.

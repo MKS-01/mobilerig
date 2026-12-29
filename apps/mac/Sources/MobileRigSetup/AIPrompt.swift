@@ -6,7 +6,7 @@ public enum AIPrompt {
     /// What the build on the rig is like. Must stay what `Recipe.swift` accepts and the rig really does.
     private static let howItBuilds = """
         - Only files git does not ignore are copied over, and no submodules, so prepare must fetch the rest.
-        - It runs as a user with no access to this Mac's home folder, keychain or environment variables. \
+        - It runs as a user with no access to this Mac's home folder, keychain, SSH keys or environment variables. \
         JDK 17 and 21, Bun and the Android SDK are installed, and Xcode for iOS; Node and CocoaPods are not.
         - Signing keys are never copied, so it builds the debug variant, and for iOS only for simulators.
         """
@@ -36,6 +36,14 @@ public enum AIPrompt {
 
         How the build runs there:
         \(howItBuilds)
+
+        Only if installing the dependencies fetches private repos over SSH (git@ or ssh:// addresses in package.json or its \
+        lockfile, Package.swift, Podfile, .gitmodules or an install script), start prepare with the check below, listing those \
+        repos, so a build stops at once when the second Mac can't read one. With none, add nothing. Put that prepare between \
+        triple single quotes, the check first and the install command on its own line after it:
+
+        for repo in git@host:org/name.git; do GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+        -o ConnectTimeout=10" git ls-remote "$repo" HEAD >/dev/null || { echo "The build user can't read $repo"; exit 1; }; done
 
         Read the project's build files to get the values right. Change only mobilerig.toml. If this folder is not a \
         git repository, say so instead of making one. Then list the commands it will run, so I can check them.

@@ -167,7 +167,7 @@ final class SetupTests {
         let link = try #require(AIPrompt.claudeCode("a+b & c", in: folder))
         #expect(link.absoluteString.hasSuffix("&q=a%2Bb%20%26%20c"))
         let fix = AIPrompt.fixBuild(1, error: nil, output: Array(repeating: String(repeating: "x", count: 300), count: 100) + ["why"])
-        #expect(fix.count <= AIPrompt.limit && fix.hasSuffix("why"))
+        #expect(fix.count <= AIPrompt.limit && fix.hasSuffix("why") && AIPrompt.writeRecipe.count <= AIPrompt.limit)
 
         for path in ["src/old.kt", "node_modules/kept.js", "src/a.kt"] {
             let file = there.appending(path: path)
