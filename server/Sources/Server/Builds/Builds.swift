@@ -114,7 +114,9 @@ public struct BuildOptions: Sendable {
     public var tidy: @Sendable () -> [String] = { [] }
     /// How long a build may print nothing before the log says it is still running.
     public var quiet: TimeInterval = 60
+    /// How long a build may take in all, and how much more it gets once `prepare` is done: a first one downloads gigabytes.
     public var timeout: TimeInterval = 60 * 60
+    public var buildExtra: TimeInterval = 45 * 60
 
     public init(projects: String, store: String, home: String, env: [String: String], rig: String, audit: AuditLog? = nil) {
         (self.projects, self.store, self.home, self.env, self.rig, self.audit) = (projects, store, home, env, rig, audit)
@@ -221,7 +223,7 @@ public final class BuildQueue: @unchecked Sendable {
         let ios = b.platform == .ios
         let recipe = try parseRecipe(source, for: ios ? .ios : .android)
         let cwd = "\(root)/\(recipe.dir)"
-        let limit = Date() + o.timeout
+        var limit = Date() + o.timeout
         let config = ConfigFiles(of: b.project, in: o.projects), missing = config.missing.joined(separator: ", ")
         lock.withLock { secrets = config.secrets() }
         let env = o.env.merging(o.git?.begin(b.project, by: b.by) ?? [:]) { $1 }
@@ -232,8 +234,8 @@ public final class BuildQueue: @unchecked Sendable {
             return "\(what) exited with \(code)." + (why.map { " \($0)" } ?? "")
         }
 
-        func step(_ command: String, at: String) -> Int32 {
-            write(id, "$ \(command)")
+        func step(_ command: String, at: String, shown: String? = nil) -> Int32 {
+            write(id, shown ?? "$ \(command)")
             o.git?.forgetWhy()
             let quiet = Quiet(every: o.quiet)
             return o.run(
@@ -246,7 +248,11 @@ public final class BuildQueue: @unchecked Sendable {
                     // A big download prints nothing for minutes: say so, or it looks stuck.
                     tick: { [self] in
                         if Date() > limit { cancel.cancel(.tooLong) }
-                        if let minutes = quiet.due() { write(id, "… no output for \(minutes) min, still running") }
+                        if let minutes = quiet.due() {
+                            let size = GradleWrapper.downloading(home: o.home)
+                            let loading = size < 1_000_000 ? "" : ", \(size / 1_000_000) MB downloaded of what is loading"
+                            write(id, "… no output for \(minutes) min, still running\(loading)")
+                        }
                     }))
         }
 
@@ -255,6 +261,12 @@ public final class BuildQueue: @unchecked Sendable {
         if let prepare = recipe.prepare {
             let code = step(prepare, at: root)
             if code != 0 { return ended("prepare", code) }
+        }
+        limit += o.buildExtra
+        // After prepare, which may be what makes the Android folder. When it fails, `gradlew` still tries itself.
+        if let gradle = GradleWrapper(in: cwd, home: o.home), step(gradle.command, at: cwd, shown: "Fetching \(gradle.url)") != 0 {
+            if cancel.reason != nil { return ended("The build", 1) }
+            write(id, "Gradle could not be fetched. The build tries it itself.")
         }
         let code = step(recipe.debug, at: cwd)
         if code != 0 { return ended("The build", code) }

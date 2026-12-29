@@ -222,7 +222,8 @@ debug = "xcodebuild -project App.xcodeproj -scheme App -configuration Debug -des
 artifact = "build/Build/Products/Debug-iphonesimulator/*.app"
 ```
 
-Leave out the one your project does not have. With both, **Build** asks which.
+Leave out the one your project does not have. With both, **Build** asks which. [`samples/mobilerig.toml`](../samples/mobilerig.toml) is a full one to copy, with every key
+and the install command for each package manager.
 
 The commands can be anything your project builds with. `artifact` is where the APK or `.app` ends up, inside
 `dir`. An optional `launch` is what a build's **Install** opens the app with, for an app that has to be told where its dev server is: a list of
@@ -243,6 +244,8 @@ Settings there.
 output; **Open output** gives it a window of its own. Press **Install** on a passed build to put it on a running device, or an Android one on your own
 phone. Android's throwaway `debug.keystore` goes along; signing keys never do.
 
+**Download** saves a passed build to your Downloads folder and shows it in Finder: the `.apk`, or for iOS the simulator `.app`, zipped.
+
 **Settings files.** Before the first build the app lists the settings files git ignores, such as `.env`, `.npmrc` or `google-services.json`. Untick any that should
 stay. The rest go with each build, are deleted from the spare Mac after it, and their values are hidden in its output. What a build makes from them stays there with
 the project. Production `.env` files are never sent. To choose again, press **…** › **Settings Files…**.
@@ -258,6 +261,10 @@ The **…** button on a project's page clears its finished builds, or removes th
 
 The first build is slow, since Gradle downloads what the project needs. You can unplug the cable while it builds, once any private repos are there: it goes on, and the
 result shows once you are back.
+
+macOS notifies you when a build you started passes or fails, and when a new device is ready or could not be made. Point at the notification for the next step: **Install**,
+**Show Output**, **Build Again** or **Boot**. A build you stop yourself says nothing. The gear’s **Notifications** row says when macOS
+shows none, and opens System Settings › Notifications, where you also turn them off.
 
 ## Let devices use a dev server
 

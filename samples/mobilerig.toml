@@ -1,0 +1,41 @@
+# Every key mobilerig.toml takes. Copy it to your project's root, beside .git, and change the values.
+# Any other key is refused. Keep out keys, tokens and passwords: private GitHub repos are read through
+# your Mac, and MobileRig asks which ignored settings files, such as .env, go along.
+
+[project]
+name = "my-app"            # letters, digits, - and _, 48 at most
+
+# Leave out [android] or [ios] if the project has no such app.
+[android]
+dir = "android"            # the folder with gradlew; leave out if it is the root
+
+# Optional: one command run in the project's root first. Use the line for the lockfile you have.
+#   package-lock.json      npm ci
+#   yarn.lock, Yarn 2+     yarn install --immutable
+#   yarn.lock, Yarn 1      yarn install --frozen-lockfile
+#   pnpm-lock.yaml         pnpm install --frozen-lockfile
+#   bun.lock               bun install --frozen-lockfile
+#   none, only Gradle      leave prepare out
+prepare = "yarn install --immutable"
+
+debug = "./gradlew :app:assembleDebug"              # run inside dir
+artifact = "app/build/outputs/apk/debug/*.apk"      # the APK it makes, inside dir
+
+# Optional: what Install opens the app with, as am start's arguments. Only for an app that must be told
+# where its dev server is.
+# launch = ["--es", "server", "http://localhost:8081"]
+
+# For simulators only. Needs Xcode on the spare Mac.
+[ios]
+dir = "ios"
+
+# Several commands go in three quotes. exit 1 stops the build when a line fails.
+prepare = """
+yarn install --immutable || exit 1
+cd ios && pod install
+"""
+
+# With CocoaPods build the workspace, else: -project App.xcodeproj
+debug = "xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 build"
+artifact = "build/Build/Products/Debug-iphonesimulator/*.app"
+# launch = ["-server", "http://localhost:8081"]     # the app's own arguments

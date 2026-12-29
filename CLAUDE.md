@@ -45,7 +45,7 @@ server/                     mobilerigd, the rig's server: one Swift package
     Simulators/             iOS simulators (simctl, the mirror child and the server's end of it, logs, and checking an uploaded app)
     Video/                  the H.264 encoder, an emulator's pictures in its format (Convert.swift) and packets
     Builds/                 the build queue, what its logs may say and the settings files lent to a build (BuildFiles.swift), private repos through a Mac
-                            (GitReads.swift) and the mobilerig.toml reader
+                            (GitReads.swift), the Gradle a project pins (GradleWrapper.swift) and the mobilerig.toml reader
     Host/                   the rig's memory and hardware, child processes, what is kept between runs, the audit log, and
                             helpers for slow or late work (Waiting.swift)
   Sources/SimBridge/        Objective-C over the private simulator APIs
@@ -80,6 +80,7 @@ native/mobilerig-android/   what adb starts on a real Android phone, for its scr
                             Android's hidden calls live only in Hidden.kt
 design/app-icon/            the app icon (Icon Composer) and the menu bar icon
 samples/nitro-sample/       NitroUI sample app + its mobilerig.toml: the test fixture, not part of the tool
+samples/mobilerig.toml      every key of a recipe, commented, to copy: must stay what Recipe.swift accepts (a test reads it)
 samples/rn-shop/            Cartload, a heavy React Native shop for load, scrolling and stream checks (its README says how). Swift packages, no
                             CocoaPods, and Bun answers for Node, since a rig has neither
 scripts/                    check-private.sh, latency.swift, uninstall-rig.sh (takes the rig setup off again,

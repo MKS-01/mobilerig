@@ -178,6 +178,19 @@ struct ProjectPage: View {
                 Button("Stop") { Task { await rig.cancel(build) } }.accessibilityLabel("Stop build \(build.id)").disabled(isAway)
             } else if build.status == .passed, build.artifact != nil {
                 InstallBuildMenu(rig: rig, build: build).disabled(isAway)
+                if rig.savingBuild == build.id {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button("Download") {
+                        Task {
+                            rig.buildNotes[project] = nil
+                            rig.buildNotes[project] = await rig.saveToDownloads(build)
+                        }
+                    }
+                    .fixedSize()
+                    .disabled(isAway || rig.savingBuild != nil)
+                    .help(build.target == .ios ? "Save the simulator app, zipped, to Downloads" : "Save the APK to Downloads")
+                }
             } else if build.status == .failed {
                 Menu("Ask AI to fix") {
                     AskAI(folder: rig.folders[project].map { URL(filePath: $0) }) {
@@ -212,13 +225,12 @@ struct ProjectPage: View {
 }
 
 /// Puts a passed build on a running device: the rig's own, or an Android phone on this Mac's Wi-Fi.
-/// Not a real iPhone, which takes only a signed app.
 struct InstallBuildMenu: View {
     let rig: RigModel
     let build: RigBuilds.Build
 
     var body: some View {
-        let devices = (rig.devices + rig.phones.devices).filter { $0.platform == build.target && $0.state == .running && $0.kind != .iphone }
+        let devices = rig.takers(of: build)
         if rig.installingBuild == build.id {
             ProgressView().controlSize(.small)
         } else {

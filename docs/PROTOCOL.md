@@ -262,7 +262,7 @@ a command or a path. Debug builds: an Android APK, or an iOS app for simulators.
 | `POST /v1/projects/remove` `{ "project": "<name>" }` | Deletes the project from the rig: its source, what was installed beside it and its builds. `{ ok, text }`, `409` for an unknown project, one that is being built or files that would not go, and while paused. The body follows the same rules as `POST /v1/builds`. Sending the folder again brings it back | `project.remove` |
 | `POST /v1/builds/:id/cancel` | Cancels a waiting build, or stops the running one's process group (Gradle's daemon is not in it: it cancels its build, then exits after 10 idle minutes) | `build.cancel` |
 | `POST /v1/builds/:id/install/:avd` | Installs a passed build on a running device of its platform and opens it, with the recipe's `launch` arguments if it has any. `409` for a device of the other platform | `build.install` |
-| `GET /v1/builds/:id/artifact` | A passed build's APK, for a phone the Mac reaches itself. `404` for any other build, an iOS one included | `build.download` |
+| `GET /v1/builds/:id/artifact` | A passed build's app, for a Mac to keep or to install on its own phone: the APK, or for iOS the zipped simulator `.app`. `404` for any other build | `build.download` |
 
 A project's name matches `^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$`: no dots or slashes, since it names a
 folder. The `POST /v1/builds` body needs a `Content-Length` (`411`), is at most 64 KiB (`413`) and
@@ -272,7 +272,7 @@ cancel answers `409`; the log or install of an unknown build `404`.
 A build is `{ id, project, platform?, status, queuedAt, startedAt?, finishedAt?, error?, artifact?, by? }`,
 with `status` one of `queued`, `running`, `passed`, `failed`, `canceled`, times in milliseconds
 on the rig's clock, and `artifact` `{ name, bytes, appId? }` once passed (an iOS app is a zipped `.app`). No `platform` means Android. One build runs at a
-time, for at most 60 minutes. The last 20 finished ones are kept; one under way when `mobilerigd`
+time, for at most 60 minutes, and 45 more once `prepare` is done. The last 20 finished ones are kept; one under way when `mobilerigd`
 restarts is `failed`. Log lines have the build user's home, other home folders, the rig's
 hostname and private network addresses replaced.
 

@@ -120,6 +120,29 @@ struct BuildTests {
         #expect(ConfigFiles.values(in: "//registry.example.com/:_authToken=npm_1234\n{ \"key\": \"AIzaSyA1234567890\", \"on\": true }") == ["npm_1234", "AIzaSyA1234567890"])
     }
 
+    @Test func `the Gradle a project pins is fetched to where its wrapper looks, once, and only from a plain https address`() {
+        let home = temporaryFolder()
+        func wrapper(_ url: String, _ more: String = "") -> GradleWrapper? {
+            write("distributionBase=GRADLE_USER_HOME\ndistributionUrl=\(url)\n\(more)", to: "\(home)/app/gradle/wrapper/gradle-wrapper.properties")
+            return GradleWrapper(in: "\(home)/app", home: home)
+        }
+        #expect(GradleWrapper(in: "\(home)/app", home: home) == nil)
+        let pinned = #"https\://services.gradle.org/distributions/gradle-9.0.0-bin.zip"#
+        // The folder's name is the one Gradle's own wrapper made for this address.
+        let zip = "\(home)/.gradle/wrapper/dists/gradle-9.0.0-bin/d6wjpkvcgsg3oed0qlfss3wgl/gradle-9.0.0-bin.zip"
+        #expect(wrapper(pinned)?.zip == zip)
+        #expect(wrapper(pinned, "distributionBase=PROJECT\n") == nil)
+        for url in [#"http\://example.com/gradle.zip"#, "https://example.com/a';id;'.zip", "https://a:b@example.com/gradle.zip", "file:///tmp/gradle.zip"] {
+            #expect(wrapper(url) == nil)
+        }
+        write("", to: "\(zip).ok")
+        #expect(wrapper(pinned) == nil)
+        // What it downloads later is counted only while it grows.
+        write("part", to: "\(home)/.gradle/.tmp/gradle_download1bin")
+        #expect(GradleWrapper.downloading(home: home) == 4)
+        #expect(GradleWrapper.downloading(home: home, now: Date() + 120) == 0)
+    }
+
     @Test func `only a half-installed SDK package is cleared`() throws {
         let sdk = temporaryFolder()
         write("note", to: "\(sdk)/ndk/29/.installer/.installData")
@@ -136,6 +159,9 @@ struct BuildTests {
         do {
             let good = "[project]\nname = \"a\"\n[android]\ndebug = \"x\"\nartifact = \"*.apk\"\n"
             #expect(try! parseRecipe(good).dir == ".")
+            // The sample people copy.
+            let sample = URL(filePath: #filePath).appending(path: "../../../../samples/mobilerig.toml").standardized
+            #expect(try! parseRecipes(String(contentsOf: sample, encoding: .utf8)).count == 2)
             // A backslash joins a long string's lines, also with spaces left after it.
             let joined = good.replacingOccurrences(of: "\"x\"", with: "\"\"\"x \\  \ny\"\"\"")
             #expect(try! parseRecipe(joined).debug == "x y")

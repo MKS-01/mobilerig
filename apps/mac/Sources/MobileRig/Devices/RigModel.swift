@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import MobileRigSetup
@@ -100,6 +101,8 @@ final class RigModel {
     @ObservationIgnored weak var droidsim: QuickRunModel?
     /// Devices being made on the rig, whichever Mac asked.
     private(set) var additions: [RigAddition] = []
+    /// The names of those this Mac asked for, to say how each ended.
+    @ObservationIgnored private var asked: Set<String> = []
     /// The device a delete was asked for, and what would go with it.
     var deleting: (device: RigDevice, takes: RigBelongings)?
     private(set) var activity: RigActivity?
@@ -109,6 +112,7 @@ final class RigModel {
     private(set) var reach: RigReach?
     private(set) var status: RigStatus?
     private(set) var builds: [RigBuilds.Build] = []
+    @ObservationIgnored private var newestBuild = 0
     private var platforms: [String: [RigDevice.Platform]] = [:]
     /// What the rig has the source of.
     private(set) var projects: [String] = []
@@ -187,6 +191,8 @@ final class RigModel {
         needsUpdate = false
         remember(wireless: nil)
         (usesWiFi, isUnplugged) = (false, false)
+        // Another rig counts its builds from 1.
+        (builds, hasProjectList, newestBuild) = ([], false, 0)
         Shell.reachRig(at: nil)
         (computer, hasAskedName) = (UserDefaults.standard.string(forKey: "computer.\(rig)"), false)
         poll()
@@ -294,6 +300,7 @@ final class RigModel {
             let done = additions.filter { one in one.phase != .failed && !list.additions.contains { $0.id == one.id } }.map(\.name)
             if !done.isEmpty { made = devices.filter { done.contains($0.name) }.map(\.avd) + made }
             self.devices = devices
+            tellAdditions(list.additions, made: done.filter { name in devices.contains { $0.name == name } })
             additions = list.additions
             (isAnswering, isUnplugged) = (true, false)
             // With the list, or a paused rig's devices look ready to boot for a moment.
@@ -310,7 +317,8 @@ final class RigModel {
             self.reach = reach
             if !isHere { remember(wireless: reach.wireless) }
             // Also how one ended that ran on while the rig was away.
-            if builds.contains(where: \.isGoing) { await loadProjects() }
+            // And once at the start: a build may be going that an earlier run of the app started.
+            if builds.contains(where: \.isGoing) || (!isHere && !hasProjectList) { await loadProjects() }
             if !isHere, !hasAskedName, let status = try? await link.status() {
                 hasAskedName = true
                 computer = status.computer
@@ -368,12 +376,17 @@ final class RigModel {
     /// Nil when it is on its way, else why not.
     func add(_ new: RigNewDevice) async -> String? {
         guard let reply = try? await paired().add(new) else { return "\(title) did not take it. Check that it answers and that its app is up to date." }
+        if reply.ok {
+            asked.insert(new.name)
+            Notices.askLeave()
+        }
         await refresh()
         poll()
         return reply.ok ? nil : reply.text
     }
 
     func cancel(_ addition: RigAddition) async {
+        if addition.phase != .failed { asked.remove(addition.name) }
         _ = try? await paired().cancel(adding: addition.id)
         await refresh()
     }
@@ -428,7 +441,52 @@ final class RigModel {
         if let now = try? await paired().builds() { take(now) }
     }
 
+    /// A device may first download gigabytes.
+    private func tellAdditions(_ now: [RigAddition], made: [String]) {
+        for name in made where asked.remove(name) != nil {
+            Notices.say(
+                "\(name) is ready", "It’s on \(title).", id: "device-\(name)",
+                about: .init(isHere: isHere, device: devices.first { $0.name == name }?.avd), buttons: [(.boot, "Boot")])
+        }
+        for one in now where one.phase == .failed && asked.remove(one.name) != nil {
+            Notices.say(
+                "\(one.name) wasn’t made", one.error ?? "\(title) didn’t say why.", id: "device-\(one.name)", about: .init(isHere: isHere), buttons: [(.open, "Open")])
+        }
+    }
+
+    /// Only of builds this Mac started, and not of old ones. One that was stopped was stopped by a person.
+    private func tellBuilds(_ now: [RigBuilds.Build]) {
+        defer { newestBuild = max(newestBuild, now.map(\.id).max() ?? 0) }
+        guard hasProjectList else { return }
+        for one in now where one.by == callsign && (one.id > newestBuild || builds.contains { $0.id == one.id && $0.isGoing }) {
+            let system = one.target == .ios ? "iOS" : "Android"
+            var about = Notices.Subject(project: one.project, build: one.id)
+            switch one.status {
+            case .passed:
+                let took = one.took.map { ", in " + $0.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2)) }
+                // The one used last of those that could take it.
+                let running = takers(of: one)
+                let device = recent.lazy.compactMap { avd in running.first { $0.avd == avd } }.first ?? running.first
+                about.device = device?.avd
+                Notices.say(
+                    "\(one.project) is built", "\(system)\(took ?? "").", id: "build-\(one.id)", about: about,
+                    buttons: (device.map { [(.install, "Install on \($0.name)")] } ?? []) + [(.open, "Open")])
+            case .failed:
+                Notices.say(
+                    "\(one.project) didn’t build", "\(system). \(one.error ?? "Its output says why.")", id: "build-\(one.id)", about: about,
+                    buttons: [(.output, "Show Output"), (.again, "Build Again")])
+            case .queued, .running, .canceled: break
+            }
+        }
+    }
+
+    /// The running devices a build can go on: not a real iPhone, which takes only a signed app.
+    func takers(of build: RigBuilds.Build) -> [RigDevice] {
+        (devices + phones.devices).filter { $0.platform == build.target && $0.state == .running && $0.kind != .iphone }
+    }
+
     private func take(_ now: RigBuilds) {
+        tellBuilds(now.builds)
         (projects, builds, platforms, hasProjectList) = (now.projects, now.builds, now.platforms ?? [:], true)
     }
 
@@ -617,7 +675,7 @@ final class RigModel {
             }
         }
         let reply = try? await paired().build(project, for: platform)
-        if reply?.ok != true { gitReads.removeValue(forKey: project)?.cancel() }
+        if reply?.ok != true { gitReads.removeValue(forKey: project)?.cancel() } else { Notices.askLeave() }
         guard let reply else { return noAnswer }
         await loadProjects()
         return reply.ok ? nil : reply.text
@@ -632,6 +690,26 @@ final class RigModel {
         defer { installingBuild = nil }
         if device(avd)?.kind == .wifi { return await installOnPhone(build, on: avd) }
         return (try? await paired().install(build: build.id, on: avd))?.text ?? noAnswer
+    }
+
+    private(set) var savingBuild: Int?
+
+    /// Brings a passed build's app to Downloads and shows it in Finder. Nothing there is written over.
+    func saveToDownloads(_ build: RigBuilds.Build) async -> String {
+        guard savingBuild == nil else { return "One download at a time" }
+        savingBuild = build.id
+        defer { savingBuild = nil }
+        let (base, type) = ("\(build.project.replacing("/", with: "-")) build \(build.id)", build.target == .ios ? "zip" : "apk")
+        var (file, copy) = (URL.downloadsDirectory.appending(path: "\(base).\(type)"), 1)
+        while FileManager.default.fileExists(atPath: file.path) {
+            copy += 1
+            file = URL.downloadsDirectory.appending(path: "\(base) \(copy).\(type)")
+        }
+        do { try await paired().download(build: build.id, to: file) } catch {
+            return "The build did not get here from \(title)."
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+        return "Saved to Downloads as \(file.lastPathComponent)"
     }
 
     /// The rig can't reach a phone on this Mac's Wi-Fi: its build is brought here first.
